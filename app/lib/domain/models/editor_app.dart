@@ -18,6 +18,13 @@ extension EditorAppFacts on EditorApp {
   /// Whether the editor accepts several clips in one share. VN does not
   /// (the owner tested it), so it gets copies in a folder instead (D-118).
   bool get takesShares => this != EditorApp.vn;
+
+  /// Whether the editor keeps every item of one share that holds videos and
+  /// photos together. Spike 3 (D-202) showed CapCut drops the photos from
+  /// such a share (it takes videos alone and photos alone), so CapCut gets
+  /// the videos by the share and the photos as copies in the session's
+  /// folder (D-207). VN takes no share at all.
+  bool get takesMixedShares => takesShares && this != EditorApp.capcut;
 }
 
 /// A row of the editor sheet, stored by [name] in `lastEditor` (D-189):

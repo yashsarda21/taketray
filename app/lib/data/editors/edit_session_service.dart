@@ -66,31 +66,92 @@ class EditorChoice {
   String toString() => 'EditorChoice(${editor.name}, installed: $installed)';
 }
 
+/// What became of the photos of a hand-off to an editor that drops them from
+/// a share of videos and photos together (`EditorApp.takesMixedShares`
+/// false: CapCut, D-207). They go as copies into the session's folder.
+enum PhotoCopies {
+  /// No such photos: every share of one kind, and every editor that keeps
+  /// a mixed share (Edits).
+  none,
+
+  /// The photos are copies in the session's folder, or being copied by the
+  /// job [SendOutcome.photoCopyJobId] (null when every one had its copy
+  /// already). The user adds them from that album.
+  asCopies,
+
+  /// The copy could not start (no room, another copy job, an error): the
+  /// videos stay sent and the photos are new clips to add later.
+  notCopied,
+
+  /// The session's root takes no photos (an edit from before the update,
+  /// R13-15): the videos are sent and the photos left out.
+  leftOut,
+}
+
 /// How a direct share to CapCut or Edits went: [sentCount] is how many items
 /// (videos and photos) went (0 unless [result] is `sent`), and [sentPhotos]
 /// how many of those are photos (D-206).
+///
+/// For an editor that drops the photos of a mixed share (CapCut, D-207) the
+/// share holds the videos only, so [sentPhotos] is 0 and [photoCopies] says
+/// what became of the photos: [photoCopyCount] of them, copied by the job
+/// [photoCopyJobId] into the session's folder under [photoCopyRoot] (both
+/// for `asCopies` only).
 @immutable
 class SendOutcome {
-  const SendOutcome(this.result, this.sentCount, {this.sentPhotos = 0});
+  const SendOutcome(
+    this.result,
+    this.sentCount, {
+    this.sentPhotos = 0,
+    this.photoCopies = PhotoCopies.none,
+    this.photoCopyCount = 0,
+    this.photoCopyJobId,
+    this.photoCopyRoot,
+  });
 
   final SendResult result;
   final int sentCount;
   final int sentPhotos;
+  final PhotoCopies photoCopies;
+  final int photoCopyCount;
+
+  /// The copy job started for the photos, if any.
+  final String? photoCopyJobId;
+  final CopyRoot? photoCopyRoot;
 
   @override
   bool operator ==(Object other) =>
       other is SendOutcome &&
       other.result == result &&
       other.sentCount == sentCount &&
-      other.sentPhotos == sentPhotos;
+      other.sentPhotos == sentPhotos &&
+      other.photoCopies == photoCopies &&
+      other.photoCopyCount == photoCopyCount &&
+      other.photoCopyJobId == photoCopyJobId &&
+      other.photoCopyRoot == photoCopyRoot;
 
   @override
-  int get hashCode => Object.hash(result, sentCount, sentPhotos);
+  int get hashCode => Object.hash(
+    result,
+    sentCount,
+    sentPhotos,
+    photoCopies,
+    photoCopyCount,
+    photoCopyJobId,
+    photoCopyRoot,
+  );
 
+  // Ids, counts and enum names only (D-10).
   @override
-  String toString() => sentPhotos == 0
-      ? 'SendOutcome(${result.name}, $sentCount)'
-      : 'SendOutcome(${result.name}, $sentCount, photos: $sentPhotos)';
+  String toString() {
+    final sent = sentPhotos == 0
+        ? '${result.name}, $sentCount'
+        : '${result.name}, $sentCount, photos: $sentPhotos';
+    if (photoCopies == PhotoCopies.none) return 'SendOutcome($sent)';
+    return 'SendOutcome($sent, photos ${photoCopies.name}: $photoCopyCount'
+        '${photoCopyJobId == null ? '' : ', job $photoCopyJobId'}'
+        '${photoCopyRoot == null ? '' : ', ${photoCopyRoot!.name}'})';
+  }
 }
 
 /// What copying [clipIds] into the reel's folder would take (the space
@@ -480,16 +541,35 @@ class EditSessionService {
         );
         started = true;
       }
-      added = await _sessions.recordSent(reelId, [for (final c in clips) c.id]);
       final refs = [for (final c in clips) ClipRef.of(c)];
       final photos = refs.where((r) => r.isPhoto).length;
-      // One share of everything, except for CapCut with videos and photos
-      // together (the seam, D-206).
-      final result =
-          editor == EditorApp.capcut && photos > 0 && photos < refs.length
+      // One share of everything, except for an editor that drops the photos
+      // of a mixed share (CapCut): the videos go by the share and the
+      // photos as copies (D-207). Only what the share holds is "sent".
+      final split =
+          !editor.takesMixedShares && photos > 0 && photos < refs.length;
+      // VN threw above, so the one editor this can be is CapCut, whose
+      // package the seam shares to.
+      assert(!split || editor == EditorApp.capcut, 'only CapCut splits');
+      added = await _sessions.recordSent(reelId, [
+        for (final c in clips)
+          if (!split || !c.isPhoto) c.id,
+      ]);
+      final result = split
           ? await sendMixedToCapCut(refs)
           : await _editors.sendTo(editor.packageName, refs);
       if (result == SendResult.sent) {
+        if (split) {
+          final videos = clips.length - photos;
+          _log.info(
+            'Sent $videos videos of reel $reelId to ${editor.name}; '
+            '$photos photos go as copies',
+          );
+          return await _photosAsCopies(reelId, editor, videos, [
+            for (final c in clips)
+              if (c.isPhoto) c.id,
+          ]);
+        }
         _log.info(
           'Sent ${clips.length} items ($photos photos) of reel $reelId to '
           '${editor.name}',
@@ -506,14 +586,73 @@ class EditSessionService {
     }
   }
 
-  /// CapCut's share of videos and photos together (D-206), the seam Task 10
-  /// fills. CapCut takes videos and photos alone, but drops the photos from
-  /// one mixed share (spike answer, D-202), so Task 10 sends it in two shares.
-  /// Until then this is the one mixed share every other editor gets, [clips]
-  /// in shooting order; only [_send] calls it, and only with both kinds.
+  /// CapCut's share when the clips hold videos and photos together (D-206,
+  /// D-207): CapCut drops the photos from one mixed share (Spike 3, D-202),
+  /// so it gets the videos of [clips] alone, in shooting order, and
+  /// [_send] copies the photos. Only [_send] calls it, and only with both
+  /// kinds.
   @protected
   Future<SendResult> sendMixedToCapCut(List<ClipRef> clips) =>
-      _editors.sendTo(EditorApp.capcut.packageName, clips);
+      _editors.sendTo(EditorApp.capcut.packageName, [
+        for (final c in clips)
+          if (!c.isPhoto) c,
+      ]);
+
+  /// After [videos] videos of reel [reelId] went to [editor] by the share,
+  /// copies [photoIds] (live photos of the reel, in shooting order) into the
+  /// session's folder: the D-129 add-later path, so the user adds them from
+  /// that album and Done editing deletes them (D-207).
+  ///
+  /// It runs inside [_send]'s step of the serial queue, so it calls the
+  /// unqueued [_plan] and [_start]: `planCopy` and `startCopy` would wait
+  /// for that very step and never run (F15). It never throws: the videos
+  /// are in the editor by now, so nothing is taken back. A copy that cannot
+  /// start (no room, [CopyBusy], an error) is `notCopied`, leaving the
+  /// session, the sent videos and no plan; a root that takes no photo
+  /// (R13-15) is `leftOut`; photos that all have their copy already are
+  /// `asCopies` with no job.
+  Future<SendOutcome> _photosAsCopies(
+    int reelId,
+    EditorApp editor,
+    int videos,
+    List<int> photoIds,
+  ) async {
+    final count = photoIds.length;
+    SendOutcome photosAre(
+      PhotoCopies how, {
+      String? jobId,
+      CopyRoot? root,
+      int? photos,
+    }) => SendOutcome(
+      SendResult.sent,
+      videos,
+      photoCopies: how,
+      photoCopyCount: photos ?? count,
+      photoCopyJobId: jobId,
+      photoCopyRoot: root,
+    );
+    try {
+      final plan = await _plan(reelId, editor, photoIds);
+      if (plan.leftOutPhotos > 0) {
+        _log.info('Reel $reelId: ${plan.leftOutPhotos} photos left out');
+        return photosAre(PhotoCopies.leftOut, photos: plan.leftOutPhotos);
+      }
+      if (plan.clipIds.isEmpty) {
+        return photosAre(PhotoCopies.asCopies, root: plan.root);
+      }
+      if (!plan.space.enough) {
+        _log.info('Reel $reelId: no room for $count photo copies');
+        return photosAre(PhotoCopies.notCopied);
+      }
+      final jobId = await _start(plan);
+      return photosAre(PhotoCopies.asCopies, jobId: jobId, root: plan.root);
+    } on Object catch (e) {
+      _log.warning(
+        'Copying $count photos of reel $reelId failed: ${e.runtimeType}',
+      );
+      return photosAre(PhotoCopies.notCopied);
+    }
+  }
 
   /// Shares the live clips of [clipIds] through Android's chooser, in
   /// shooting order, with no session (R5). False when none is live (no
@@ -545,56 +684,60 @@ class EditSessionService {
   /// no session the copy starts one (VN only): CapCut or Edits with no
   /// session, or a session of another editor, throw [StateError].
   Future<CopyPlan> planCopy(int reelId, EditorApp editor, List<int> clipIds) =>
-      _serial(() async {
-        final session = await _sessions.sessionOf(reelId);
-        if (session != null && session.editor != editor) {
-          throw StateError(
-            'Reel $reelId is being edited in ${session.editor.name}',
-          );
-        }
-        if (session == null && editor.takesShares) {
-          throw StateError(
-            '${editor.name} starts with a share, not with copies',
-          );
-        }
-        final name = await _reelName(reelId);
-        if (session != null) {
-          try {
-            await _verify(reelId);
-          } on Object catch (e) {
-            _log.warning(
-              'Checking the copies of reel $reelId failed: ${e.runtimeType}',
-            );
-          }
-        }
-        final root = session?.root ?? newCopyRoot;
-        final withCopy = await _copiedClipIds(reelId);
-        final live = await _live(clipIds, reelId: reelId);
-        final clips = _copyable(live, root, except: withCopy);
-        final leftOut = root.acceptsPhotos
-            ? 0
-            : live.where((c) => c.isPhoto && !withCopy.contains(c.id)).length;
-        final need = clips.fold(0, (sum, c) => sum + c.fingerprint.sizeBytes);
-        final free = await _editors.freeBytes();
-        final folder = session?.folderName ?? await _newFolderName(name);
-        _log.info(
-          'Planned ${clips.length} copies for reel $reelId '
-          '(${editor.name}), $need bytes, $free free',
+      _serial(() => _plan(reelId, editor, clipIds));
+
+  Future<CopyPlan> _plan(
+    int reelId,
+    EditorApp editor,
+    List<int> clipIds,
+  ) async {
+    final session = await _sessions.sessionOf(reelId);
+    if (session != null && session.editor != editor) {
+      throw StateError(
+        'Reel $reelId is being edited in ${session.editor.name}',
+      );
+    }
+    if (session == null && editor.takesShares) {
+      throw StateError('${editor.name} starts with a share, not with copies');
+    }
+    final name = await _reelName(reelId);
+    if (session != null) {
+      try {
+        await _verify(reelId);
+      } on Object catch (e) {
+        _log.warning(
+          'Checking the copies of reel $reelId failed: ${e.runtimeType}',
         );
-        return CopyPlan(
-          reelId: reelId,
-          editor: editor,
-          clipIds: [for (final c in clips) c.id],
-          needBytes: need,
-          freeBytes: free,
-          space: spaceCheck(needBytes: need, freeBytes: free),
-          folderName: folder,
-          startsSession: session == null,
-          root: root,
-          photoCount: clips.where((c) => c.isPhoto).length,
-          leftOutPhotos: leftOut,
-        );
-      });
+      }
+    }
+    final root = session?.root ?? newCopyRoot;
+    final withCopy = await _copiedClipIds(reelId);
+    final live = await _live(clipIds, reelId: reelId);
+    final clips = _copyable(live, root, except: withCopy);
+    final leftOut = root.acceptsPhotos
+        ? 0
+        : live.where((c) => c.isPhoto && !withCopy.contains(c.id)).length;
+    final need = clips.fold(0, (sum, c) => sum + c.fingerprint.sizeBytes);
+    final free = await _editors.freeBytes();
+    final folder = session?.folderName ?? await _newFolderName(name);
+    _log.info(
+      'Planned ${clips.length} copies for reel $reelId '
+      '(${editor.name}), $need bytes, $free free',
+    );
+    return CopyPlan(
+      reelId: reelId,
+      editor: editor,
+      clipIds: [for (final c in clips) c.id],
+      needBytes: need,
+      freeBytes: free,
+      space: spaceCheck(needBytes: need, freeBytes: free),
+      folderName: folder,
+      startsSession: session == null,
+      root: root,
+      photoCount: clips.where((c) => c.isPhoto).length,
+      leftOutPhotos: leftOut,
+    );
+  }
 
   /// Starts copying [plan]'s clips and returns the job id
   /// (`<reelId>-<UTC ms>`).

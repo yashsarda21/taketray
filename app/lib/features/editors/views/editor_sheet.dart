@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/features/clips/widgets/media_counts.dart';
@@ -43,13 +44,13 @@ sealed class _Chosen {
   EditorPick? get pick;
 }
 
-/// The originals went to [editor]: [count] items, [photos] of them photos.
+/// The originals went to [editor], as [outcome] tells (how many, the
+/// photos among them, and what became of photos sent as copies).
 class _Sent extends _Chosen {
-  const _Sent(this.editor, this.count, this.photos);
+  const _Sent(this.editor, this.outcome);
 
   final EditorApp editor;
-  final int count;
-  final int photos;
+  final SendOutcome outcome;
 
   @override
   EditorPick get pick => editorPickOf(editor);
@@ -133,7 +134,11 @@ extension EditorSheetOutcomePicked on EditorSheetOutcome {
 ///
 /// - **CapCut and Instagram Edits** get the originals in one share
 ///   (`EditSessionService.sendOriginals`: the session and the sent clips are
-///   written first and taken back if the share fails). **Sent**: the sheet
+///   written first and taken back if the share fails). CapCut with videos
+///   and photos together gets the videos by that share and the photos as
+///   copies in the session's folder, in the same tap (D-207): "Sent 8 clips
+///   to CapCut. Add the 2 photos from Pictures › TakeTray", or "Couldn't
+///   copy the photos…" when the copy cannot start. **Sent**: the sheet
 ///   closes, the reel's page shows "Sent {n} clips to {editor}", and 1.3 s
 ///   later "Mark {name} as Ready to edit?" is offered, only when the reel is
 ///   still Collecting. No route is popped: the page that opened the sheet
@@ -208,23 +213,49 @@ Future<EditorSheetOutcome> showEditorSheet(
         clipIds,
       );
       return EditorSheetOutcome.shared;
-    case _Sent(:final editor, :final count, :final photos):
+    case _Sent(:final editor, :final outcome):
+      // A photo copy that did not start, or photos an old edit cannot take,
+      // are words to read, not a Sent: no icon.
+      final sentAll = switch (outcome.photoCopies) {
+        PhotoCopies.none || PhotoCopies.asCopies => true,
+        PhotoCopies.notCopied || PhotoCopies.leftOut => false,
+      };
       snacks.show(
-        photos == 0
-            ? l10n.editorSentSnack(count, editorName(l10n, editor))
-            : l10n.editorSentSnackWith(
-                clipsAndPhotosText(
-                  l10n,
-                  videos: count - photos,
-                  photos: photos,
-                ),
-                editorName(l10n, editor),
-              ),
+        _sentText(l10n, editor, outcome),
+        done: sentAll,
         icon: Symbols.open_in_new_rounded,
       );
       unawaited(_offerReady(navigator, container, reelId));
       return EditorSheetOutcome.sent;
   }
+}
+
+/// The Sent snack's words for [outcome] (D-206, D-207): "Sent 2 clips to
+/// CapCut", "Sent 2 clips and 1 photo to Instagram Edits", or for CapCut's
+/// photos as copies "Sent 8 clips to CapCut. Add the 2 photos from Pictures ›
+/// TakeTray"; a photo copy that did not start says so, and an edit from
+/// before the update says its photos cannot join it (R13-15).
+String _sentText(AppLocalizations l10n, EditorApp editor, SendOutcome outcome) {
+  final name = editorName(l10n, editor);
+  final count = outcome.sentCount;
+  final photos = outcome.sentPhotos;
+  return switch (outcome.photoCopies) {
+    PhotoCopies.asCopies => l10n.editorSentPhotosAsCopies(
+      l10n.reelCardClips(count),
+      name,
+      l10n.photoCount(outcome.photoCopyCount),
+      (outcome.photoCopyRoot ?? newCopyRoot).dir,
+    ),
+    PhotoCopies.notCopied => l10n.editorPhotosNotCopied,
+    PhotoCopies.leftOut => l10n.copyPhotosOnlyLeftOutBody(
+      outcome.photoCopyCount,
+    ),
+    PhotoCopies.none when photos == 0 => l10n.editorSentSnack(count, name),
+    PhotoCopies.none => l10n.editorSentSnackWith(
+      clipsAndPhotosText(l10n, videos: count - photos, photos: photos),
+      name,
+    ),
+  };
 }
 
 /// The editor used last, or null when none was or it cannot be read (logged
@@ -377,7 +408,7 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
     if (!mounted) return;
     switch (outcome.result) {
       case SendResult.sent:
-        navigator.pop(_Sent(editor, outcome.sentCount, outcome.sentPhotos));
+        navigator.pop(_Sent(editor, outcome));
       case SendResult.notInstalled:
         await showEditorMissingDialog(context, editor);
         if (!mounted) return;

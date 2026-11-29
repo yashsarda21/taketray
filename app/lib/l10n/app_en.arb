@@ -2536,6 +2536,28 @@
       }
     }
   },
+  "editorSentPhotosAsCopies": "Sent {clips} to {editor}. Add the {photos} from {root} › TakeTray",
+  "@editorSentPhotosAsCopies": {
+    "description": "Snack after CapCut got the videos by the share and the photos were copied into the edit's folder, because CapCut drops the photos from a share of videos and photos together (D-207): \"Sent 8 clips to CapCut. Add the 2 photos from Pictures › TakeTray\". {clips} counts the videos (\"8 clips\"), {photos} the photos (\"2 photos\"), and {root} is the folder the copies are under (Pictures).",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      },
+      "photos": {
+        "type": "String"
+      },
+      "root": {
+        "type": "String"
+      }
+    }
+  },
+  "editorPhotosNotCopied": "Couldn't copy the photos. Add them from the reel later.",
+  "@editorPhotosNotCopied": {
+    "description": "Snack after CapCut got the videos by the share but the photos could not be copied into the edit's folder (no room, another copy running, an error). The videos stay sent; the photos show as new clips on the reel's page (D-207)."
+  },
   "editorOpenFailed": "Couldn't open {editor}. Try again.",
   "@editorOpenFailed": {
     "description": "Line in the editor sheet when CapCut or Instagram Edits did not open with the clips.",
@@ -2861,7 +2883,7 @@
   },
   "copyPhotosOnlyLeftOutBody": "{count, plural, one{This edit was started before the update, so its folder can't take photos. To include the photo, tap Done editing and start the edit again.} other{This edit was started before the update, so its folder can't take photos. To include the photos, tap Done editing and start the edit again.}}",
   "@copyPhotosOnlyLeftOutBody": {
-    "description": "Body of the Nothing to copy screen when only photos were asked for, in an editing session started before Phase 13: {count} photos are left out.",
+    "description": "Body of the Nothing to copy screen when only photos were asked for, in an editing session started before Phase 13: {count} photos are left out. Also the snack after CapCut got the videos of such a session by the share and its {count} photos were left out (D-207).",
     "placeholders": {
       "count": {
         "type": "int"

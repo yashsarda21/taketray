@@ -1002,9 +1002,8 @@ void main() {
       await flushOffer(tester);
     });
 
-    testApp('Sent with photos: "Sent 2 clips and 1 photo to CapCut" (D-206)', (
-      tester,
-    ) async {
+    testApp('Sent with photos: "Sent 2 clips and 1 photo to Instagram Edits" '
+        '(D-206)', (tester) async {
       final (goa, ids) = await twoClips(tester);
       final [photo] = await real(
         tester,
@@ -1012,12 +1011,181 @@ void main() {
       );
       await openSheet(tester, goa, [...ids, photo], photoCount: 1);
 
-      await tapRow(tester, 'CapCut');
+      await tapRow(tester, 'Instagram Edits');
 
-      expect(find.text('Sent 2 clips and 1 photo to CapCut'), findsOneWidget);
+      expect(
+        find.text('Sent 2 clips and 1 photo to Instagram Edits'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Sent 3'), findsNothing);
       expect(h.editors.sent.single.$2, hasLength(3));
       await flushOffer(tester);
+    });
+
+    group('CapCut with videos and photos: the photos as copies (D-207)', () {
+      // The photos' copy plans the space and names its files, then starts.
+      setUp(() {
+        h.editors.allow({'freeBytes', 'filesInCopyFolders'});
+        h.copy.allow({'start'});
+      });
+
+      /// Reel "Goa" with [videos] videos (ids 1 on) and [photos] photos
+      /// after them; returns the reel and every clip id.
+      Future<(Reel, List<int>)> mixed(
+        WidgetTester tester, {
+        int videos = 8,
+        int photos = 2,
+      }) async {
+        final goa = await real(tester, () => reels.create('Goa'));
+        final videoIds = await real(
+          tester,
+          () => putInReel(h, goa.id, [
+            for (var i = 1; i <= videos; i++) reelVideo(i),
+          ]),
+        );
+        final photoIds = await real(
+          tester,
+          () => putPhotosInReel(h, goa.id, [
+            for (var i = 1; i <= photos; i++) reelPhoto(videos + i),
+          ]),
+        );
+        return (goa, [...videoIds, ...photoIds]);
+      }
+
+      testApp('the snack: "Sent 8 clips to CapCut. Add the 2 photos from '
+          'Pictures › TakeTray"', (tester) async {
+        final (goa, ids) = await mixed(tester);
+        await openSheet(tester, goa, ids, photoCount: 2);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(
+          find.text(
+            'Sent 8 clips to CapCut. Add the 2 photos from Pictures › TakeTray',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Sent 10'), findsNothing);
+        expect(find.textContaining('and 2 photos'), findsNothing);
+        // The videos went by the share, the photos into the folder.
+        expect(h.editors.sent.single.$2, hasLength(8));
+        expect(h.editors.sent.single.$2.any((c) => c.isPhoto), isFalse);
+        expect(h.copy.starts.single.items, hasLength(2));
+        // The open-in-new icon, like every Sent snack.
+        final snack = find.ancestor(
+          of: find.textContaining('Add the 2 photos'),
+          matching: find.byType(TtSnack),
+        );
+        expect(
+          find.descendant(
+            of: snack,
+            matching: find.byIcon(Symbols.open_in_new_rounded),
+          ),
+          findsOneWidget,
+        );
+        await flushOffer(tester);
+      });
+
+      testApp('one photo: "Sent 1 clip to CapCut. Add the 1 photo from '
+          'Pictures › TakeTray"', (tester) async {
+        final (goa, ids) = await mixed(tester, videos: 1, photos: 1);
+        await openSheet(tester, goa, ids, photoCount: 1);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(
+          find.text(
+            'Sent 1 clip to CapCut. Add the 1 photo from Pictures › TakeTray',
+          ),
+          findsOneWidget,
+        );
+        await flushOffer(tester);
+      });
+
+      testApp('one tap: no second share sheet opens', (tester) async {
+        final (goa, ids) = await mixed(tester, videos: 2, photos: 1);
+        await openSheet(tester, goa, ids, photoCount: 1);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(h.editors.sent, hasLength(1));
+        expect(h.editors.calls, isNot(contains('shareWithChooser')));
+        expect(h.editors.chooserShares, isEmpty);
+        expect(find.byType(TtSheet), findsNothing);
+        expect(find.text(_hostMarker), findsOneWidget);
+        expect(outcomes, [EditorSheetOutcome.sent]);
+        expect(h.copy.starts, hasLength(1));
+        await flushOffer(tester);
+        // Still one share after the Ready to edit offer's wait.
+        expect(h.editors.sent, hasLength(1));
+        expect(h.editors.chooserShares, isEmpty);
+      });
+
+      testApp('no room for the photos: "Couldn\'t copy the photos. Add them '
+          'from the reel later." and the videos stay sent', (tester) async {
+        h.editors.bytesFree = 1000;
+        final (goa, ids) = await mixed(tester, videos: 2, photos: 1);
+        await openSheet(tester, goa, ids, photoCount: 1);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(
+          find.text("Couldn't copy the photos. Add them from the reel later."),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Add the 1 photo'), findsNothing);
+        expect(find.textContaining('Sent'), findsNothing);
+        // Words to read, not a Sent: no icon.
+        final snack = find.ancestor(
+          of: find.textContaining("Couldn't copy the photos"),
+          matching: find.byType(TtSnack),
+        );
+        expect(snack, findsOneWidget);
+        expect(
+          find.descendant(of: snack, matching: find.byType(Icon)),
+          findsNothing,
+        );
+        expect(outcomes, [EditorSheetOutcome.sent]);
+        expect(h.copy.starts, isEmpty);
+        final state = await real(tester, () => sessions().editState(goa.id));
+        expect(state!.sentIds, ids.take(2).toSet());
+        await flushOffer(tester);
+      });
+
+      testApp('an edit from before the update: the photos cannot join it '
+          '(R13-15)', (tester) async {
+        final (goa, ids) = await mixed(tester, videos: 2);
+        await real(
+          tester,
+          () => sessions().startSession(goa.id, EditorApp.capcut, 'Goa'),
+        );
+        await openSheet(tester, goa, ids, photoCount: 2);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(
+          find.text(
+            "This edit was started before the update, so its folder can't "
+            'take photos. To include the photos, tap Done editing and start '
+            'the edit again.',
+          ),
+          findsOneWidget,
+        );
+        expect(h.copy.starts, isEmpty);
+        expect(h.editors.sent.single.$2, hasLength(2));
+        await flushOffer(tester);
+      });
+
+      testApp('at text 2x the long snack fits', (tester) async {
+        final (goa, ids) = await mixed(tester);
+        await openSheet(tester, goa, ids, photoCount: 2, textScale: 2);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(find.textContaining('Add the 2 photos'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await flushOffer(tester);
+      });
     });
 
     testApp('Sent with one video and one photo: "Sent 1 clip and 1 photo to '

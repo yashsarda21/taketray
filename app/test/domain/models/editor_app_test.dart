@@ -18,6 +18,15 @@ void main() {
     expect(EditorApp.vn.takesShares, isFalse);
   });
 
+  test('takesMixedShares: false only for the editors D-202 names', () {
+    // Spike 3 (D-202): CapCut drops the photos from a share of videos and
+    // photos together; Instagram Edits keeps every item.
+    expect(EditorApp.capcut.takesMixedShares, isFalse);
+    expect(EditorApp.edits.takesMixedShares, isTrue);
+    // VN takes no share at all, so no mixed one either.
+    expect(EditorApp.vn.takesMixedShares, isFalse);
+  });
+
   test('the stored names are the database contract', () {
     expect(EditorApp.capcut.name, 'capcut');
     expect(EditorApp.edits.name, 'edits');
