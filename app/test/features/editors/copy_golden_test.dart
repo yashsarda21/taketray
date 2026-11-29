@@ -176,6 +176,45 @@ void main() {
       await golden(tester, 'copy_space_short_$suffix');
     }, skip: !_goldens);
 
+    testApp('the space check with photos ($suffix)', (tester) async {
+      final (reel, ids) = await goa(tester);
+      final photos = (await tester.runAsync(
+        () => putPhotosInReel(h, reel.id, [
+          for (var i = 0; i < 3; i++)
+            reelPhoto(40 + i, shot: DateTime.utc(2026, 10, 26, 9 + i)),
+        ]),
+      ))!;
+      await start(tester, scale: scale, brightness: brightness);
+      await push(
+        tester,
+        Routes.copySpaceOf(reel.id, EditorApp.vn, [...ids, ...photos]),
+      );
+      await golden(tester, 'copy_space_photos_$suffix');
+    }, skip: !_goldens);
+
+    testApp('the space check, an edit from before the update leaves the '
+        'photos out ($suffix)', (tester) async {
+      final (reel, ids) = await goa(tester);
+      final photos = (await tester.runAsync(
+        () => putPhotosInReel(h, reel.id, [
+          for (var i = 0; i < 3; i++)
+            reelPhoto(40 + i, shot: DateTime.utc(2026, 10, 26, 9 + i)),
+        ]),
+      ))!;
+      await real(
+        tester,
+        () => h.container
+            .read(editSessionsRepositoryProvider)
+            .startSession(reel.id, EditorApp.vn, 'Goa food trip'),
+      );
+      await start(tester, scale: scale, brightness: brightness);
+      await push(
+        tester,
+        Routes.copySpaceOf(reel.id, EditorApp.vn, [...ids, ...photos]),
+      );
+      await golden(tester, 'copy_space_photos_left_out_$suffix');
+    }, skip: !_goldens);
+
     testApp('copying ($suffix)', (tester) async {
       final (reel, ids) = await goa(tester);
       final job = await startVnJob(tester, h, reel, ids);

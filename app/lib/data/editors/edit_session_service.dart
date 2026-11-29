@@ -102,6 +102,8 @@ class CopyPlan {
     required this.folderName,
     required this.startsSession,
     this.root = CopyRoot.movies,
+    this.photoCount = 0,
+    this.leftOutPhotos = 0,
   }) : clipIds = List.unmodifiable(clipIds);
 
   final int reelId;
@@ -127,10 +129,22 @@ class CopyPlan {
   /// True when the reel has no session yet: the copy starts it (VN only).
   final bool startsSession;
 
+  /// How many of [clipIds] are photos (D-205): the screens say "3 clips and
+  /// 2 photos" from it. The videos are `clipIds.length - photoCount`.
+  final int photoCount;
+
+  /// How many photos the plan left out because [root] takes none
+  /// (`CopyRoot.acceptsPhotos`, R13-15): live photos of the asked ids with no
+  /// copy, in a session from before Phase 13. The screens tell the user to
+  /// tap Done editing and start the edit again to include them. Always 0 for
+  /// a root that takes photos.
+  final int leftOutPhotos;
+
   // No folder name in a log line (D-10).
   @override
   String toString() =>
       'CopyPlan(reel $reelId, ${editor.name}, ${clipIds.length} clips, '
+      '$photoCount photos, $leftOutPhotos left out, '
       '$needBytes bytes, ${root.name}, startsSession: $startsSession)';
 }
 
@@ -534,11 +548,11 @@ class EditSessionService {
         }
         final root = session?.root ?? newCopyRoot;
         final withCopy = await _copiedClipIds(reelId);
-        final clips = _copyable(
-          await _live(clipIds, reelId: reelId),
-          root,
-          except: withCopy,
-        );
+        final live = await _live(clipIds, reelId: reelId);
+        final clips = _copyable(live, root, except: withCopy);
+        final leftOut = root.acceptsPhotos
+            ? 0
+            : live.where((c) => c.isPhoto && !withCopy.contains(c.id)).length;
         final need = clips.fold(0, (sum, c) => sum + c.fingerprint.sizeBytes);
         final free = await _editors.freeBytes();
         final folder = session?.folderName ?? await _newFolderName(name);
@@ -556,6 +570,8 @@ class EditSessionService {
           folderName: folder,
           startsSession: session == null,
           root: root,
+          photoCount: clips.where((c) => c.isPhoto).length,
+          leftOutPhotos: leftOut,
         );
       });
 
@@ -639,6 +655,7 @@ class EditSessionService {
             clipId: c.id,
             localShotAt: times[c.id]!.wallClock,
             extension: copyExtension(c.fingerprint.displayName, c.mimeType),
+            photo: c.isPhoto,
           ),
       ], taken);
       final jobId = '$reelId-${_clock.now().millisecondsSinceEpoch}';
@@ -1438,6 +1455,13 @@ class EditSessionService {
     await _sessions.endSession(reelId);
     return true;
   }
+
+  /// How many of [clipIds] name a photo: the copy-added snack counts the
+  /// photos a job copied (D-205). An id that names no clip counts for none.
+  Future<int> photoCountOf(Iterable<int> clipIds) async => [
+    for (final c in await _clips.clipsByIds(clipIds))
+      if (c.isPhoto) c,
+  ].length;
 
   /// The saved plan's editor and whether it started its session, while job
   /// [jobId]'s plan is saved (also after a restart); null otherwise.

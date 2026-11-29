@@ -4,6 +4,9 @@ import 'package:taketray/domain/rules/copy_file_names.dart';
 CopyNameSource src(int id, DateTime at, [String ext = 'mp4']) =>
     CopyNameSource(clipId: id, localShotAt: at, extension: ext);
 
+CopyNameSource photoSrc(int id, DateTime at, [String ext = 'jpg']) =>
+    CopyNameSource(clipId: id, localShotAt: at, extension: ext, photo: true);
+
 void main() {
   final shot = DateTime.utc(2026, 10, 12, 14, 32, 5);
 
@@ -56,6 +59,64 @@ void main() {
       expect(copyExtension('noext', 'video/quicktime'), 'mov');
       expect(copyExtension('trailing.', 'video/webm'), 'webm');
       expect(copyExtension('', 'video/3gpp'), '3gp');
+    });
+  });
+
+  group('copyExtension for photos (D-205)', () {
+    test('IMG_1.HEIC -> heic, a.jpeg -> jpeg, no name + image/png -> png, '
+        'no name + image/x-foo -> jpg', () {
+      expect(copyExtension('IMG_1.HEIC', 'image/heic'), 'heic');
+      expect(copyExtension('a.jpeg', 'image/jpeg'), 'jpeg');
+      expect(copyExtension('', 'image/png'), 'png');
+      expect(copyExtension('noext', 'image/png'), 'png');
+      expect(copyExtension('', 'image/x-foo'), 'jpg');
+    });
+
+    test('every known photo extension is kept, lower-cased, ahead of the '
+        'type', () {
+      for (final e in [
+        'jpg',
+        'jpeg',
+        'heic',
+        'heif',
+        'png',
+        'webp',
+        'gif',
+        'avif',
+        'dng',
+      ]) {
+        expect(copyExtension('p.${e.toUpperCase()}', 'image/x-foo'), e);
+      }
+    });
+
+    test('the type decides when the name has no known photo extension', () {
+      expect(copyExtension('a.xyz', 'image/jpeg'), 'jpg');
+      expect(copyExtension('a', 'image/heic'), 'heic');
+      expect(copyExtension('a', 'image/heif'), 'heif');
+      expect(copyExtension('a', 'image/png'), 'png');
+      expect(copyExtension('a', 'image/webp'), 'webp');
+      expect(copyExtension('a', 'image/gif'), 'gif');
+      expect(copyExtension('a', 'image/avif'), 'avif');
+      expect(copyExtension('a', 'Image/PNG'), 'png');
+    });
+
+    test('a picked photo with the stored type image/* is a jpg unless its '
+        'name says more', () {
+      expect(copyExtension('', 'image/*'), 'jpg');
+      expect(copyExtension('x.webp', 'image/*'), 'webp');
+    });
+
+    test(
+      'a video keeps its rule: x.jpg + video/mp4 -> mp4 (characterization)',
+      () {
+        expect(copyExtension('x.jpg', 'video/mp4'), 'mp4');
+        expect(copyExtension('x.png', 'video/quicktime'), 'mov');
+        expect(copyExtension('x.heic', ''), 'mp4');
+      },
+    );
+
+    test('a photo name never gives a video extension', () {
+      expect(copyExtension('x.mp4', 'image/jpeg'), 'jpg');
     });
   });
 
@@ -154,6 +215,90 @@ void main() {
         1: '2026-10-12_14-32-05.mp4',
         2: '2026-10-12_14-32-05.mov',
       });
+      expect(
+        copyFileNames([src(1, shot, 'mov')], {'2026-10-12_14-32-05.mp4'}),
+        {1: '2026-10-12_14-32-05.mov'},
+      );
+    });
+
+    test('two videos in the same second with different extensions keep '
+        "D-119's rule (characterization)", () {
+      expect(copyFileNames([src(1, shot), src(2, shot, 'mov')], {}), {
+        1: '2026-10-12_14-32-05.mp4',
+        2: '2026-10-12_14-32-05.mov',
+      });
+    });
+
+    test('a photo and a video in the same second: the later in shooting order '
+        'takes _2 (R13-10)', () {
+      expect(copyFileNames([src(1, shot), photoSrc(2, shot)], {}), {
+        1: '2026-10-12_14-32-05.mp4',
+        2: '2026-10-12_14-32-05_2.jpg',
+      });
+      expect(copyFileNames([photoSrc(1, shot), src(2, shot)], {}), {
+        1: '2026-10-12_14-32-05.jpg',
+        2: '2026-10-12_14-32-05_2.mp4',
+      });
+    });
+
+    test('a photo and a video of the same second, then a second video: the '
+        'photo still blocks the plain stem for the next one', () {
+      expect(
+        copyFileNames([
+          src(1, shot),
+          photoSrc(2, shot),
+          src(3, shot, 'mov'),
+        ], {}),
+        {
+          1: '2026-10-12_14-32-05.mp4',
+          2: '2026-10-12_14-32-05_2.jpg',
+          3: '2026-10-12_14-32-05_3.mov',
+        },
+      );
+    });
+
+    test('two photos in a second with different extensions take _2', () {
+      expect(
+        copyFileNames([photoSrc(1, shot), photoSrc(2, shot, 'heic')], {}),
+        {1: '2026-10-12_14-32-05.jpg', 2: '2026-10-12_14-32-05_2.heic'},
+      );
+    });
+
+    test('a photo alone keeps the plain name, and another second is not '
+        'affected', () {
+      final later = shot.add(const Duration(seconds: 1));
+      expect(copyFileNames([src(1, shot), photoSrc(2, later)], {}), {
+        1: '2026-10-12_14-32-05.mp4',
+        2: '2026-10-12_14-32-06.jpg',
+      });
+    });
+
+    test('add-later: a photo in the same second as a copy already in the '
+        'folder gets _2 (F18)', () {
+      expect(copyFileNames([photoSrc(1, shot)], {'2026-10-12_14-32-05.mp4'}), {
+        1: '2026-10-12_14-32-05_2.jpg',
+      });
+      expect(copyFileNames([photoSrc(1, shot)], {'2026-10-12_14-32-05.MP4'}), {
+        1: '2026-10-12_14-32-05_2.jpg',
+      });
+    });
+
+    test('add-later: a video in the same second as a photo already in the '
+        'folder gets _2 (F18)', () {
+      expect(copyFileNames([src(1, shot)], {'2026-10-12_14-32-05.jpg'}), {
+        1: '2026-10-12_14-32-05_2.mp4',
+      });
+    });
+
+    test('add-later: a photo skips every taken stem, _2 included, while a '
+        'video of another extension passes a taken video-only stem', () {
+      expect(
+        copyFileNames(
+          [photoSrc(1, shot)],
+          {'2026-10-12_14-32-05.mp4', '2026-10-12_14-32-05_2.mov'},
+        ),
+        {1: '2026-10-12_14-32-05_3.jpg'},
+      );
       expect(
         copyFileNames([src(1, shot, 'mov')], {'2026-10-12_14-32-05.mp4'}),
         {1: '2026-10-12_14-32-05.mov'},

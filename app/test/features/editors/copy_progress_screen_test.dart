@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail_image.dart';
@@ -1398,6 +1399,98 @@ void main() {
       await emit(tester, job.report(state: CopyState.finished, copied: [0]));
 
       expect(find.text('1 clip added to the VN folder'), findsOneWidget);
+    });
+
+    /// An add job on a session that takes photos: the reel's first video
+    /// has a copy already; [videos] more videos and [photos] photos follow,
+    /// in shooting order (videos first).
+    Future<VnJob> addJobWithPhotos(
+      WidgetTester tester, {
+      required int videos,
+      required int photos,
+    }) async {
+      final (reel, ids) = await reelWithClips(tester, h, count: videos + 1);
+      final photoIds = await real(
+        tester,
+        () => putPhotosInReel(h, reel.id, [
+          for (var i = 0; i < photos; i++)
+            reelPhoto(30 + i, shot: DateTime.utc(2026, 10, 28, 20 + i)),
+        ]),
+      );
+      await real(tester, () async {
+        final sessions = h.container.read(editSessionsRepositoryProvider);
+        await sessions.startSession(
+          reel.id,
+          EditorApp.vn,
+          'Goa',
+          root: CopyRoot.pictures,
+        );
+        await sessions.recordCopies([
+          EditCopy(
+            reelId: reel.id,
+            clipId: ids.first,
+            copyMediaStoreId: 500,
+            fileName: 'old.mp4',
+            sizeBytes: 100 * _mb,
+            copiedAt: DateTime.utc(2026, 10, 29),
+          ),
+        ]);
+      });
+      h.editors.existing = {500};
+      return await startVnJob(tester, h, reel, [...ids, ...photoIds]);
+    }
+
+    testApp('add mode copied snack: "1 clip and 1 photo added to the VN '
+        'folder"', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 1, photos: 1);
+      expect(job.request.items, hasLength(2));
+      await open(tester, job.jobId);
+
+      await emit(tester, job.report(state: CopyState.finished, copied: [0, 1]));
+
+      expect(find.text(reelRouteMarker(job.reel.id)), findsOneWidget);
+      expect(
+        find.text('1 clip and 1 photo added to the VN folder'),
+        findsOneWidget,
+      );
+    });
+
+    testApp('add mode copied snack counts only what was copied: 2 clips and '
+        '1 of 2 photos', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 2, photos: 2);
+      await open(tester, job.jobId);
+
+      await emit(
+        tester,
+        job.report(state: CopyState.finished, copied: [0, 1, 2], failed: [3]),
+      );
+      // Continue says "clips" for every item (F9): a photo is a clip row.
+      await tapButton(tester, 'Continue with 3 clips');
+
+      expect(
+        find.text('2 clips and 1 photo added to the VN folder'),
+        findsOneWidget,
+      );
+    });
+
+    testApp('add mode copied snack with photos only: "2 photos added to the '
+        'VN folder"', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 0, photos: 2);
+      await open(tester, job.jobId);
+
+      await emit(tester, job.report(state: CopyState.finished, copied: [0, 1]));
+
+      expect(find.text('2 photos added to the VN folder'), findsOneWidget);
+    });
+
+    testApp('with photos in the plan the progress line still counts items as '
+        'clips (F9, characterization)', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 1, photos: 1);
+      await open(tester, job.jobId);
+
+      await emit(tester, job.report(copied: [0]));
+
+      expect(find.text('1 of 2 clips'), findsOneWidget);
     });
 
     testApp('a result seen twice finishes once (the engine repeats a '

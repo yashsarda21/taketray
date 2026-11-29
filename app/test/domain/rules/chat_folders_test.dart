@@ -92,6 +92,11 @@ void main() {
       'Movies/TakeTray/Reel 1',
       'movies/taketray/x/y',
       'MOVIES/TAKETRAY',
+      'Pictures/TakeTray',
+      'Pictures/TakeTray/',
+      'Pictures/TakeTray/Goa',
+      'pictures/taketray/x/y',
+      'PICTURES/TAKETRAY',
     ]) {
       test("$path is TakeTray's own", () {
         expect(isOwnCopyFolder(path), isTrue);
@@ -106,8 +111,38 @@ void main() {
       'TakeTray/Movies',
       '',
       'Movies/Take Tray',
+      'Pictures/TakeTray Test',
+      'Pictures/TakeTray Test/Goa',
+      'Pictures/TakeTrayX',
+      'Pictures/Other/TakeTray',
+      'Pictures',
+      'DCIM/TakeTray/Goa',
     ]) {
       test('"$path" is not', () => expect(isOwnCopyFolder(path), isFalse));
     }
+  });
+
+  group('scannableFolders', () {
+    test('drops own copy folders (either root) and keeps the order of the '
+        'rest', () {
+      expect(
+        scannableFolders([
+          'DCIM/Camera',
+          'Movies/TakeTray/Goa',
+          'Movies',
+          'Pictures/TakeTray',
+          'WhatsApp/Media',
+          'pictures/taketray/Goa',
+          'Movies/TakeTray Test',
+        ]),
+        ['DCIM/Camera', 'Movies', 'WhatsApp/Media', 'Movies/TakeTray Test'],
+      );
+    });
+
+    test('nothing to drop gives an equal list, and an empty list stays '
+        'empty', () {
+      expect(scannableFolders(['DCIM/Camera']), ['DCIM/Camera']);
+      expect(scannableFolders([]), isEmpty);
+    });
   });
 }

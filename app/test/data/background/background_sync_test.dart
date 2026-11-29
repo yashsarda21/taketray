@@ -106,6 +106,29 @@ void main() {
       expect(native.writes.last, native.writes.first);
     });
 
+    test('a watched folder inside a copy root is not written for the phone '
+        'to count, and stays in the settings (R13-8, D-205)', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: [
+            'DCIM/Camera',
+            'Movies/TakeTray/Goa',
+            'Pictures/TakeTray',
+            'Movies/TakeTray Test',
+          ],
+        ),
+      );
+
+      sync.start();
+      await settle();
+
+      expect(native.state!.watchedFolders, [
+        'DCIM/Camera',
+        'Movies/TakeTray Test',
+      ]);
+      expect((await h.settings.load()).watchedFolders, hasLength(4));
+    });
+
     test('off is written with no session and no baselines', () async {
       sync.start();
       await settle();

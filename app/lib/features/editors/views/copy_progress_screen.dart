@@ -8,6 +8,7 @@ import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
+import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/copy_job_controller.dart';
 import 'package:taketray/features/editors/view_models/copy_ready_controller.dart';
 import 'package:taketray/features/editors/view_models/copy_screens.dart';
@@ -376,13 +377,16 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
     try {
       final context = await service.jobContext(widget.jobId) ?? _context;
       final copied = job.copied.length;
-      await service.finishJob(widget.jobId);
-      if (!mounted) return;
       // The first copy of a VN reel, and every copy for CapCut or Edits (the
       // clips are added from the folder's album, D-129), get the steps; a
       // VN add goes back to the page with a snack.
-      if ((context?.startedSession ?? false) ||
-          (context?.editor.takesShares ?? false)) {
+      final steps =
+          (context?.startedSession ?? false) ||
+          (context?.editor.takesShares ?? false);
+      final photos = steps ? 0 : await _photosIn(service, job);
+      await service.finishJob(widget.jobId);
+      if (!mounted) return;
+      if (steps) {
         _left = true;
         final id = _reelId;
         if (id == null || _reelGone) {
@@ -403,14 +407,36 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
       } else {
         // Only a VN add reaches here (a first copy and every CapCut or
         // Edits copy went to the steps above): the folder is VN's.
+        final editor = editorName(_l10n, EditorApp.vn);
         _goOut(
-          snack: _l10n.copyAddedSnack(copied, editorName(_l10n, EditorApp.vn)),
+          snack: photos == 0
+              ? _l10n.copyAddedSnack(copied, editor)
+              : _l10n.copyAddedSnackWith(
+                  clipsAndPhotosText(
+                    _l10n,
+                    videos: copied - photos,
+                    photos: photos,
+                  ),
+                  editor,
+                ),
         );
       }
     } on Object catch (error) {
       _log.warning('Finishing the copy failed: ${error.runtimeType}');
       if (!mounted) return;
       _failed(_Exit.finish);
+    }
+  }
+
+  /// How many of the clips [job] copied are photos, for the snack's words
+  /// (D-205). A phone that cannot answer gives 0: the snack then counts the
+  /// copies as clips, as before.
+  Future<int> _photosIn(EditSessionService service, CopyJob job) async {
+    try {
+      return await service.photoCountOf([for (final f in job.copied) f.clipId]);
+    } on Object catch (error) {
+      _log.warning('Counting the copied photos failed: ${error.runtimeType}');
+      return 0;
     }
   }
 

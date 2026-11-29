@@ -263,6 +263,46 @@ void main() {
       );
     });
 
+    test('Pictures/TakeTray folders are left out of the list like '
+        "Movies/TakeTray's (D-205)", () async {
+      await begin(
+        watched: [],
+        folders: [
+          folder('Pictures/TakeTray/Reel/', 3),
+          folder('Pictures/TakeTray Test/', 2),
+          folder('DCIM/Camera/', 1),
+        ],
+      );
+
+      expect(
+        [for (final r in (await view()).rows) r.relativePath],
+        ['DCIM/Camera', 'Pictures/TakeTray Test'],
+      );
+    });
+
+    test('a watched folder saved inside a copy root stays listed, so it can '
+        'be switched off (R13-8, D-205)', () async {
+      await begin(
+        watched: ['DCIM/Camera', 'Pictures/TakeTray/Reel'],
+        folders: [
+          folder('Pictures/TakeTray/Reel/', 3),
+          folder('DCIM/Camera/', 1),
+        ],
+      );
+
+      final rows = (await view()).rows;
+
+      expect(
+        [for (final r in rows) r.relativePath],
+        ['DCIM/Camera', 'Pictures/TakeTray/Reel'],
+      );
+      expect(rows.last.watched, isTrue);
+      expect(rows.last.videoCount, 3);
+
+      await controller().setWatched('Pictures/TakeTray/Reel', false);
+      expect(await stored(), ['DCIM/Camera']);
+    });
+
     test('a hidden folder that is watched and on the phone shows with its '
         'count, not as gone', () async {
       await begin(
@@ -732,6 +772,17 @@ void main() {
       final result = await controller().addFolder();
 
       expect(result, AddFolderResult.unsupportedFolder);
+      expect(await stored(), ['A']);
+    });
+
+    test("TakeTray's own Pictures copy folder is refused (D-205)", () async {
+      await begin(watched: ['A'], folders: []);
+      await view();
+      files.folderAnswer = 'Pictures/TakeTray/Reel';
+
+      final result = await controller().addFolder();
+
+      expect(result, AddFolderResult.ownCopyFolder);
       expect(await stored(), ['A']);
     });
 

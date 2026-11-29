@@ -647,6 +647,173 @@ void main() {
     });
   });
 
+  group('photos among the copies (D-205)', () {
+    /// [photos] photos added to reel [goa], after its videos in shooting order.
+    Future<List<int>> addPhotos(WidgetTester tester, Reel goa, int photos) =>
+        real(
+          tester,
+          () => putPhotosInReel(h, goa.id, [
+            for (var i = 0; i < photos; i++)
+              reelPhoto(20 + i, shot: DateTime.utc(2026, 10, 28, 20 + i)),
+          ]),
+        );
+
+    testApp('with photos: "Copy 3 clips and 2 photos", "3 clips and 2 photos '
+        'need 900 MB"; the photos are counted with the clips', (tester) async {
+      final (goa, ids) = await clips(tester, 3, 300 * _mb);
+      final photos = await addPhotos(tester, goa, 2);
+      await open(tester, goa, [...ids, ...photos]);
+
+      expect(
+        find.text('3 clips and 2 photos need 900\u00a0MB'),
+        findsOneWidget,
+      );
+      expect(find.text('You have 6.2\u00a0GB free.'), findsOneWidget);
+      expect(button(tester, 'Copy 3 clips and 2 photos').onPressed, isNotNull);
+      expect(find.textContaining('These '), findsNothing);
+    });
+
+    testApp('without photos: as today ("These 3 clips need 900 MB", "Copy 3 '
+        'clips")', (tester) async {
+      final (goa, ids) = await clips(tester, 3, 300 * _mb);
+      await addPhotos(tester, goa, 2);
+      // The photos are in the reel but not among the clips asked for.
+      await open(tester, goa, ids);
+
+      expect(find.text('These 3 clips need 900\u00a0MB'), findsOneWidget);
+      expect(button(tester, 'Copy 3 clips').onPressed, isNotNull);
+    });
+
+    testApp('one photo alone reads "1 photo needs", never "need"', (
+      tester,
+    ) async {
+      final (goa, _) = await clips(tester, 0, 0);
+      final photos = await addPhotos(tester, goa, 1);
+      await open(tester, goa, photos);
+
+      expect(find.textContaining('1 photo needs '), findsOneWidget);
+      expect(find.textContaining('1 photo need '), findsNothing);
+      expect(button(tester, 'Copy 1 photo').onPressed, isNotNull);
+    });
+
+    testApp('one clip and one photo read "need" (two items)', (tester) async {
+      final (goa, ids) = await clips(tester, 1, 300 * _mb);
+      final photos = await addPhotos(tester, goa, 1);
+      await open(tester, goa, [...ids, ...photos]);
+
+      expect(find.textContaining('1 clip and 1 photo need '), findsOneWidget);
+      expect(button(tester, 'Copy 1 clip and 1 photo').onPressed, isNotNull);
+    });
+
+    testApp('not enough space, with photos: "4 clips and 2 photos need 1 GB. '
+        'You have 1.2 GB free."', (tester) async {
+      final (goa, ids) = await clips(tester, 4, 250 * _mb);
+      final photos = await addPhotos(tester, goa, 2);
+      h.editors.bytesFree = 1200 * _mb;
+      await open(tester, goa, [...ids, ...photos]);
+
+      expect(find.text('Not enough space'), findsOneWidget);
+      expect(
+        find.text(
+          '4 clips and 2 photos need 1\u00a0GB. You have 1.2\u00a0GB free.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testApp('not enough space for one photo: "1 photo needs"', (tester) async {
+      final (goa, _) = await clips(tester, 0, 0);
+      final photos = await addPhotos(tester, goa, 1);
+      h.editors.bytesFree = 100 * _mb;
+      await open(tester, goa, photos);
+
+      expect(find.text('Not enough space'), findsOneWidget);
+      expect(find.textContaining('1 photo needs '), findsOneWidget);
+    });
+
+    testApp('an edit from before the update: the videos copy, the photos are '
+        'left out, and the note says what to do (R13-15)', (tester) async {
+      final (goa, ids) = await clips(tester, 3, 300 * _mb);
+      final photos = await addPhotos(tester, goa, 2);
+      await real(
+        tester,
+        () => h.container
+            .read(editSessionsRepositoryProvider)
+            .startSession(goa.id, EditorApp.vn, 'Goa'),
+      );
+      await open(tester, goa, [...ids, ...photos]);
+
+      expect(find.text('These 3 clips need 900\u00a0MB'), findsOneWidget);
+      expect(button(tester, 'Copy 3 clips').onPressed, isNotNull);
+      expect(find.text("Photos can't join this edit"), findsOneWidget);
+      expect(
+        find.text(
+          "This edit was started before the update, so its folder can't "
+          'take photos. The clips are copied without the 2 photos. To '
+          'include them, tap Done editing and start the edit again.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testApp('an edit from before the update with one photo: singular words', (
+      tester,
+    ) async {
+      final (goa, ids) = await clips(tester, 1, 300 * _mb);
+      final photos = await addPhotos(tester, goa, 1);
+      await real(
+        tester,
+        () => h.container
+            .read(editSessionsRepositoryProvider)
+            .startSession(goa.id, EditorApp.vn, 'Goa'),
+      );
+      await open(tester, goa, [...ids, ...photos]);
+
+      expect(
+        find.text(
+          "This edit was started before the update, so its folder can't "
+          'take photos. The clips are copied without the photo. To include '
+          'it, tap Done editing and start the edit again.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testApp('an edit from before the update given only photos: Nothing to '
+        'copy, with the note and Back', (tester) async {
+      final (goa, _) = await clips(tester, 0, 0);
+      final photos = await addPhotos(tester, goa, 2);
+      await real(
+        tester,
+        () => h.container
+            .read(editSessionsRepositoryProvider)
+            .startSession(goa.id, EditorApp.vn, 'Goa'),
+      );
+      await open(tester, goa, photos);
+
+      expect(find.text('Nothing to copy'), findsOneWidget);
+      expect(
+        find.text(
+          "This edit was started before the update, so its folder can't "
+          'take photos. To include the photos, tap Done editing and start '
+          'the edit again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Copy 0'), findsNothing);
+      await tapButton(tester, 'Back');
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testApp('an edit that takes photos shows no note', (tester) async {
+      final (goa, ids) = await clips(tester, 3, 300 * _mb);
+      final photos = await addPhotos(tester, goa, 2);
+      await open(tester, goa, [...ids, ...photos]);
+
+      expect(find.text("Photos can't join this edit"), findsNothing);
+    });
+  });
+
   group("when the numbers can't be had", () {
     testApp('no live clip: Nothing to copy, with Back', (tester) async {
       final (goa, ids) = await clips(tester, 2, 100 * _mb);

@@ -3197,6 +3197,225 @@ void main() {
     });
   });
 
+  group('photos in a VN copy (D-205)', () {
+    test('VN plan with photos: in shooting order, photo names with their '
+        'extension, bytes counted, photos counted', () async {
+      final goa = await reel('Goa');
+      final [v1, v3] = await clipsIn(goa, [1, 3]);
+      final [p2] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [v3, p2, v1]);
+
+      expect(plan.clipIds, [v1, p2, v3]);
+      expect(plan.photoCount, 1);
+      expect(plan.leftOutPhotos, 0);
+      expect(plan.needBytes, 1001 + 3002 + 1003);
+      await service.startCopy(plan);
+      final items = copy.starts.single.items;
+      expect([for (final i in items) i.clipId], [v1, p2, v3]);
+      expect(
+        [for (final i in items) i.fileName],
+        [nameOf(1), nameOf(2, ext: 'jpg'), nameOf(3)],
+      );
+      expect([for (final i in items) i.sizeBytes], [1001, 3002, 1003]);
+      expect(items[1].source, await refOf(p2));
+    });
+
+    test('a photo and a video that share a second: the later one in '
+        'shooting order takes _2 (R13-10)', () async {
+      final goa = await reel('Goa');
+      final [video] = await clipsIn(goa, [5]);
+      final [photo] = await putPhotosInReel(h, goa, [reelPhoto(5)]);
+
+      await startVn(goa, [video, photo]);
+
+      expect(
+        [for (final i in copy.starts.single.items) i.fileName],
+        [nameOf(5), '2026-10-28_09-05-00_2.jpg'],
+      );
+    });
+
+    test('photos only: the plan counts their bytes and the space check '
+        'sees them', () async {
+      final goa = await reel('Goa');
+      final [a, b] = await putPhotosInReel(h, goa, [
+        reelPhoto(1),
+        reelPhoto(2),
+      ]);
+      editors.bytesFree = 3001 + 3002 + copyReserveBytes - 1;
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [a, b]);
+
+      expect(plan.clipIds, [a, b]);
+      expect(plan.photoCount, 2);
+      expect(plan.needBytes, 3001 + 3002);
+      expect(plan.space.enough, isFalse);
+      editors.bytesFree = 3001 + 3002 + copyReserveBytes;
+      expect(
+        (await service.planCopy(goa, EditorApp.vn, [a, b])).space.enough,
+        isTrue,
+      );
+    });
+
+    test('add mode plans a photo added after the first copy, named against '
+        'the files already in the folder (F18)', () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      await startVn(goa, [a]);
+      await service.applyJob(
+        progress([copied(a, 601, nameOf(1))], state: CopyState.finished),
+      );
+      await service.finishJob(copy.starts.single.jobId);
+      // A photo taken in the same second as the copied video, added later.
+      final [photo] = await putPhotosInReel(h, goa, [
+        reelPhoto(1, shot: DateTime.utc(2026, 10, 28, 9, 1)),
+      ]);
+      editors.existing = {601};
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [a, photo]);
+
+      expect(plan.startsSession, isFalse);
+      expect(plan.clipIds, [photo]);
+      expect(plan.photoCount, 1);
+      await service.startCopy(plan);
+      expect(
+        copy.starts.last.items.single.fileName,
+        '2026-10-28_09-01-00_2.jpg',
+      );
+    });
+
+    test('a photo already copied is not planned again', () async {
+      final goa = await reel('Goa');
+      final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+      await startVn(goa, [photo]);
+      await service.applyJob(
+        progress([
+          copied(photo, 601, nameOf(2, ext: 'jpg')),
+        ], state: CopyState.finished),
+      );
+      await service.finishJob(copy.starts.single.jobId);
+      editors.existing = {601};
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [photo]);
+
+      expect(plan.clipIds, isEmpty);
+      expect(plan.photoCount, 0);
+      expect(plan.leftOutPhotos, 0);
+    });
+
+    group('a session from before the update (R13-15)', () {
+      test('the plan counts the photos it leaves out; the videos still '
+          'copy', () async {
+        final old = await reel('Old');
+        final [video] = await clipsIn(old, [1]);
+        final [p1, p2] = await putPhotosInReel(h, old, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        await sessions.startSession(old, EditorApp.vn, 'Old');
+
+        final plan = await service.planCopy(old, EditorApp.vn, [video, p1, p2]);
+
+        expect(plan.clipIds, [video]);
+        expect(plan.photoCount, 0);
+        expect(plan.leftOutPhotos, 2);
+        expect(plan.needBytes, 1001);
+      });
+
+      test('photos only: nothing to copy, and every photo counted as left '
+          'out', () async {
+        final old = await reel('Old');
+        final [p1] = await putPhotosInReel(h, old, [reelPhoto(2)]);
+        await sessions.startSession(old, EditorApp.vn, 'Old');
+
+        final plan = await service.planCopy(old, EditorApp.vn, [p1]);
+
+        expect(plan.clipIds, isEmpty);
+        expect(plan.leftOutPhotos, 1);
+        expect(plan.needBytes, 0);
+      });
+
+      test('a missing photo, a photo of another reel, a photo outside the '
+          'ids and a photo with no live clip are not counted', () async {
+        final old = await reel('Old');
+        final other = await reel('Other');
+        final [video] = await clipsIn(old, [1]);
+        final [gone, _] = await putPhotosInReel(h, old, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        final [elsewhere] = await putPhotosInReel(h, other, [reelPhoto(4)]);
+        await flagForTest(h, {gone}, missing: true);
+        await sessions.startSession(old, EditorApp.vn, 'Old');
+
+        final plan = await service.planCopy(old, EditorApp.vn, [
+          video,
+          gone,
+          elsewhere,
+          9999,
+        ]);
+
+        expect(plan.clipIds, [video]);
+        expect(plan.leftOutPhotos, 0);
+      });
+
+      test('a Pictures session and a session to come leave none out', () async {
+        final fresh = await reel('Fresh');
+        final [video] = await clipsIn(fresh, [1]);
+        final [photo] = await putPhotosInReel(h, fresh, [reelPhoto(2)]);
+
+        final first = await service.planCopy(fresh, EditorApp.vn, [
+          video,
+          photo,
+        ]);
+        expect(first.leftOutPhotos, 0);
+        expect(first.photoCount, 1);
+
+        await sessions.startSession(
+          fresh,
+          EditorApp.vn,
+          'Fresh',
+          root: CopyRoot.pictures,
+        );
+        final again = await service.planCopy(fresh, EditorApp.vn, [
+          video,
+          photo,
+        ]);
+        expect(again.leftOutPhotos, 0);
+        expect(again.photoCount, 1);
+      });
+
+      test('a plan made by hand has none left out', () {
+        final plan = CopyPlan(
+          reelId: 1,
+          editor: EditorApp.vn,
+          clipIds: const [],
+          needBytes: 0,
+          freeBytes: 0,
+          space: spaceCheck(needBytes: 0, freeBytes: 0),
+          folderName: 'Goa',
+          startsSession: false,
+        );
+        expect(plan.photoCount, 0);
+        expect(plan.leftOutPhotos, 0);
+      });
+    });
+
+    test('photoCountOf counts the photos among live clips, whatever the '
+        'ids', () async {
+      final goa = await reel('Goa');
+      final [video] = await clipsIn(goa, [1]);
+      final [p1, p2] = await putPhotosInReel(h, goa, [
+        reelPhoto(2),
+        reelPhoto(3),
+      ]);
+
+      expect(await service.photoCountOf([video, p1, p2, 9999]), 2);
+      expect(await service.photoCountOf([video]), 0);
+      expect(await service.photoCountOf([]), 0);
+    });
+  });
+
   group('the session root (D-204)', () {
     CopyFileRef refIn(CopyRoot root, int id, String folder, String name) =>
         CopyFileRef(

@@ -2638,6 +2638,21 @@
       }
     }
   },
+  "copySpaceNeedWith": "{total, plural, one{{counts} needs {size}} other{{counts} need {size}}}",
+  "@copySpaceNeedWith": {
+    "description": "Headline of the space check when the copies fit and photos are among them (Phase 13): {counts} is the clips and photos in words, such as \"3 clips and 2 photos\", {total} how many items there are in all (so one photo alone reads \"1 photo needs 4 MB\"), and {size} the size of their copies.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "copySpaceFree": "You have {free} free.",
   "@copySpaceFree": {
     "description": "Line under the space check headline: how much room the phone has, such as 6.2 GB.",
@@ -2716,6 +2731,15 @@
       }
     }
   },
+  "copyStartWith": "Copy {counts}",
+  "@copyStartWith": {
+    "description": "Button of the space check that starts copying when photos are among the copies: {counts} is the clips and photos in words, such as \"3 clips and 2 photos\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      }
+    }
+  },
   "copyBack": "Back",
   "@copyBack": {
     "description": "Button of the space check, and of the screen where no clip could be copied, that goes back."
@@ -2729,6 +2753,24 @@
     "description": "Line under the Not enough space headline: the size of the copies and the room the phone has.",
     "placeholders": {
       "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      },
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "copyShortBodyWith": "{total, plural, one{{counts} needs {size}. You have {free} free.} other{{counts} need {size}. You have {free} free.}}",
+  "@copyShortBodyWith": {
+    "description": "Line under the Not enough space headline when photos are among the copies: the clips and photos in words, how many items there are in all (for the verb), the size of the copies and the room the phone has.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "total": {
         "type": "int"
       },
       "size": {
@@ -2791,6 +2833,28 @@
   "copyNothingBody": "These clips are already copied, or missing from your phone.",
   "@copyNothingBody": {
     "description": "Line under the Nothing to copy headline."
+  },
+  "copyPhotosLeftOutTitle": "Photos can't join this edit",
+  "@copyPhotosLeftOutTitle": {
+    "description": "Title of the note on the space check for an editing session started before Phase 13: its folder cannot take photos, so they are left out."
+  },
+  "copyPhotosLeftOutBody": "{count, plural, one{This edit was started before the update, so its folder can't take photos. The clips are copied without the photo. To include it, tap Done editing and start the edit again.} other{This edit was started before the update, so its folder can't take photos. The clips are copied without the {count} photos. To include them, tap Done editing and start the edit again.}}",
+  "@copyPhotosLeftOutBody": {
+    "description": "Body of that note when clips are copied and {count} photos are left out.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "copyPhotosOnlyLeftOutBody": "{count, plural, one{This edit was started before the update, so its folder can't take photos. To include the photo, tap Done editing and start the edit again.} other{This edit was started before the update, so its folder can't take photos. To include the photos, tap Done editing and start the edit again.}}",
+  "@copyPhotosOnlyLeftOutBody": {
+    "description": "Body of the Nothing to copy screen when only photos were asked for, in an editing session started before Phase 13: {count} photos are left out.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "copyStartFailed": "Couldn't start copying. Try again.",
   "@copyStartFailed": {
@@ -2998,6 +3062,18 @@
     "placeholders": {
       "count": {
         "type": "int"
+      },
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "copyAddedSnackWith": "{counts} added to the {editor} folder",
+  "@copyAddedSnackWith": {
+    "description": "Snack after more clips and photos were copied into a folder that already had copies: {counts} is the clips and photos in words, such as \"1 clip and 1 photo\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
       },
       "editor": {
         "type": "String"
