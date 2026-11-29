@@ -1,5 +1,6 @@
 // The contract between Dart and Kotlin for handing clips to a video editor
-// and for TakeTray's copy folders under `Movies/TakeTray/` (D-121). Pigeon
+// and for TakeTray's copy folders under `Movies/TakeTray/` and
+// `Pictures/TakeTray/` (D-121, D-203). Pigeon
 // turns this file into `lib/platform/editors_api.g.dart` and
 // `android/.../editors/EditorsApi.g.kt`; regenerate with
 // `cd app && ../tool/dart run pigeon --input pigeons/editors_api.dart`
@@ -8,7 +9,8 @@
 // The copy engine has its own contract (`copy_api.dart`, Task 5) in the same
 // Kotlin package, so this one names its error class `EditorsError` and its
 // clip message `ShareClipMsg`: two generated files there must not declare the
-// same class.
+// same class. For the same reason the copy root is `EditorsRootMsg` here and
+// `CopyRootMsg` there; both map to the one `CopyRoot` in Dart and in Kotlin.
 //
 // Safety: every delete goes through the copy folder guard in
 // `CopyFolder.kt` (folder, file name and owner). A row that fails it is never
@@ -46,18 +48,25 @@ class ShareClipMsg {
   String? pickerUri;
 }
 
+/// Where a copy folder is: `Movies/TakeTray/` (every session before Phase
+/// 13) or `Pictures/TakeTray/` (D-203).
+enum EditorsRootMsg { movies, pictures }
+
 /// One copy TakeTray recorded: its MediaStore id on the primary volume, the
-/// folder under `Movies/TakeTray/` and the file name it was given.
+/// folder under `<root>/TakeTray/` and the file name it was given. The guard
+/// looks for it under [root] only.
 class CopyFileRefMsg {
   CopyFileRefMsg({
     required this.mediaStoreId,
     required this.folderName,
     required this.fileName,
+    required this.root,
   });
 
   int mediaStoreId;
   String folderName;
   String fileName;
+  EditorsRootMsg root;
 }
 
 /// Whether [packageName] is installed, with its launcher icon as a PNG of the
@@ -94,7 +103,7 @@ class DeleteReportMsg {
   List<int> failed;
 }
 
-/// One file directly in a copy folder (`Movies/TakeTray/<folderName>/`).
+/// One file directly in a copy folder (`<root>/TakeTray/<folderName>/`).
 class CopyFolderFileMsg {
   CopyFolderFileMsg({
     required this.mediaStoreId,
@@ -102,6 +111,7 @@ class CopyFolderFileMsg {
     required this.fileName,
     required this.sizeBytes,
     required this.ownedByTakeTray,
+    required this.root,
   });
 
   int mediaStoreId;
@@ -109,6 +119,7 @@ class CopyFolderFileMsg {
   String fileName;
   int sizeBytes;
   bool ownedByTakeTray;
+  EditorsRootMsg root;
 }
 
 @HostApi()
@@ -142,7 +153,9 @@ abstract class EditorsHostApi {
   @async
   int freeBytes();
 
-  /// The folder names directly under `Movies/TakeTray/` that hold any row.
+  /// The folder names directly under `Movies/TakeTray/` or
+  /// `Pictures/TakeTray/` that hold any row: both roots together, sorted, so
+  /// a new folder name is free in each.
   @async
   List<String> copyFolderNames();
 
@@ -156,7 +169,9 @@ abstract class EditorsHostApi {
   @async
   DeleteReportMsg deleteCopies(List<CopyFileRefMsg> refs);
 
-  /// Every finished file exactly one folder below `Movies/TakeTray/`.
+  /// Every finished file exactly one folder below `Movies/TakeTray/` or
+  /// `Pictures/TakeTray/`, of the Video and the Images collections, each with
+  /// its root.
   @async
   List<CopyFolderFileMsg> filesInCopyFolders();
 

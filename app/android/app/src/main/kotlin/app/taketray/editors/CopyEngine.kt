@@ -171,26 +171,32 @@ class CopyEngine(
         }
     }
 
-    /** TakeTray's own rows in exactly `Movies/TakeTray/<folder>/`, pending ones included. */
-    suspend fun ownRowsIn(folder: String): List<FolderRow> {
+    /** TakeTray's own rows in exactly `<root>/TakeTray/<folder>/`, pending ones included. */
+    suspend fun ownRowsIn(
+        root: CopyRoot,
+        folder: String,
+    ): List<FolderRow> {
         requireSegment(folder)
-        return withContext(io) { store.ownRowsIn(folder) }
+        return withContext(io) { store.ownRowsIn(root, folder) }
     }
 
     /**
-     * Deletes TakeTray's own pending rows in exactly `Movies/TakeTray/<folder>/`
+     * Deletes TakeTray's own pending rows in exactly `<root>/TakeTray/<folder>/`
      * (what a process that died mid-copy left). Busy while a job's worker
      * runs, and no job can start until it is over, so it never deletes the
      * row a running job is writing.
      */
-    suspend fun deletePendingIn(folder: String): Int {
+    suspend fun deletePendingIn(
+        root: CopyRoot,
+        folder: String,
+    ): Int {
         requireSegment(folder)
         synchronized(lock) {
             if (worker?.isActive == true) throw CopyBusyException()
             sweeps++
         }
         try {
-            return withContext(io) { store.deletePendingIn(folder) }
+            return withContext(io) { store.deletePendingIn(root, folder) }
         } finally {
             synchronized(lock) { sweeps-- }
         }
@@ -221,7 +227,7 @@ class CopyEngine(
 /**
  * A folder or file name must be one plain path segment: not blank, no `/`,
  * no NUL, not `.` or `..`. The names come from Dart's rules (D-119); this
- * keeps a wrong one from ever writing outside `Movies/TakeTray/<folder>/`.
+ * keeps a wrong one from ever writing outside `<root>/TakeTray/<folder>/`.
  */
 internal fun requireSegment(name: String) {
     require(name.isNotBlank() && '/' !in name && '\u0000' !in name && name != "." && name != "..") { "not a plain name" }

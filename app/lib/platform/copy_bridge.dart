@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/platform/copy_api.g.dart';
 
 part 'copy_bridge.freezed.dart';
@@ -22,7 +23,9 @@ abstract class CopyItem with _$CopyItem {
 }
 
 /// A copy job: [items] in shooting order into
-/// `Movies/TakeTray/<folderName>/`. [jobId] names it in every later call.
+/// `<root>/TakeTray/<folderName>/`. [jobId] names it in every later call. A
+/// photo goes into Android's Images collection, a video into its Video
+/// collection, under the same folder.
 @freezed
 abstract class CopyRequest with _$CopyRequest {
   const factory CopyRequest({
@@ -30,6 +33,9 @@ abstract class CopyRequest with _$CopyRequest {
     required int reelId,
     required String folderName,
     required List<CopyItem> items,
+
+    /// Movies when not given: where every session before Phase 13 copied.
+    @Default(CopyRoot.movies) CopyRoot root,
   }) = _CopyRequest;
 }
 
@@ -100,7 +106,7 @@ abstract class FolderRow with _$FolderRow {
   }) = _FolderRow;
 }
 
-/// Copying clips into `Movies/TakeTray/<folder>/`, in the app's own process
+/// Copying clips into `<root>/TakeTray/<folder>/`, in the app's own process
 /// (D-122). Kotlin never writes the database: Dart records each copy as its
 /// event arrives. A failure other than [CopyBusy] arrives as a
 /// `PlatformException`, unchanged. Tests use `FakeCopyBridge`. Never log a
@@ -123,13 +129,13 @@ abstract interface class CopyBridge {
   /// Forgets the result; another id, or a running job, is left alone.
   Future<void> clear(String jobId);
 
-  /// TakeTray-owned rows in exactly `Movies/TakeTray/<folderName>/`, pending
-  /// ones included.
-  Future<List<FolderRow>> ownRowsIn(String folderName);
+  /// TakeTray-owned rows in exactly `<root>/TakeTray/<folderName>/`, videos
+  /// and photos, pending ones included.
+  Future<List<FolderRow>> ownRowsIn(CopyRoot root, String folderName);
 
   /// Deletes only TakeTray-owned pending rows there; returns how many.
   /// [CopyBusy] while a job runs.
-  Future<int> deletePendingIn(String folderName);
+  Future<int> deletePendingIn(CopyRoot root, String folderName);
 
   /// Keeps the screen on (or lets it sleep) through the activity's window.
   // ignore: avoid_positional_boolean_parameters
@@ -165,6 +171,7 @@ class PigeonCopyBridge implements CopyBridge {
         jobId: request.jobId,
         reelId: request.reelId,
         folderName: request.folderName,
+        root: _rootMsg(request.root),
         items: [
           for (final item in request.items)
             CopyItemMsg(
@@ -202,8 +209,8 @@ class PigeonCopyBridge implements CopyBridge {
   Future<void> clear(String jobId) => _api.clear(jobId);
 
   @override
-  Future<List<FolderRow>> ownRowsIn(String folderName) async => [
-    for (final row in await _api.ownRowsIn(folderName))
+  Future<List<FolderRow>> ownRowsIn(CopyRoot root, String folderName) async => [
+    for (final row in await _api.ownRowsIn(_rootMsg(root), folderName))
       FolderRow(
         mediaStoreId: row.mediaStoreId,
         fileName: row.fileName,
@@ -213,8 +220,8 @@ class PigeonCopyBridge implements CopyBridge {
   ];
 
   @override
-  Future<int> deletePendingIn(String folderName) =>
-      _busyAware(() => _api.deletePendingIn(folderName));
+  Future<int> deletePendingIn(CopyRoot root, String folderName) =>
+      _busyAware(() => _api.deletePendingIn(_rootMsg(root), folderName));
 
   @override
   Future<void> keepScreenOn(bool on) => _api.keepScreenOn(on);
@@ -259,6 +266,11 @@ class _ChangeListener implements CopyFlutterApi {
   @override
   void onCopyChanged(CopyJobMsg job) => _onJob(_job(job));
 }
+
+CopyRootMsg _rootMsg(CopyRoot root) => switch (root) {
+  CopyRoot.movies => CopyRootMsg.movies,
+  CopyRoot.pictures => CopyRootMsg.pictures,
+};
 
 CopiedFile _copied(CopiedFileMsg msg) => CopiedFile(
   clipId: msg.clipId,

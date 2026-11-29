@@ -12,6 +12,7 @@ import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
 import 'package:taketray/domain/models/copy_job_plan.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -294,6 +295,14 @@ class EditSessionService {
   final CopyBridge _copy;
   final ClipTimeService _times;
   final Clock _clock;
+
+  /// The root of every session's copies: Movies, as before Phase 13, until
+  /// sessions record their own root (D-203's stop-gap; D-204 replaces it with
+  /// the session's root). A file under another root is neither a taken name
+  /// nor an orphan here. Every copy call names it on purpose, although it is
+  /// the bridges' default, so that D-204 finds each call: the analyzer's
+  /// redundant-argument hint is ignored there.
+  static const CopyRoot _root = CopyRoot.movies;
 
   final StreamController<CopyJob> _local = StreamController.broadcast();
   final StreamController<String> _cleared = StreamController.broadcast();
@@ -607,7 +616,8 @@ class EditSessionService {
       final taken = {
         for (final c in state?.copies ?? const <EditCopy>[]) c.fileName,
         for (final f in await _editors.filesInCopyFolders())
-          if (f.folderName.toLowerCase() == inFolder) f.fileName,
+          if (f.root == _root && f.folderName.toLowerCase() == inFolder)
+            f.fileName,
       };
       final times = await _times.localTimes(clips);
       final names = copyFileNames([
@@ -643,6 +653,9 @@ class EditSessionService {
           jobId: jobId,
           reelId: reelId,
           folderName: folder,
+          // Named on purpose for D-204 (see [_root]).
+          // ignore: avoid_redundant_argument_values
+          root: _root,
           items: [
             for (final (i, c) in clips.indexed)
               CopyItem(
@@ -789,6 +802,9 @@ class EditSessionService {
         jobId: jobId,
         reelId: plan.reelId,
         folderName: plan.folderName,
+        // Named on purpose for D-204 (see [_root]).
+        // ignore: avoid_redundant_argument_values
+        root: _root,
         items: items,
       ),
     );
@@ -895,6 +911,9 @@ class EditSessionService {
             mediaStoreId: f.copyMediaStoreId,
             folderName: folder,
             fileName: f.fileName,
+            // Named on purpose for D-204 (see [_root]).
+            // ignore: avoid_redundant_argument_values
+            root: _root,
           ),
       ]);
     } on Object catch (e) {
@@ -1201,6 +1220,7 @@ class EditSessionService {
     }
     final byFolder = <String, List<CopyFolderFile>>{};
     for (final f in files) {
+      if (f.root != _root) continue;
       if (recorded.contains(f.mediaStoreId)) continue;
       if (busy.contains(f.folderName.toLowerCase())) continue;
       byFolder.putIfAbsent(f.folderName, () => []).add(f);
@@ -1219,6 +1239,9 @@ class EditSessionService {
                 mediaStoreId: f.mediaStoreId,
                 folderName: f.folderName,
                 fileName: f.fileName,
+                // Named on purpose for D-204 (see [_root]).
+                // ignore: avoid_redundant_argument_values
+                root: _root,
               ),
           ],
         ),
@@ -1302,9 +1325,9 @@ class EditSessionService {
   }
 
   Future<CopyJob?> _recover(CopyJobPlan plan) async {
-    final swept = await _copy.deletePendingIn(plan.folderName);
+    final swept = await _copy.deletePendingIn(_root, plan.folderName);
     final rows = {
-      for (final r in await _copy.ownRowsIn(plan.folderName))
+      for (final r in await _copy.ownRowsIn(_root, plan.folderName))
         if (!r.pending) r.fileName: r,
     };
     final at = _clock.storedNow();
@@ -1432,6 +1455,9 @@ class EditSessionService {
     mediaStoreId: c.copyMediaStoreId,
     folderName: folder,
     fileName: c.fileName,
+    // Named on purpose for D-204 (see [_root]).
+    // ignore: avoid_redundant_argument_values
+    root: _root,
   );
 
   static CopiedFile _file(EditCopy c) => CopiedFile(

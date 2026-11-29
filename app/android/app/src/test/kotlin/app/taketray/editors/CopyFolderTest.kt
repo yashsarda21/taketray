@@ -38,7 +38,8 @@ class CopyFolderTest {
         id: Long,
         folderName: String = "Goa",
         name: String = "2026-10-12_14-32-05.mp4",
-    ) = CopyFileRefMsg(id, folderName, name)
+        root: EditorsRootMsg = EditorsRootMsg.MOVIES,
+    ) = CopyFileRefMsg(id, folderName, name, root)
 
     private fun own(
         id: Long,
@@ -51,6 +52,28 @@ class CopyFolderTest {
     ) = CopyFolderProvider.add(id, path, name, owner ?: ours, size, pending, trashed)
 
     private fun itemUri(id: Long) = ContentUris.withAppendedId(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), id)
+
+    private fun imageUri(id: Long) = ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), id)
+
+    private val photoName = "2026-10-12_14-32-05.jpg"
+
+    /** A ref under the Pictures root. */
+    private fun pictures(
+        id: Long,
+        folderName: String = "Goa",
+        name: String = photoName,
+    ) = ref(id, folderName, name, EditorsRootMsg.PICTURES)
+
+    /** A row of the Images collection; the defaults make a finished photo copy of ours in `Pictures/TakeTray/Goa/`. */
+    private fun photo(
+        id: Long,
+        path: String? = "Pictures/TakeTray/Goa/",
+        name: String? = photoName,
+        owner: String? = null,
+        size: Long? = 1_000_000,
+        pending: Boolean = false,
+        trashed: Boolean = false,
+    ) = CopyFolderProvider.add(id, path, name, owner ?: ours, size, pending, trashed, collection = CopyFolderProvider.IMAGES)
 
     // ------------------------------------------------------------ the guard
 
@@ -80,8 +103,11 @@ class CopyFolderTest {
     @Test
     fun `a folder name that is not one plain segment is refused`() {
         for (bad in listOf("", ".", "..", "Goa/sub", "../DCIM", "Goa/", "/Goa", "Go\u0000a")) {
-            val path = CopyFolderPath.relativePath(bad)
-            assertFalse("folder '$bad'", CopyFolder.allowsDelete(path, "a.mp4", "app.taketray", CopyFileRefMsg(1, bad, "a.mp4"), "app.taketray"))
+            val path = CopyFolderPath.relativePath(CopyRoot.MOVIES, bad)
+            assertFalse(
+                "folder '$bad'",
+                CopyFolder.allowsDelete(path, "a.mp4", "app.taketray", CopyFileRefMsg(1, bad, "a.mp4", EditorsRootMsg.MOVIES), "app.taketray"),
+            )
         }
     }
 
@@ -365,9 +391,9 @@ class CopyFolderTest {
 
         assertEquals(
             listOf(
-                CopyFolderFileMsg(1, "Goa", "a.mp4", 5, true),
-                CopyFolderFileMsg(2, "Kerala", "b.mp4", 0, false),
-                CopyFolderFileMsg(8, "Goa", "", 9, true),
+                CopyFolderFileMsg(1, "Goa", "a.mp4", 5, true, EditorsRootMsg.MOVIES),
+                CopyFolderFileMsg(2, "Kerala", "b.mp4", 0, false, EditorsRootMsg.MOVIES),
+                CopyFolderFileMsg(8, "Goa", "", 9, true, EditorsRootMsg.MOVIES),
             ),
             folder.filesInCopyFolders(),
         )
@@ -389,6 +415,147 @@ class CopyFolderTest {
         val uris = folder.deletableUris((1L..9L).map { ref(it) } + ref(9, folderName = "Goa/sub"))
 
         assertEquals(listOf(itemUri(1), itemUri(2), itemUri(3)), uris)
+    }
+
+    // ------------------------------------------------------------ the Pictures root (D-203)
+
+    @Test
+    fun `an own photo copy in Pictures slash TakeTray slash Goa passes the guard and is deleted through the Images collection`() {
+        photo(1)
+        photo(2, path = "pictures/taketray/GOA/", pending = true)
+        photo(3, trashed = true)
+
+        val report = folder.deleteCopies(listOf(pictures(1), pictures(2), pictures(3)))
+
+        assertEquals(listOf(1L, 2L, 3L), report.deleted)
+        assertEquals(emptyList<Long>(), report.gone + report.refused + report.failed)
+        assertEquals(emptyList<Long>(), CopyFolderProvider.ids())
+        assertEquals(listOf(imageUri(1), imageUri(2), imageUri(3)), CopyFolderProvider.deletes.map { it.uri })
+        // The delete repeats the path, the name and the owner the guard saw.
+        val first = CopyFolderProvider.deletes.first().args!!
+        assertEquals(
+            listOf("Pictures/TakeTray/Goa/", photoName, ours),
+            first.getStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS)!!.toList(),
+        )
+    }
+
+    @Test
+    fun `an own video copy in Pictures slash TakeTray slash Goa passes the guard`() {
+        own(1, path = "Pictures/TakeTray/Goa/")
+
+        assertEquals(setOf(1L), folder.existingCopies(listOf(pictures(1, name = "2026-10-12_14-32-05.mp4"))))
+        val report = folder.deleteCopies(listOf(pictures(1, name = "2026-10-12_14-32-05.mp4")))
+
+        assertEquals(listOf(1L), report.deleted)
+        assertEquals(itemUri(1), CopyFolderProvider.deletes.single().uri)
+        assertEquals(emptyList<Long>(), CopyFolderProvider.ids())
+    }
+
+    @Test
+    fun `a Movies ref never deletes a Pictures row with the same id path or name, and the other way round`() {
+        val video = "2026-10-12_14-32-05.mp4"
+        own(1, path = "Pictures/TakeTray/Goa/", name = video)
+        photo(2, name = video)
+        own(3, path = "Movies/TakeTray/Goa/", name = video)
+        val movies = listOf(ref(1, name = video), ref(2, name = video))
+        val picturesRefs = listOf(pictures(3, name = video))
+
+        assertEquals(emptySet<Long>(), folder.existingCopies(movies + picturesRefs))
+        assertEquals(emptyList<android.net.Uri>(), folder.deletableUris(movies + picturesRefs))
+        val report = folder.deleteCopies(movies + picturesRefs)
+
+        assertTrue(report.deleted.isEmpty())
+        assertTrue(report.failed.isEmpty())
+        assertEquals(listOf(1L, 3L), report.refused)
+        assertTrue("a Movies ref never finds an Images row", 2L in report.gone)
+        assertEquals(listOf(1L, 2L, 3L), CopyFolderProvider.ids())
+        assertTrue("nothing was even tried", CopyFolderProvider.deletes.isEmpty())
+    }
+
+    @Test
+    fun `a photo row in Pictures slash TakeTray Test is refused and untouched`() {
+        photo(1, path = "Pictures/TakeTray Test/")
+        photo(2, path = "Pictures/TakeTray Test/Goa/")
+        photo(3, path = "Pictures/TakeTray/Goa/sub/")
+        photo(4, path = "DCIM/TakeTray/Goa/")
+        photo(5, path = "Pictures/Ta\u212AeTray/Goa/")
+        photo(6, owner = other)
+        CopyFolderProvider.add(7, "Pictures/TakeTray/Goa/", photoName, owner = null, collection = CopyFolderProvider.IMAGES)
+        photo(8, name = "2026-10-12_14-32-05.JPG")
+        photo(9, path = null)
+
+        val refs = (1L..9L).map { pictures(it) } + pictures(3, folderName = "Goa/sub") + pictures(1, folderName = "TakeTray Test")
+        val report = folder.deleteCopies(refs)
+
+        assertEquals((1L..9L).toList(), report.refused)
+        assertEquals(emptyList<Long>(), report.deleted + report.gone + report.failed)
+        assertEquals((1L..9L).toList(), CopyFolderProvider.ids())
+        assertTrue("nothing was even tried", CopyFolderProvider.deletes.isEmpty())
+        assertEquals(emptySet<Long>(), folder.existingCopies(refs))
+    }
+
+    @Test
+    fun `existingCopies finds a photo copy and a video copy in Pictures`() {
+        photo(1)
+        own(2, path = "Pictures/TakeTray/Goa/", name = "b.mp4")
+        photo(3, pending = true)
+        photo(4, owner = other)
+        own(5)
+        photo(6, trashed = true)
+
+        val refs = listOf(pictures(1), pictures(2, name = "b.mp4"), pictures(3), pictures(4), ref(5), pictures(6), pictures(7))
+        assertEquals(setOf(1L, 2L, 5L), folder.existingCopies(refs))
+    }
+
+    @Test
+    fun `filesInCopyFolders lists both roots and both collections, each file with its root`() {
+        own(1, path = "Movies/TakeTray/Goa/", name = "a.mp4", size = 5)
+        own(2, path = "Pictures/TakeTray/Goa/", name = "b.mp4", size = 6)
+        photo(3, path = "Pictures/TakeTray/Kerala/", name = "c.jpg", size = 7, owner = other)
+        photo(4, path = "Pictures/TakeTray Test/", name = "d.jpg")
+        photo(5, path = "Pictures/TakeTray/Goa/sub/", name = "e.jpg")
+        photo(6, path = "Pictures/TakeTray/Goa/", name = "f.jpg", pending = true)
+        photo(7, path = "Pictures/TakeTray/", name = "g.jpg")
+        photo(8, path = "DCIM/TakeTray/Goa/", name = "h.jpg")
+        photo(9, path = "pictures/taketray/Goa/", name = "i.heic", size = null)
+
+        assertEquals(
+            listOf(
+                CopyFolderFileMsg(1, "Goa", "a.mp4", 5, true, EditorsRootMsg.MOVIES),
+                CopyFolderFileMsg(2, "Goa", "b.mp4", 6, true, EditorsRootMsg.PICTURES),
+                CopyFolderFileMsg(3, "Kerala", "c.jpg", 7, false, EditorsRootMsg.PICTURES),
+                CopyFolderFileMsg(9, "Goa", "i.heic", 0, true, EditorsRootMsg.PICTURES),
+            ),
+            folder.filesInCopyFolders(),
+        )
+    }
+
+    @Test
+    fun `copyFolderNames is the union of both roots, sorted`() {
+        own(1, path = "Movies/TakeTray/Goa/")
+        own(2, path = "Pictures/TakeTray/Kerala/")
+        photo(3, path = "Pictures/TakeTray/Delhi/", owner = other)
+        photo(4, path = "pictures/taketray/Goa/")
+        photo(5, path = "Pictures/TakeTray/Agra/sub/", pending = true)
+        photo(6, path = "Pictures/TakeTray Test/")
+        photo(7, path = "DCIM/TakeTray/Paris/")
+        photo(8, path = "Pictures/TakeTray/")
+        own(9, path = "Movies/TakeTray/Bali/", trashed = true)
+
+        assertEquals(listOf("Agra", "Bali", "Delhi", "Goa", "Kerala"), folder.copyFolderNames())
+    }
+
+    @Test
+    fun `deletableUris gives an Images item URI for a photo row and a Video one for a video`() {
+        photo(1)
+        own(2, path = "Pictures/TakeTray/Goa/", name = "b.mp4")
+        own(3)
+        photo(4, owner = other)
+        photo(5, path = "Pictures/TakeTray Test/")
+
+        val uris = folder.deletableUris(listOf(pictures(1), pictures(2, name = "b.mp4"), ref(3), pictures(4), pictures(5)))
+
+        assertEquals(listOf(imageUri(1), itemUri(2), itemUri(3), imageUri(4)), uris)
     }
 
     @Test

@@ -48,7 +48,7 @@ class CopyStoreTest {
 
     @Test
     fun `insertPending makes a pending row in exactly the folder on the primary volume`() {
-        val id = store.insertPending("Goa 🌴", "2026-10-12_14-32-05.mp4")
+        val id = store.insertPending(CopyRoot.MOVIES, "Goa 🌴", "2026-10-12_14-32-05.mp4", "video/mp4")
         val row = rows[id]!!
         assertEquals(MediaStore.VOLUME_EXTERNAL_PRIMARY, row.volume)
         assertEquals("Movies/TakeTray/Goa 🌴/", row.path)
@@ -68,7 +68,7 @@ class CopyStoreTest {
         assertTrue(read.contentEquals(bytes))
         assertTrue(events.contains("open content://media/1a2b-3c4d/video/media/${original.id} r"))
 
-        val id = store.insertPending("Goa", "a.mp4")
+        val id = store.insertPending(CopyRoot.MOVIES, "Goa", "a.mp4", "video/mp4")
         store.openTarget(id).use { it.write(read) }
         assertEquals(MediaStore.VOLUME_EXTERNAL_PRIMARY, rows[id]!!.volume)
         assertTrue(rows[id]!!.file.readBytes().contentEquals(bytes))
@@ -113,7 +113,7 @@ class CopyStoreTest {
 
     @Test
     fun `publish clears IS_PENDING and reads back the name MediaStore gave`() {
-        val id = store.insertPending("Goa", "x.mp4")
+        val id = store.insertPending(CopyRoot.MOVIES, "Goa", "x.mp4", "video/mp4")
         FakeCopyProvider.renameOnPublish = "x (1).mp4"
         assertEquals(Published(id, "x (1).mp4"), store.publish(id))
         assertFalse(rows[id]!!.pending)
@@ -121,7 +121,7 @@ class CopyStoreTest {
 
     @Test
     fun `publish fails when the row was not updated or is gone`() {
-        val id = store.insertPending("Goa", "x.mp4")
+        val id = store.insertPending(CopyRoot.MOVIES, "Goa", "x.mp4", "video/mp4")
         FakeCopyProvider.updateReturnsZero = true
         try {
             store.publish(id)
@@ -150,17 +150,17 @@ class CopyStoreTest {
         val camera = FakeCopyProvider.add("DCIM/Camera/", "a.mp4", pending = false)
 
         // Refused: someone else's, another folder, another name.
-        assertFalse(store.deleteOwn(other.id, "Goa", "c.mp4"))
-        assertFalse(store.deleteOwn(test.id, "Goa", "d.mp4"))
-        assertFalse(store.deleteOwn(deeper.id, "Goa", "e.mp4"))
-        assertFalse(store.deleteOwn(goa2.id, "Goa", "f.mp4"))
-        assertFalse(store.deleteOwn(camera.id, "Goa", "a.mp4"))
-        assertFalse(store.deleteOwn(mine.id, "Goa", "other.mp4"))
+        assertFalse(store.deleteOwn(other.id, CopyRoot.MOVIES, "Goa", "c.mp4"))
+        assertFalse(store.deleteOwn(test.id, CopyRoot.MOVIES, "Goa", "d.mp4"))
+        assertFalse(store.deleteOwn(deeper.id, CopyRoot.MOVIES, "Goa", "e.mp4"))
+        assertFalse(store.deleteOwn(goa2.id, CopyRoot.MOVIES, "Goa", "f.mp4"))
+        assertFalse(store.deleteOwn(camera.id, CopyRoot.MOVIES, "Goa", "a.mp4"))
+        assertFalse(store.deleteOwn(mine.id, CopyRoot.MOVIES, "Goa", "other.mp4"))
         assertEquals(7, rows.size)
 
-        assertTrue(store.deleteOwn(mine.id, "Goa", "a.mp4"))
+        assertTrue(store.deleteOwn(mine.id, CopyRoot.MOVIES, "Goa", "a.mp4"))
         // A pending row of ours, with any name (MediaStore may have renamed it).
-        assertTrue(store.deleteOwn(pendingMine.id, "Goa", null))
+        assertTrue(store.deleteOwn(pendingMine.id, CopyRoot.MOVIES, "Goa", null))
         assertNull(rows[mine.id])
         assertNull(rows[pendingMine.id])
         assertEquals(setOf(other.id, test.id, deeper.id, goa2.id, camera.id), rows.keys)
@@ -170,11 +170,11 @@ class CopyStoreTest {
 
     @Test
     fun `deleteOwn of a row that is already gone is true, a delete that removes nothing is false`() {
-        assertTrue(store.deleteOwn(12345, "Goa", "a.mp4"))
+        assertTrue(store.deleteOwn(12345, CopyRoot.MOVIES, "Goa", "a.mp4"))
         val mine = FakeCopyProvider.add("Movies/TakeTray/Goa/", "a.mp4", pending = false)
         FakeCopyProvider.deleteError = SecurityException("no")
         try {
-            store.deleteOwn(mine.id, "Goa", "a.mp4")
+            store.deleteOwn(mine.id, CopyRoot.MOVIES, "Goa", "a.mp4")
             fail("expected the failure to pass")
         } catch (e: SecurityException) {
             // expected
@@ -196,7 +196,7 @@ class CopyStoreTest {
 
         assertEquals(
             listOf(FolderRow(a.id, "a.mp4", 7, false), FolderRow(b.id, "b.mp4", 0, true)),
-            store.ownRowsIn("Goa"),
+            store.ownRowsIn(CopyRoot.MOVIES, "Goa"),
         )
         assertEquals(listOf("query ${MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE true"), events)
     }
@@ -210,8 +210,8 @@ class CopyStoreTest {
         val deeper = FakeCopyProvider.add("Movies/TakeTray/Goa/sub/", "e.mp4", pending = true)
         val other = FakeCopyProvider.add("Movies/TakeTray/Goa/", "c.mp4", pending = true, owner = "com.other")
         val camera = FakeCopyProvider.add("DCIM/Camera/", "v.mp4", pending = true, owner = null)
-        assertEquals(listOf(a.id), store.ownRowsIn("Goa").map { it.mediaStoreId })
-        assertEquals(1, store.deletePendingIn("Goa"))
+        assertEquals(listOf(a.id), store.ownRowsIn(CopyRoot.MOVIES, "Goa").map { it.mediaStoreId })
+        assertEquals(1, store.deletePendingIn(CopyRoot.MOVIES, "Goa"))
         assertEquals(setOf(test.id, deeper.id, other.id, camera.id), rows.keys)
     }
 
@@ -219,10 +219,10 @@ class CopyStoreTest {
     fun `a null size is 0 and a failed query throws`() {
         FakeCopyProvider.add("Movies/TakeTray/Goa/", "a.mp4", pending = false)
         FakeCopyProvider.sizeNull = true
-        assertEquals(0L, store.ownRowsIn("Goa").single().sizeBytes)
+        assertEquals(0L, store.ownRowsIn(CopyRoot.MOVIES, "Goa").single().sizeBytes)
         FakeCopyProvider.queryReturnsNull = true
         try {
-            store.ownRowsIn("Goa")
+            store.ownRowsIn(CopyRoot.MOVIES, "Goa")
             fail("expected a failure")
         } catch (e: IOException) {
             // expected
@@ -240,7 +240,7 @@ class CopyStoreTest {
         val deeper = FakeCopyProvider.add("Movies/TakeTray/Goa/sub/", "f.mp4", pending = true)
         val otherOwner = FakeCopyProvider.add("Movies/TakeTray/Goa/", "g.mp4", pending = true, owner = "com.other")
 
-        assertEquals(2, store.deletePendingIn("Goa"))
+        assertEquals(2, store.deletePendingIn(CopyRoot.MOVIES, "Goa"))
         assertNull(rows[left.id])
         assertNull(rows[left2.id])
         assertEquals(setOf(finished.id, otherFolder.id, test.id, deeper.id, otherOwner.id), rows.keys)
@@ -255,8 +255,112 @@ class CopyStoreTest {
         val row = FakeCopyProvider.add("Movies/TakeTray/Goa/", "a.mp4", pending = true)
         // Published after deletePendingIn listed it and before its delete arrives.
         FakeCopyProvider.beforeDelete = { row.values.put(MediaColumns.IS_PENDING, 0) }
-        assertEquals(0, store.deletePendingIn("Goa"))
+        assertEquals(0, store.deletePendingIn(CopyRoot.MOVIES, "Goa"))
         assertNotNull(rows[row.id])
+    }
+
+    // ------------------------------------------------------------ the Pictures root (D-203)
+
+    private fun photo(
+        path: String,
+        name: String,
+        pending: Boolean = false,
+        owner: String? = own,
+        volume: String = MediaStore.VOLUME_EXTERNAL_PRIMARY,
+        bytes: ByteArray = ByteArray(0),
+    ) = FakeCopyProvider.add(path, name, pending, owner, volume, bytes, collection = FakeCopyProvider.IMAGES)
+
+    @Test
+    fun `a photo is inserted pending into the Images collection under its root - a video into Video`() {
+        val jpeg = store.insertPending(CopyRoot.PICTURES, "Goa", "2026-10-12_14-32-05.jpg", "image/jpeg")
+        val heic = store.insertPending(CopyRoot.PICTURES, "Goa", "2026-10-12_14-32-06.heic", "IMAGE/HEIC")
+        val video = store.insertPending(CopyRoot.PICTURES, "Goa", "2026-10-12_14-32-07.mp4", "video/mp4")
+        val lookalike = store.insertPending(CopyRoot.PICTURES, "Goa", "2026-10-12_14-32-08.mp4", "\u0131mage/jpeg")
+        val movies = store.insertPending(CopyRoot.MOVIES, "Goa", "2026-10-12_14-32-09.mp4", "video/quicktime")
+
+        for (id in listOf(jpeg, heic, video, lookalike, movies)) {
+            assertEquals(MediaStore.VOLUME_EXTERNAL_PRIMARY, rows[id]!!.volume)
+            assertTrue(rows[id]!!.pending)
+            assertEquals(own, rows[id]!!.owner)
+        }
+        assertEquals(FakeCopyProvider.IMAGES, rows[jpeg]!!.collection)
+        assertEquals(FakeCopyProvider.IMAGES, rows[heic]!!.collection)
+        assertEquals(FakeCopyProvider.VIDEO, rows[video]!!.collection)
+        assertEquals("a dotless i is not an image type", FakeCopyProvider.VIDEO, rows[lookalike]!!.collection)
+        assertEquals(FakeCopyProvider.VIDEO, rows[movies]!!.collection)
+        assertEquals("Pictures/TakeTray/Goa/", rows[jpeg]!!.path)
+        assertEquals("Pictures/TakeTray/Goa/", rows[video]!!.path)
+        assertEquals("Movies/TakeTray/Goa/", rows[movies]!!.path)
+        // No MIME type is given: MediaStore takes it from the name.
+        assertNull(rows[jpeg]!!.values.getAsString(MediaColumns.MIME_TYPE))
+
+        // The photo's bytes go into its own row, and it is published there.
+        val bytes = ByteArray(3000) { (it * 7).toByte() }
+        store.openTarget(jpeg).use { it.write(bytes) }
+        assertTrue(rows[jpeg]!!.file.readBytes().contentEquals(bytes))
+        assertTrue(events.contains("open content://media/external_primary/images/media/$jpeg w"))
+        assertEquals(Published(jpeg, "2026-10-12_14-32-05.jpg"), store.publish(jpeg))
+        assertFalse(rows[jpeg]!!.pending)
+        store.openTarget(video).close()
+        assertTrue(events.contains("open content://media/external_primary/video/media/$video w"))
+        assertEquals(Published(video, "2026-10-12_14-32-07.mp4"), store.publish(video))
+
+        // deleteOwn finds each in its own collection, under its root only.
+        assertFalse(store.deleteOwn(video, CopyRoot.MOVIES, "Goa", "2026-10-12_14-32-07.mp4"))
+        assertTrue(store.deleteOwn(heic, CopyRoot.PICTURES, "Goa", null))
+        assertTrue(store.deleteOwn(jpeg, CopyRoot.PICTURES, "Goa", "2026-10-12_14-32-05.jpg"))
+        assertTrue(store.deleteOwn(video, CopyRoot.PICTURES, "Goa", "2026-10-12_14-32-07.mp4"))
+        assertEquals(setOf(lookalike, movies), rows.keys)
+    }
+
+    @Test
+    fun `ownRowsIn Pictures Goa reads both collections, own rows only`() {
+        val p = photo("Pictures/TakeTray/Goa/", "a.jpg", bytes = ByteArray(7))
+        val v = FakeCopyProvider.add("pictures/taketray/GOA/", "b.mp4", pending = true)
+        val pending = photo("Pictures/TakeTray/Goa/", "c.heic", pending = true)
+        photo("Pictures/TakeTray/Goa/", "d.jpg", owner = "com.other")
+        photo("Pictures/TakeTray/Goa/", "e.jpg", owner = null)
+        photo("Pictures/TakeTray Test/", "f.jpg")
+        photo("Pictures/TakeTray Test/Goa/", "g.jpg")
+        photo("Pictures/TakeTray/Goa/sub/", "h.jpg")
+        photo("DCIM/TakeTray/Goa/", "i.jpg")
+        photo("Pictures/TakeTray/Goa/", "j.jpg", volume = "1a2b-3c4d")
+        val m = FakeCopyProvider.add("Movies/TakeTray/Goa/", "k.mp4", pending = false)
+
+        assertEquals(
+            listOf(FolderRow(p.id, "a.jpg", 7, false), FolderRow(v.id, "b.mp4", 0, true), FolderRow(pending.id, "c.heic", 0, true)),
+            store.ownRowsIn(CopyRoot.PICTURES, "Goa"),
+        )
+        assertEquals(listOf(FolderRow(m.id, "k.mp4", 0, false)), store.ownRowsIn(CopyRoot.MOVIES, "Goa"))
+
+        // A provider whose folder query returns every row: the store's own checks still apply.
+        FakeCopyProvider.queryIgnoresFolder = true
+        assertEquals(listOf(p.id, v.id, pending.id), store.ownRowsIn(CopyRoot.PICTURES, "Goa").map { it.mediaStoreId })
+        assertEquals(listOf(m.id), store.ownRowsIn(CopyRoot.MOVIES, "Goa").map { it.mediaStoreId })
+    }
+
+    @Test
+    fun `deletePendingIn deletes own pending rows of both collections and nothing else`() {
+        val leftPhoto = photo("Pictures/TakeTray/Goa/", "a.jpg", pending = true)
+        val leftVideo = FakeCopyProvider.add("pictures/taketray/goa/", "b.mp4", pending = true)
+        val finished = photo("Pictures/TakeTray/Goa/", "c.jpg")
+        val otherOwner = photo("Pictures/TakeTray/Goa/", "d.jpg", pending = true, owner = "com.other")
+        val test = photo("Pictures/TakeTray Test/", "e.jpg", pending = true)
+        val deeper = photo("Pictures/TakeTray/Goa/sub/", "f.jpg", pending = true)
+        val movies = FakeCopyProvider.add("Movies/TakeTray/Goa/", "g.mp4", pending = true)
+        val paris = photo("Pictures/TakeTray/Paris/", "h.jpg", pending = true)
+
+        assertEquals(2, store.deletePendingIn(CopyRoot.PICTURES, "Goa"))
+        assertNull(rows[leftPhoto.id])
+        assertNull(rows[leftVideo.id])
+        assertEquals(setOf(finished.id, otherOwner.id, test.id, deeper.id, movies.id, paris.id), rows.keys)
+        val deletes = events.filter { it.startsWith("delete") }
+        assertEquals(2, deletes.size)
+        assertTrue(deletes.all { it.endsWith("${MediaColumns.IS_PENDING} = 1 true") })
+
+        // The Movies folder of the same name is another folder.
+        assertEquals(1, store.deletePendingIn(CopyRoot.MOVIES, "Goa"))
+        assertEquals(setOf(finished.id, otherOwner.id, test.id, deeper.id, paris.id), rows.keys)
     }
 
     @Test

@@ -69,7 +69,8 @@ class CopyHostApiImplTest {
     private fun request(
         vararg items: CopyItemMsg,
         jobId: String = "job-1",
-    ) = CopyRequestMsg(jobId, 7, FOLDER, items.toList())
+        root: CopyRootMsg = CopyRootMsg.MOVIES,
+    ) = CopyRequestMsg(jobId, 7, FOLDER, items.toList(), root)
 
     private fun settle() {
         runBlocking { withTimeout(10_000) { engine.awaitIdle() } }
@@ -130,21 +131,24 @@ class CopyHostApiImplTest {
         assertEquals("busy", code { api.start(request(item(2), jobId = "job-2")) }.code)
         api.clear("job-1")
 
-        val bad = code { api.start(CopyRequestMsg("job-3", 7, "../DCIM", listOf(item(3)))) }
+        val bad = code { api.start(CopyRequestMsg("job-3", 7, "../DCIM", listOf(item(3)), CopyRootMsg.MOVIES)) }
         assertEquals("bad-request", bad.code)
         assertFalse(bad.message!!.contains("DCIM"))
 
-        val bad2 = code { runBlocking { withTimeout(10_000) { api.ownRowsIn("a/secret") } } }
+        val bad2 = code { runBlocking { withTimeout(10_000) { api.ownRowsIn(CopyRootMsg.MOVIES, "a/secret") } } }
         assertEquals("bad-request", bad2.code)
         assertFalse(bad2.message!!.contains("secret"))
 
         // A store that throws with a path in its message: only the class name reaches Dart.
         val broken =
             object : CopyStore by store {
-                override fun ownRowsIn(folder: String): List<FolderRow> = throw IllegalStateException("/storage/emulated/0/Movies/TakeTray/Goa")
+                override fun ownRowsIn(
+                    root: CopyRoot,
+                    folder: String,
+                ): List<FolderRow> = throw IllegalStateException("/storage/emulated/0/Movies/TakeTray/Goa")
             }
         val api2 = CopyHostApiImpl(activity, CopyEngine(broken, io = executor.asCoroutineDispatcher()), send = {})
-        val e = code { runBlocking { withTimeout(10_000) { api2.ownRowsIn(FOLDER) } } }
+        val e = code { runBlocking { withTimeout(10_000) { api2.ownRowsIn(CopyRootMsg.MOVIES, FOLDER) } } }
         assertEquals("native-error", e.code)
         assertEquals("ownRowsIn failed: IllegalStateException", e.message)
     }
@@ -162,8 +166,33 @@ class CopyHostApiImplTest {
         assertNull(api.current())
 
         val left = store.addRow(FOLDER, "left.mp4", pending = true)
-        assertEquals(listOf(FolderRowMsg(left.id, "left.mp4", 0, true)), runBlocking { withTimeout(10_000) { api.ownRowsIn(FOLDER) } })
-        assertEquals(1L, runBlocking { withTimeout(10_000) { api.deletePendingIn(FOLDER) } })
+        assertEquals(listOf(FolderRowMsg(left.id, "left.mp4", 0, true)), runBlocking { withTimeout(10_000) { api.ownRowsIn(CopyRootMsg.MOVIES, FOLDER) } })
+        assertEquals(1L, runBlocking { withTimeout(10_000) { api.deletePendingIn(CopyRootMsg.MOVIES, FOLDER) } })
+    }
+
+    @Test
+    fun `every message's root reaches the store and the guard`() {
+        val api = impl()
+        val photo = CopySourceMsg(null, null, "content://media/picker/0/photo/5", "image/jpeg")
+        store.sources[store.key(CopySource(null, null, photo.pickerUri, photo.mimeType))] = FakeCopyStore.Source(ByteArray(2000))
+        api.start(request(CopyItemMsg(5, photo, "5.jpg", 2000), item(6), root = CopyRootMsg.PICTURES))
+        settle()
+        assertEquals(CopyStateMsg.FINISHED, api.current()!!.state)
+        assertEquals(listOf(CopyRoot.PICTURES, CopyRoot.PICTURES), store.rowsNow().map { it.root })
+        assertEquals(listOf("image/jpeg", "video/mp4"), store.rowsNow().map { it.mimeType })
+        api.clear("job-1")
+
+        val moviesLeft = store.addRow(FOLDER, "m.mp4", pending = true, root = CopyRoot.MOVIES)
+        val picturesLeft = store.addRow(FOLDER, "p.jpg", pending = true, root = CopyRoot.PICTURES)
+        val pictures = runBlocking { withTimeout(10_000) { api.ownRowsIn(CopyRootMsg.PICTURES, FOLDER) } }
+        assertEquals(listOf("5.jpg", "6.mp4", "p.jpg"), pictures.map { it.fileName })
+        assertEquals(listOf(FolderRowMsg(moviesLeft.id, "m.mp4", 0, true)), runBlocking { withTimeout(10_000) { api.ownRowsIn(CopyRootMsg.MOVIES, FOLDER) } })
+
+        assertEquals(1L, runBlocking { withTimeout(10_000) { api.deletePendingIn(CopyRootMsg.PICTURES, FOLDER) } })
+        assertFalse(picturesLeft.id in store.rows)
+        assertTrue(moviesLeft.id in store.rows)
+        assertEquals(1L, runBlocking { withTimeout(10_000) { api.deletePendingIn(CopyRootMsg.MOVIES, FOLDER) } })
+        assertFalse(moviesLeft.id in store.rows)
     }
 
     @Test
@@ -173,7 +202,7 @@ class CopyHostApiImplTest {
         val api = impl()
         api.start(request(item(1, onRead = { if (it == 0L) { entered.countDown(); release.await(5, TimeUnit.SECONDS) } })))
         assertTrue(entered.await(5, TimeUnit.SECONDS))
-        assertEquals("busy", code { runBlocking { withTimeout(10_000) { api.deletePendingIn(FOLDER) } } }.code)
+        assertEquals("busy", code { runBlocking { withTimeout(10_000) { api.deletePendingIn(CopyRootMsg.MOVIES, FOLDER) } } }.code)
         release.countDown()
         settle()
     }

@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/platform/editors_api.g.dart';
 
 part 'editors_bridge.g.dart';
 
 /// One copy TakeTray recorded: its MediaStore id on the phone's own storage,
-/// its folder under `Movies/TakeTray/` and the file name it was given.
+/// its folder under `<root>/TakeTray/` and the file name it was given. The
+/// guard looks for it under [root] only (D-203).
 ///
 /// Its `toString` names neither the folder nor the file (D-10). The other
 /// value types below follow the same rule.
@@ -16,21 +18,26 @@ class CopyFileRef {
     required this.mediaStoreId,
     required this.folderName,
     required this.fileName,
+    this.root = CopyRoot.movies,
   });
 
   final int mediaStoreId;
   final String folderName;
   final String fileName;
 
+  /// Movies when not given: where every session before Phase 13 copied.
+  final CopyRoot root;
+
   @override
   bool operator ==(Object other) =>
       other is CopyFileRef &&
       other.mediaStoreId == mediaStoreId &&
       other.folderName == folderName &&
-      other.fileName == fileName;
+      other.fileName == fileName &&
+      other.root == root;
 
   @override
-  int get hashCode => Object.hash(mediaStoreId, folderName, fileName);
+  int get hashCode => Object.hash(mediaStoreId, folderName, fileName, root);
 
   @override
   String toString() => 'CopyFileRef($mediaStoreId)';
@@ -107,7 +114,7 @@ class DeleteReport {
       'refused: ${refused.length}, failed: ${failed.length})';
 }
 
-/// One file directly in a copy folder.
+/// One file directly in a copy folder, `<root>/TakeTray/<folderName>/`.
 @immutable
 class CopyFolderFile {
   const CopyFolderFile({
@@ -116,6 +123,7 @@ class CopyFolderFile {
     required this.fileName,
     required this.sizeBytes,
     required this.ownedByTakeTray,
+    this.root = CopyRoot.movies,
   });
 
   final int mediaStoreId;
@@ -124,6 +132,9 @@ class CopyFolderFile {
   final int sizeBytes;
   final bool ownedByTakeTray;
 
+  /// Movies when not given: where every copy made before Phase 13 is.
+  final CopyRoot root;
+
   @override
   bool operator ==(Object other) =>
       other is CopyFolderFile &&
@@ -131,7 +142,8 @@ class CopyFolderFile {
       other.folderName == folderName &&
       other.fileName == fileName &&
       other.sizeBytes == sizeBytes &&
-      other.ownedByTakeTray == ownedByTakeTray;
+      other.ownedByTakeTray == ownedByTakeTray &&
+      other.root == root;
 
   @override
   int get hashCode => Object.hash(
@@ -140,6 +152,7 @@ class CopyFolderFile {
     fileName,
     sizeBytes,
     ownedByTakeTray,
+    root,
   );
 
   @override
@@ -159,14 +172,16 @@ class CopyFolderFile {
 /// - [openApp] opens an editor; [openStoreListing] opens its
 ///   `market://details` page (never a web address). False when nothing opens.
 /// - [freeBytes]: free space on the phone's own storage, where copies go.
-/// - The copy folders, `Movies/TakeTray/<folder>/`: [copyFolderNames] (every
-///   folder name there, any owner), [existingCopies] (the refs whose file is
-///   still TakeTray's: folder, name and owner all match; a failed read
-///   **throws**, it never means "gone"), [deleteCopies] (deletes only what
-///   passes that same guard; everything else is refused and left untouched),
-///   [filesInCopyFolders] (every finished file one level below the root) and
-///   [requestDelete] (Android's consent dialog for files in their folder with
-///   their name, whoever owns them; true when the user allowed it).
+/// - The copy folders, `<root>/TakeTray/<folder>/` for the roots Movies and
+///   Pictures (D-203): [copyFolderNames] (every folder name under either
+///   root, any owner, so a new name is free in each), [existingCopies] (the
+///   refs whose file is still TakeTray's: root, folder, name and owner all
+///   match; a failed read **throws**, it never means "gone"), [deleteCopies]
+///   (deletes only what passes that same guard; everything else is refused
+///   and left untouched), [filesInCopyFolders] (every finished file one
+///   level below either root, each with its root) and [requestDelete]
+///   (Android's consent dialog for files in their folder with their name,
+///   whoever owns them; true when the user allowed it).
 ///
 /// A failure on the Kotlin side arrives as a `PlatformException`, unchanged:
 /// `busy` and `host-gone` from [requestDelete], `no-activity`, or
@@ -193,7 +208,8 @@ abstract interface class EditorsBridge {
   /// Free bytes on the primary external volume.
   Future<int> freeBytes();
 
-  /// The folder names under `Movies/TakeTray/`.
+  /// The folder names under `Movies/TakeTray/` and `Pictures/TakeTray/`,
+  /// both roots together.
   Future<List<String>> copyFolderNames();
 
   /// Throws on failure, never "gone".
@@ -281,6 +297,10 @@ class PigeonEditorsBridge implements EditorsBridge {
         fileName: f.fileName,
         sizeBytes: f.sizeBytes,
         ownedByTakeTray: f.ownedByTakeTray,
+        root: switch (f.root) {
+          EditorsRootMsg.movies => CopyRoot.movies,
+          EditorsRootMsg.pictures => CopyRoot.pictures,
+        },
       ),
   ];
 
@@ -304,6 +324,10 @@ List<CopyFileRefMsg> _refs(List<CopyFileRef> refs) => [
       mediaStoreId: r.mediaStoreId,
       folderName: r.folderName,
       fileName: r.fileName,
+      root: switch (r.root) {
+        CopyRoot.movies => EditorsRootMsg.movies,
+        CopyRoot.pictures => EditorsRootMsg.pictures,
+      },
     ),
 ];
 

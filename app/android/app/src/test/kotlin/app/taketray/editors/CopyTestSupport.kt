@@ -63,7 +63,8 @@ class Harness(
     fun request(
         vararg items: CopyItem,
         jobId: String = "job-1",
-    ) = CopyRequest(jobId, reelId = 7, folderName = FOLDER, items = items.toList())
+        root: CopyRoot = CopyRoot.MOVIES,
+    ) = CopyRequest(jobId, reelId = 7, folderName = FOLDER, items = items.toList(), root = root)
 
     /** Starts [request] and waits until the worker is idle; returns the snapshot then. */
     fun runJob(request: CopyRequest): CopySnapshot =

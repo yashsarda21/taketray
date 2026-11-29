@@ -201,6 +201,21 @@ class CopyApiError (
   val details: Any? = null
 ) : RuntimeException()
 
+/**
+ * Where a copy folder is: `Movies/TakeTray/` (every session before Phase
+ * 13) or `Pictures/TakeTray/` (D-203). Dart's and Kotlin's `CopyRoot`.
+ */
+enum class CopyRootMsg(val raw: Int) {
+  MOVIES(0),
+  PICTURES(1);
+
+  companion object {
+    fun ofRaw(raw: Int): CopyRootMsg? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
 enum class CopyStateMsg(val raw: Int) {
   RUNNING(0),
   FINISHED(1),
@@ -353,7 +368,9 @@ data class CopyItemMsg (
 }
 
 /**
- * A copy job: [items] in shooting order, into `Movies/TakeTray/<folderName>/`.
+ * A copy job: [items] in shooting order, into
+ * `<root>/TakeTray/<folderName>/`. A photo (an `image/` type) goes into
+ * the Images collection, anything else into the Video collection.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
@@ -361,7 +378,8 @@ data class CopyRequestMsg (
   val jobId: String,
   val reelId: Long,
   val folderName: String,
-  val items: List<CopyItemMsg>
+  val items: List<CopyItemMsg>,
+  val root: CopyRootMsg
 )
  {
   companion object {
@@ -370,7 +388,8 @@ data class CopyRequestMsg (
       val reelId = pigeonVar_list[1] as Long
       val folderName = pigeonVar_list[2] as String
       val items = pigeonVar_list[3] as List<CopyItemMsg>
-      return CopyRequestMsg(jobId, reelId, folderName, items)
+      val root = pigeonVar_list[4] as CopyRootMsg
+      return CopyRequestMsg(jobId, reelId, folderName, items, root)
     }
   }
   fun toList(): List<Any?> {
@@ -379,6 +398,7 @@ data class CopyRequestMsg (
       reelId,
       folderName,
       items,
+      root,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -389,7 +409,7 @@ data class CopyRequestMsg (
       return true
     }
     val other = other as CopyRequestMsg
-    return CopyApiPigeonUtils.deepEquals(this.jobId, other.jobId) && CopyApiPigeonUtils.deepEquals(this.reelId, other.reelId) && CopyApiPigeonUtils.deepEquals(this.folderName, other.folderName) && CopyApiPigeonUtils.deepEquals(this.items, other.items)
+    return CopyApiPigeonUtils.deepEquals(this.jobId, other.jobId) && CopyApiPigeonUtils.deepEquals(this.reelId, other.reelId) && CopyApiPigeonUtils.deepEquals(this.folderName, other.folderName) && CopyApiPigeonUtils.deepEquals(this.items, other.items) && CopyApiPigeonUtils.deepEquals(this.root, other.root)
   }
 
   override fun hashCode(): Int {
@@ -398,10 +418,11 @@ data class CopyRequestMsg (
     result = 31 * result + CopyApiPigeonUtils.deepHash(this.reelId)
     result = 31 * result + CopyApiPigeonUtils.deepHash(this.folderName)
     result = 31 * result + CopyApiPigeonUtils.deepHash(this.items)
+    result = 31 * result + CopyApiPigeonUtils.deepHash(this.root)
     return result
   }
   override fun toString(): String {
-    return "CopyRequestMsg(jobId=$jobId, reelId=$reelId, folderName=$folderName, items=$items)"
+    return "CopyRequestMsg(jobId=$jobId, reelId=$reelId, folderName=$folderName, items=$items, root=$root)"
   }
 }
 
@@ -603,40 +624,45 @@ private open class CopyApiPigeonCodec : StandardMessageCodec() {
     return when (type) {
       129.toByte() -> {
         return (readValue(buffer) as Long?)?.let {
-          CopyStateMsg.ofRaw(it.toInt())
+          CopyRootMsg.ofRaw(it.toInt())
         }
       }
       130.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          CopyApiConfig.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          CopyStateMsg.ofRaw(it.toInt())
         }
       }
       131.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CopySourceMsg.fromList(it)
+          CopyApiConfig.fromList(it)
         }
       }
       132.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CopyItemMsg.fromList(it)
+          CopySourceMsg.fromList(it)
         }
       }
       133.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CopyRequestMsg.fromList(it)
+          CopyItemMsg.fromList(it)
         }
       }
       134.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CopiedFileMsg.fromList(it)
+          CopyRequestMsg.fromList(it)
         }
       }
       135.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CopyJobMsg.fromList(it)
+          CopiedFileMsg.fromList(it)
         }
       }
       136.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          CopyJobMsg.fromList(it)
+        }
+      }
+      137.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           FolderRowMsg.fromList(it)
         }
@@ -646,36 +672,40 @@ private open class CopyApiPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is CopyStateMsg -> {
+      is CopyRootMsg -> {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is CopyApiConfig -> {
+      is CopyStateMsg -> {
         stream.write(130)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is CopySourceMsg -> {
+      is CopyApiConfig -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is CopyItemMsg -> {
+      is CopySourceMsg -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is CopyRequestMsg -> {
+      is CopyItemMsg -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is CopiedFileMsg -> {
+      is CopyRequestMsg -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is CopyJobMsg -> {
+      is CopiedFileMsg -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is FolderRowMsg -> {
+      is CopyJobMsg -> {
         stream.write(136)
+        writeValue(stream, value.toList())
+      }
+      is FolderRowMsg -> {
+        stream.write(137)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -710,16 +740,16 @@ interface CopyHostApi {
    */
   fun clear(jobId: String)
   /**
-   * TakeTray-owned rows in exactly `Movies/TakeTray/<folderName>/`, pending
-   * ones included.
+   * TakeTray-owned rows in exactly `<root>/TakeTray/<folderName>/`, of
+   * the Video and the Images collections, pending ones included.
    */
-  suspend fun ownRowsIn(folderName: String): List<FolderRowMsg>
+  suspend fun ownRowsIn(root: CopyRootMsg, folderName: String): List<FolderRowMsg>
   /**
    * Deletes only TakeTray-owned IS_PENDING rows in exactly
-   * `Movies/TakeTray/<folderName>/`; returns how many. Fails with `busy`
+   * `<root>/TakeTray/<folderName>/`; returns how many. Fails with `busy`
    * while a job runs.
    */
-  suspend fun deletePendingIn(folderName: String): Long
+  suspend fun deletePendingIn(root: CopyRootMsg, folderName: String): Long
   /** Sets or clears FLAG_KEEP_SCREEN_ON on the activity's window. */
   fun keepScreenOn(on: Boolean)
 
@@ -825,10 +855,11 @@ interface CopyHostApi {
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val folderNameArg = args[0] as String
+            val rootArg = args[0] as CopyRootMsg
+            val folderNameArg = args[1] as String
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.ownRowsIn(folderNameArg))
+                listOf(api.ownRowsIn(rootArg, folderNameArg))
               } catch (exception: Throwable) {
                 CopyApiPigeonUtils.wrapError(exception)
               }
@@ -844,10 +875,11 @@ interface CopyHostApi {
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val folderNameArg = args[0] as String
+            val rootArg = args[0] as CopyRootMsg
+            val folderNameArg = args[1] as String
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.deletePendingIn(folderNameArg))
+                listOf(api.deletePendingIn(rootArg, folderNameArg))
               } catch (exception: Throwable) {
                 CopyApiPigeonUtils.wrapError(exception)
               }

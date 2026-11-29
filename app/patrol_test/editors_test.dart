@@ -12,6 +12,7 @@ import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/data/repositories/settings_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/rules/media_clip.dart';
@@ -56,8 +57,9 @@ import 'support/waiting.dart';
 ///   put back at the end of every flow, also a failed one.
 /// - **The copies** are made by the real copy engine, from the test videos
 ///   into `Movies/TakeTray/<test reel>/`, which only TakeTray Dev writes
-///   to. `CopyBridge.ownRowsIn(folder)` lists only TakeTray-owned rows of that
-///   one folder (a test reel's), so no other folder, file or app is listed.
+///   to. `CopyBridge.ownRowsIn(root, folder)` lists only TakeTray-owned rows
+///   of that one folder (a test reel's), so no other folder, file or app is
+///   listed.
 ///   A flow that cancels slows the engine down (`setCopyThrottleMs`) so the
 ///   copy is still running when Cancel is tapped.
 /// - **Tear-down.** Each flow's last step is Done editing on every test reel
@@ -935,7 +937,8 @@ class _Env {
   }
 
   /// The TakeTray-owned rows of exactly this copy folder.
-  Future<List<FolderRow>> rowsIn(String folder) => copyBridge.ownRowsIn(folder);
+  Future<List<FolderRow>> rowsIn(String folder) =>
+      copyBridge.ownRowsIn(CopyRoot.movies, folder);
 
   /// A new reel named `TakeTray Test <timestamp>` holding [count] new test
   /// clips, in the order they were made.

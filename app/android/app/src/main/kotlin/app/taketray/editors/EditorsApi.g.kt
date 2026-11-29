@@ -199,6 +199,21 @@ class EditorsError (
 ) : RuntimeException()
 
 /**
+ * Where a copy folder is: `Movies/TakeTray/` (every session before Phase
+ * 13) or `Pictures/TakeTray/` (D-203).
+ */
+enum class EditorsRootMsg(val raw: Int) {
+  MOVIES(0),
+  PICTURES(1);
+
+  companion object {
+    fun ofRaw(raw: Int): EditorsRootMsg? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
+/**
  * How a direct share went: started, the editor is not there, or Android
  * refused it.
  */
@@ -297,14 +312,16 @@ data class ShareClipMsg (
 
 /**
  * One copy TakeTray recorded: its MediaStore id on the primary volume, the
- * folder under `Movies/TakeTray/` and the file name it was given.
+ * folder under `<root>/TakeTray/` and the file name it was given. The guard
+ * looks for it under [root] only.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class CopyFileRefMsg (
   val mediaStoreId: Long,
   val folderName: String,
-  val fileName: String
+  val fileName: String,
+  val root: EditorsRootMsg
 )
  {
   companion object {
@@ -312,7 +329,8 @@ data class CopyFileRefMsg (
       val mediaStoreId = pigeonVar_list[0] as Long
       val folderName = pigeonVar_list[1] as String
       val fileName = pigeonVar_list[2] as String
-      return CopyFileRefMsg(mediaStoreId, folderName, fileName)
+      val root = pigeonVar_list[3] as EditorsRootMsg
+      return CopyFileRefMsg(mediaStoreId, folderName, fileName, root)
     }
   }
   fun toList(): List<Any?> {
@@ -320,6 +338,7 @@ data class CopyFileRefMsg (
       mediaStoreId,
       folderName,
       fileName,
+      root,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -330,7 +349,7 @@ data class CopyFileRefMsg (
       return true
     }
     val other = other as CopyFileRefMsg
-    return EditorsApiPigeonUtils.deepEquals(this.mediaStoreId, other.mediaStoreId) && EditorsApiPigeonUtils.deepEquals(this.folderName, other.folderName) && EditorsApiPigeonUtils.deepEquals(this.fileName, other.fileName)
+    return EditorsApiPigeonUtils.deepEquals(this.mediaStoreId, other.mediaStoreId) && EditorsApiPigeonUtils.deepEquals(this.folderName, other.folderName) && EditorsApiPigeonUtils.deepEquals(this.fileName, other.fileName) && EditorsApiPigeonUtils.deepEquals(this.root, other.root)
   }
 
   override fun hashCode(): Int {
@@ -338,10 +357,11 @@ data class CopyFileRefMsg (
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.mediaStoreId)
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.folderName)
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.fileName)
+    result = 31 * result + EditorsApiPigeonUtils.deepHash(this.root)
     return result
   }
   override fun toString(): String {
-    return "CopyFileRefMsg(mediaStoreId=$mediaStoreId, folderName=$folderName, fileName=$fileName)"
+    return "CopyFileRefMsg(mediaStoreId=$mediaStoreId, folderName=$folderName, fileName=$fileName, root=$root)"
   }
 }
 
@@ -450,7 +470,7 @@ data class DeleteReportMsg (
 }
 
 /**
- * One file directly in a copy folder (`Movies/TakeTray/<folderName>/`).
+ * One file directly in a copy folder (`<root>/TakeTray/<folderName>/`).
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
@@ -459,7 +479,8 @@ data class CopyFolderFileMsg (
   val folderName: String,
   val fileName: String,
   val sizeBytes: Long,
-  val ownedByTakeTray: Boolean
+  val ownedByTakeTray: Boolean,
+  val root: EditorsRootMsg
 )
  {
   companion object {
@@ -469,7 +490,8 @@ data class CopyFolderFileMsg (
       val fileName = pigeonVar_list[2] as String
       val sizeBytes = pigeonVar_list[3] as Long
       val ownedByTakeTray = pigeonVar_list[4] as Boolean
-      return CopyFolderFileMsg(mediaStoreId, folderName, fileName, sizeBytes, ownedByTakeTray)
+      val root = pigeonVar_list[5] as EditorsRootMsg
+      return CopyFolderFileMsg(mediaStoreId, folderName, fileName, sizeBytes, ownedByTakeTray, root)
     }
   }
   fun toList(): List<Any?> {
@@ -479,6 +501,7 @@ data class CopyFolderFileMsg (
       fileName,
       sizeBytes,
       ownedByTakeTray,
+      root,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -489,7 +512,7 @@ data class CopyFolderFileMsg (
       return true
     }
     val other = other as CopyFolderFileMsg
-    return EditorsApiPigeonUtils.deepEquals(this.mediaStoreId, other.mediaStoreId) && EditorsApiPigeonUtils.deepEquals(this.folderName, other.folderName) && EditorsApiPigeonUtils.deepEquals(this.fileName, other.fileName) && EditorsApiPigeonUtils.deepEquals(this.sizeBytes, other.sizeBytes) && EditorsApiPigeonUtils.deepEquals(this.ownedByTakeTray, other.ownedByTakeTray)
+    return EditorsApiPigeonUtils.deepEquals(this.mediaStoreId, other.mediaStoreId) && EditorsApiPigeonUtils.deepEquals(this.folderName, other.folderName) && EditorsApiPigeonUtils.deepEquals(this.fileName, other.fileName) && EditorsApiPigeonUtils.deepEquals(this.sizeBytes, other.sizeBytes) && EditorsApiPigeonUtils.deepEquals(this.ownedByTakeTray, other.ownedByTakeTray) && EditorsApiPigeonUtils.deepEquals(this.root, other.root)
   }
 
   override fun hashCode(): Int {
@@ -499,10 +522,11 @@ data class CopyFolderFileMsg (
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.fileName)
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.sizeBytes)
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.ownedByTakeTray)
+    result = 31 * result + EditorsApiPigeonUtils.deepHash(this.root)
     return result
   }
   override fun toString(): String {
-    return "CopyFolderFileMsg(mediaStoreId=$mediaStoreId, folderName=$folderName, fileName=$fileName, sizeBytes=$sizeBytes, ownedByTakeTray=$ownedByTakeTray)"
+    return "CopyFolderFileMsg(mediaStoreId=$mediaStoreId, folderName=$folderName, fileName=$fileName, sizeBytes=$sizeBytes, ownedByTakeTray=$ownedByTakeTray, root=$root)"
   }
 }
 private open class EditorsApiPigeonCodec : StandardMessageCodec() {
@@ -510,35 +534,40 @@ private open class EditorsApiPigeonCodec : StandardMessageCodec() {
     return when (type) {
       129.toByte() -> {
         return (readValue(buffer) as Long?)?.let {
-          SendResultMsg.ofRaw(it.toInt())
+          EditorsRootMsg.ofRaw(it.toInt())
         }
       }
       130.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          EditorsApiConfig.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          SendResultMsg.ofRaw(it.toInt())
         }
       }
       131.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          ShareClipMsg.fromList(it)
+          EditorsApiConfig.fromList(it)
         }
       }
       132.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          CopyFileRefMsg.fromList(it)
+          ShareClipMsg.fromList(it)
         }
       }
       133.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          InstalledAppMsg.fromList(it)
+          CopyFileRefMsg.fromList(it)
         }
       }
       134.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          DeleteReportMsg.fromList(it)
+          InstalledAppMsg.fromList(it)
         }
       }
       135.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          DeleteReportMsg.fromList(it)
+        }
+      }
+      136.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           CopyFolderFileMsg.fromList(it)
         }
@@ -548,32 +577,36 @@ private open class EditorsApiPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is SendResultMsg -> {
+      is EditorsRootMsg -> {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is EditorsApiConfig -> {
+      is SendResultMsg -> {
         stream.write(130)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is ShareClipMsg -> {
+      is EditorsApiConfig -> {
         stream.write(131)
         writeValue(stream, value.toList())
       }
-      is CopyFileRefMsg -> {
+      is ShareClipMsg -> {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is InstalledAppMsg -> {
+      is CopyFileRefMsg -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is DeleteReportMsg -> {
+      is InstalledAppMsg -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is CopyFolderFileMsg -> {
+      is DeleteReportMsg -> {
         stream.write(135)
+        writeValue(stream, value.toList())
+      }
+      is CopyFolderFileMsg -> {
+        stream.write(136)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -609,7 +642,11 @@ interface EditorsHostApi {
   suspend fun openStoreListing(packageName: String): Boolean
   /** Free bytes on the primary external volume. */
   suspend fun freeBytes(): Long
-  /** The folder names directly under `Movies/TakeTray/` that hold any row. */
+  /**
+   * The folder names directly under `Movies/TakeTray/` or
+   * `Pictures/TakeTray/` that hold any row: both roots together, sorted, so
+   * a new folder name is free in each.
+   */
   suspend fun copyFolderNames(): List<String>
   /**
    * The ids of [refs] whose row passes the guard (folder, name, owner) now.
@@ -621,7 +658,11 @@ interface EditorsHostApi {
    * and left untouched.
    */
   suspend fun deleteCopies(refs: List<CopyFileRefMsg>): DeleteReportMsg
-  /** Every finished file exactly one folder below `Movies/TakeTray/`. */
+  /**
+   * Every finished file exactly one folder below `Movies/TakeTray/` or
+   * `Pictures/TakeTray/`, of the Video and the Images collections, each with
+   * its root.
+   */
   suspend fun filesInCopyFolders(): List<CopyFolderFileMsg>
   /**
    * Asks Android's consent to delete the rows of [refs] in their folder with

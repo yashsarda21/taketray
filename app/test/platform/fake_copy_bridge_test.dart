@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 
 import '../support/fake_copy_bridge.dart';
@@ -49,7 +50,10 @@ void main() {
       await fake.clear('job-1');
       await fake.resume('job-1');
       expect((await fake.current())!.state, CopyState.running);
-      await expectLater(fake.deletePendingIn('Goa'), throwsA(isA<CopyBusy>()));
+      await expectLater(
+        fake.deletePendingIn(CopyRoot.movies, 'Goa'),
+        throwsA(isA<CopyBusy>()),
+      );
 
       final seen = <CopyJob>[];
       fake.changes.listen(seen.add);
@@ -136,6 +140,63 @@ void main() {
     expect(fake.job, isNull);
   });
 
+  test(
+    'each root has its own folders, and the roots asked are recorded',
+    () async {
+      final fake = FakeCopyBridge();
+      fake.folders['Goa'] = const [
+        FolderRow(
+          mediaStoreId: 1,
+          fileName: 'a.mp4',
+          sizeBytes: 1,
+          pending: true,
+        ),
+      ];
+      fake.foldersIn(CopyRoot.pictures)['Goa'] = const [
+        FolderRow(
+          mediaStoreId: 2,
+          fileName: 'b.jpg',
+          sizeBytes: 2,
+          pending: true,
+        ),
+        FolderRow(
+          mediaStoreId: 3,
+          fileName: 'c.mp4',
+          sizeBytes: 3,
+          pending: false,
+        ),
+      ];
+      expect(fake.foldersIn(CopyRoot.movies), same(fake.folders));
+      expect(await fake.ownRowsIn(CopyRoot.pictures, 'Goa'), hasLength(2));
+      expect(await fake.deletePendingIn(CopyRoot.pictures, 'Goa'), 1);
+      expect(
+        (await fake.ownRowsIn(CopyRoot.pictures, 'Goa')).single.mediaStoreId,
+        3,
+      );
+      expect(
+        (await fake.ownRowsIn(CopyRoot.movies, 'Goa')).single.mediaStoreId,
+        1,
+      );
+      expect(fake.rootsAsked, [
+        CopyRoot.pictures,
+        CopyRoot.pictures,
+        CopyRoot.pictures,
+        CopyRoot.movies,
+      ]);
+
+      await fake.start(
+        const CopyRequest(
+          jobId: 'j',
+          reelId: 1,
+          folderName: 'Goa',
+          items: [],
+          root: CopyRoot.pictures,
+        ),
+      );
+      expect(fake.starts.single.root, CopyRoot.pictures);
+    },
+  );
+
   test('folders, the screen flag, failures and gates', () async {
     final fake = FakeCopyBridge()
       ..folders['Goa'] = const [
@@ -152,10 +213,13 @@ void main() {
           pending: false,
         ),
       ];
-    expect(await fake.ownRowsIn('Goa'), hasLength(2));
-    expect(await fake.ownRowsIn('Paris'), isEmpty);
-    expect(await fake.deletePendingIn('Goa'), 1);
-    expect((await fake.ownRowsIn('Goa')).single.mediaStoreId, 2);
+    expect(await fake.ownRowsIn(CopyRoot.movies, 'Goa'), hasLength(2));
+    expect(await fake.ownRowsIn(CopyRoot.movies, 'Paris'), isEmpty);
+    expect(await fake.deletePendingIn(CopyRoot.movies, 'Goa'), 1);
+    expect(
+      (await fake.ownRowsIn(CopyRoot.movies, 'Goa')).single.mediaStoreId,
+      2,
+    );
 
     expect(fake.screenOn, isNull);
     await fake.keepScreenOn(true);

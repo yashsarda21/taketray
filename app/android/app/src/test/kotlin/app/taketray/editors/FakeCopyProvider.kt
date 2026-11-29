@@ -20,7 +20,10 @@ import org.robolectric.Robolectric
  * A small media table standing in for Android's media provider in the
  * [MediaStoreCopyStore] tests. Like the real one it records the inserting
  * package as a row's owner, hides IS_PENDING rows from a query unless it
- * asks for them, and keeps each row's bytes in a file. It answers only the
+ * asks for them, keeps each row's bytes in a file, and keeps each row in the
+ * collection it was inserted into (`video` or `images`, from the URI): an
+ * item URI or a query of the other collection does not find it. Ids are
+ * unique across collections, as on the phone. It answers only the
  * selections the store makes (`_id = ?`, `relative_path = ? COLLATE NOCASE`,
  * and `is_pending = 1` on a delete) and fails the test on any other.
  * [events] lists what was done: `insert <volume>`, `open <uri> <mode>`,
@@ -33,6 +36,7 @@ class FakeCopyProvider : ContentProvider() {
         val values: ContentValues,
         val owner: String?,
         val file: File,
+        val collection: String = VIDEO,
     ) {
         val path: String? get() = values.getAsString(MediaColumns.RELATIVE_PATH)
         val name: String? get() = values.getAsString(MediaColumns.DISPLAY_NAME)
@@ -47,7 +51,7 @@ class FakeCopyProvider : ContentProvider() {
     ): Uri {
         val volume = uri.pathSegments[0]
         events += "insert $volume"
-        return ContentUris.withAppendedId(uri, add(volume, values!!, callerPackage).id)
+        return ContentUris.withAppendedId(uri, add(volume, values!!, callerPackage, collection = uri.pathSegments[1]).id)
     }
 
     override fun openFile(
@@ -132,7 +136,7 @@ class FakeCopyProvider : ContentProvider() {
                 "${MediaColumns._ID} = ?" -> rows.values.filter { it.id.toString() == value }
                 "${MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE" -> rows.values.filter { queryIgnoresFolder || it.path.equals(value, ignoreCase = true) }
                 else -> throw AssertionError("unexpected selection: $selection")
-            }.filter { (includePending || !it.pending) && it.volume == volume }
+            }.filter { (includePending || !it.pending) && it.volume == volume && inCollection(it, uri) }
         val columns = projection!!.toList()
         return MatrixCursor(projection).also { cursor ->
             for (row in matching) {
@@ -178,7 +182,23 @@ class FakeCopyProvider : ContentProvider() {
 
         private var nextId = 100L
 
-        private fun rowFor(uri: Uri): Row? = rows[ContentUris.parseId(uri)]?.takeIf { it.volume == uri.pathSegments[0] }
+        const val VIDEO = "video"
+        const val IMAGES = "images"
+
+        private fun rowFor(uri: Uri): Row? = rows[ContentUris.parseId(uri)]?.takeIf { it.volume == uri.pathSegments[0] && inCollection(it, uri) }
+
+        /**
+         * A row is in a media collection's URI only when it is that
+         * collection's (`content://media/<volume>/video/...` or `images`);
+         * a picker address names no collection.
+         */
+        private fun inCollection(
+            row: Row,
+            uri: Uri,
+        ): Boolean {
+            val collection = uri.pathSegments.getOrNull(1)
+            return collection != VIDEO && collection != IMAGES || row.collection == collection
+        }
 
         /** Adds a row on [volume] as if [owner] had made it, holding [bytes]. */
         fun add(
@@ -186,11 +206,12 @@ class FakeCopyProvider : ContentProvider() {
             values: ContentValues,
             owner: String?,
             bytes: ByteArray = ByteArray(0),
+            collection: String = VIDEO,
         ): Row {
             val id = nextId++
             val file = File.createTempFile("p8-task5-copy-$id", ".mp4").apply { deleteOnExit() }
             file.writeBytes(bytes)
-            return Row(id, volume, ContentValues(values), owner, file).also { rows[id] = it }
+            return Row(id, volume, ContentValues(values), owner, file, collection).also { rows[id] = it }
         }
 
         fun add(
@@ -200,6 +221,7 @@ class FakeCopyProvider : ContentProvider() {
             owner: String? = callerPackage,
             volume: String = MediaStore.VOLUME_EXTERNAL_PRIMARY,
             bytes: ByteArray = ByteArray(0),
+            collection: String = VIDEO,
         ): Row =
             add(
                 volume,
@@ -210,6 +232,7 @@ class FakeCopyProvider : ContentProvider() {
                 },
                 owner,
                 bytes,
+                collection,
             )
 
         fun install(callerPackage: String = "app.taketray.dev") {

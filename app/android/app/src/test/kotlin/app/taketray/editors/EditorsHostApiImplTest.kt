@@ -85,7 +85,10 @@ class EditorsHostApiImplTest {
 
     private fun media(id: Long) = ShareClipMsg(MediaStore.VOLUME_EXTERNAL_PRIMARY, id, null)
 
-    private fun ref(id: Long) = CopyFileRefMsg(id, "Goa", "a.mp4")
+    private fun ref(
+        id: Long,
+        root: EditorsRootMsg = EditorsRootMsg.MOVIES,
+    ) = CopyFileRefMsg(id, "Goa", "a.mp4", root)
 
     private fun <T> call(block: suspend () -> T): T = runBlocking { withTimeout(5_000) { block() } }
 
@@ -252,6 +255,31 @@ class EditorsHostApiImplTest {
         assertTrue(CopyFolderProvider.queries.size >= 4)
         assertTrue("queries off the main thread", CopyFolderProvider.queries.none { it.onMain })
         assertTrue("deletes off the main thread", CopyFolderProvider.deletes.none { it.onMain })
+    }
+
+    @Test
+    fun `every message's root reaches the store and the guard`() {
+        val ours = activity.packageName
+        CopyFolderProvider.add(1, "Movies/TakeTray/Goa/", "a.mp4", ours)
+        CopyFolderProvider.add(2, "Pictures/TakeTray/Goa/", "a.mp4", ours, collection = CopyFolderProvider.IMAGES)
+        CopyFolderProvider.add(3, "Pictures/TakeTray/Kerala/", "a.mp4", ours)
+        val bridge = impl()
+
+        assertEquals(listOf("Goa", "Kerala"), call { bridge.copyFolderNames() })
+        assertEquals(
+            listOf(
+                CopyFolderFileMsg(1, "Goa", "a.mp4", 1_000_000, true, EditorsRootMsg.MOVIES),
+                CopyFolderFileMsg(2, "Goa", "a.mp4", 1_000_000, true, EditorsRootMsg.PICTURES),
+                CopyFolderFileMsg(3, "Kerala", "a.mp4", 1_000_000, true, EditorsRootMsg.PICTURES),
+            ),
+            call { bridge.filesInCopyFolders() },
+        )
+        val pictures = EditorsRootMsg.PICTURES
+        assertEquals(setOf(2L), call { bridge.existingCopies(listOf(ref(1, pictures), ref(2, pictures), ref(2))) }.toSet())
+        val report = call { bridge.deleteCopies(listOf(ref(1, pictures), ref(2, pictures))) }
+        assertEquals(listOf(2L), report.deleted)
+        assertEquals(listOf(1L), report.refused)
+        assertEquals(listOf(1L, 3L), CopyFolderProvider.ids())
     }
 
     @Test

@@ -7,6 +7,7 @@ import 'package:taketray/data/media/clip_time.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -729,6 +730,28 @@ void main() {
       expect(names[own], '2026-10-28_09-01-00.mp4');
       expect(names[none], '2026-10-28_14-32-00_2.mp4');
       expect(names[clash], '2026-10-28_14-33-00_2.mp4');
+    });
+
+    test('until sessions have a root, a file of a Pictures folder with the '
+        "session's folder name takes no name in it (D-203 stop-gap)", () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      editors.files = [
+        CopyFolderFile(
+          mediaStoreId: 900,
+          folderName: 'Goa',
+          fileName: nameOf(1),
+          sizeBytes: 1,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+      ];
+
+      await startVn(goa, [a]);
+
+      final request = copy.starts.single;
+      expect(request.root, CopyRoot.movies);
+      expect(request.items.single.fileName, nameOf(1));
     });
 
     for (final editor in [EditorApp.capcut, EditorApp.edits]) {
@@ -1463,6 +1486,35 @@ void main() {
           ],
         ),
       ]);
+    });
+
+    test('until sessions have a root, a file under Pictures is never an '
+        'orphan (D-203 stop-gap)', () async {
+      editors.files = [
+        file(700, 'Old', 'a.mp4', 10),
+        const CopyFolderFile(
+          mediaStoreId: 800,
+          folderName: 'Old',
+          fileName: 'b.jpg',
+          sizeBytes: 20,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 801,
+          folderName: 'Spike',
+          fileName: 'c.jpg',
+          sizeBytes: 30,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+      ];
+
+      final orphans = (await service.storage()).orphans;
+
+      expect([for (final o in orphans) o.folderName], ['Old']);
+      expect(orphans.single.bytes, 10);
+      expect(orphans.single.files.single.root, CopyRoot.movies);
     });
 
     test(
