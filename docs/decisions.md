@@ -3254,3 +3254,21 @@ A log of the meaningful decisions behind TakeTray: what we chose, why, and what 
   - Text over a bright photo relies on the viewer's scrims, as over a bright video: at 2× text a pure red picture puts the "In" label at 4.16:1. The 2× photo tests use the test videos' dark colours, as the video tests do.
   - `pumpScreen` gains `devicePixelRatio` (default 1) for the size test.
   - No golden changed: no golden renders the viewer.
+
+### D-202 · Phase 13: what the S24 spikes proved (the copy root is Pictures, CapCut takes photos only on their own, HEIC needs no conversion)
+- Date: 2026-11-29 · Phase: 13 · Task: 5 · Spec: `docs/superpowers/specs/2026-11-28-phase-13-photos-design.md`, "Prove first on the S24" · Throwaway code: branch `spike/phase-13-photos` (9dfed74), never pushed, deleted after the spike
+- What was run: on the owner's S24 (Android 16, One UI), with TakeTray Dev at 614e7ac and then the spike build, on a 3-second video, a JPEG photo and a HEIC photo shot for the spike, in a reel named `Spike`. The spike wrote only `Pictures/TakeTray/TakeTray Spike/`, and its copies were deleted through the app at the end.
+- Answers:
+  1. **Spike 1, picker grants: pass.** Add photos added both photos ("2 photos added to Spike"). Picking the same two again gave "Already added", so the picker address is stable. The tiles, thumbnails and viewer stills showed, upright, for the JPEG and the HEIC photo alike. All of it survived a force-stop and a reboot.
+  2. **Spike 2, `Pictures` and VN: pass.** Every MediaStore insert under `Pictures/TakeTray/TakeTray Spike/` succeeded, the video included (Video collection) as well as the photos (Images collection). VN's media picker showed one album, `TakeTray Spike`, with the items in name order, which is shooting order, and imported all three, the HEIC photo included.
+  3. **Spike 3, shares: CapCut fails mixed; Edits passes.**
+     - CapCut, `ACTION_SEND_MULTIPLE` with type `*/*`: only the video arrived and the photos were dropped.
+     - CapCut, photos only with `image/*`: both photos arrived, the HEIC one included.
+     - Instagram Edits took the mixed `*/*` share and the photos-only share, with every item.
+  4. **Spike 4, the album pickers: pass.** CapCut's add-media picker inside a project lists the `TakeTray Spike` album under Pictures. The owner saw more items than three, most likely copies from tapping Copy twice. The extra copies were deleted at the clean-up. Edits' picker was fine.
+- Decision:
+  1. **The copy root is `pictures`** (`Pictures/TakeTray/<folder>/`) for every new copy session and every editor. The DCIM fallback (Task 5 Step 5) was not needed.
+  2. **CapCut gets Task 10.** When chosen clips include photos, CapCut gets the videos by the share, as today, and the photos as copies in the session's folder. That is the D-129 add-later path, which CapCut's picker was shown to list. The Sent snack tells the user where to add them from. A CapCut hand-off with photos only is shared as `image/*`, because that worked.
+  3. **Edits and Other app… get one mixed share** (`*/*`), as Task 9 is written.
+  4. **Task 11 (HEIC to JPEG) is not built.** VN, CapCut (photos only) and Edits all took the HEIC photo. Its decision number stays as a one-line "Not built" entry.
+- Consequences: Tasks 6, 7 and 8 read `pictures` as the plan says. Task 9 applies to Edits and Other app…, and Task 10 to CapCut only. Task 12's assertions name the Pictures root, the `*/*` share for Edits, and CapCut's split hand-off.
