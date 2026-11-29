@@ -3405,3 +3405,6 @@ A log of the meaningful decisions behind TakeTray: what we chose, why, and what 
   - New strings in `app_en.arb`: `editorSentPhotosAsCopies`, `editorPhotosNotCopied`; `copyPhotosOnlyLeftOutBody` is reused for the snack (its description says so).
   - No golden changed (the editor goldens show no snack); the new snack is checked at text 2x in a widget test.
   - What only the S24 can prove (Task 14): the videos arriving in CapCut alone, the photos' album in its picker, and how the Ready to edit offer and the copy screen meet when TakeTray comes back from CapCut.
+
+### D-208 · Phase 13: HEIC to JPEG conversion (Task 11), not built
+- Date: 2026-11-30 · Phase: 13 · Task: 11 · Not built: D-202's spikes showed VN, CapCut (photos alone) and Instagram Edits all take HEIC photos as they are, so every photo copy and share stays byte for byte. The task is kept as this one line so the decision numbers stay in order.
