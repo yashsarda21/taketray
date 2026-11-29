@@ -316,6 +316,7 @@ List<ShareClipMsg> _clips(List<ClipRef> clips) => [
       volumeName: c.volumeName,
       mediaStoreId: c.mediaStoreId,
       pickerUri: c.pickerUri,
+      mimeType: c.mimeType,
     ),
 ];
 

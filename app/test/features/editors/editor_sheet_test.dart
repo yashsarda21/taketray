@@ -1002,6 +1002,84 @@ void main() {
       await flushOffer(tester);
     });
 
+    testApp('Sent with photos: "Sent 2 clips and 1 photo to CapCut" (D-206)', (
+      tester,
+    ) async {
+      final (goa, ids) = await twoClips(tester);
+      final [photo] = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(9)]),
+      );
+      await openSheet(tester, goa, [...ids, photo], photoCount: 1);
+
+      await tapRow(tester, 'CapCut');
+
+      expect(find.text('Sent 2 clips and 1 photo to CapCut'), findsOneWidget);
+      expect(find.textContaining('Sent 3'), findsNothing);
+      expect(h.editors.sent.single.$2, hasLength(3));
+      await flushOffer(tester);
+    });
+
+    testApp('Sent with one video and one photo: "Sent 1 clip and 1 photo to '
+        'Instagram Edits"', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      final [photo] = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(9)]),
+      );
+      await openSheet(tester, goa, [ids[0], photo], photoCount: 1);
+
+      await tapRow(tester, 'Instagram Edits');
+
+      expect(
+        find.text('Sent 1 clip and 1 photo to Instagram Edits'),
+        findsOneWidget,
+      );
+      await flushOffer(tester);
+    });
+
+    testApp('Sent without photos: as today', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids);
+
+      await tapRow(tester, 'CapCut');
+
+      expect(find.text('Sent 2 clips to CapCut'), findsOneWidget);
+      expect(find.textContaining('photo'), findsNothing);
+      await flushOffer(tester);
+    });
+
+    testApp('photos only: image/*, and the snack reads "Sent 2 photos to '
+        'Edits"', (tester) async {
+      final goa = await real(tester, () => reels.create('Goa'));
+      final photos = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(1), reelPhoto(2)]),
+      );
+      await openSheet(tester, goa, photos, photoCount: 2);
+
+      await tapRow(tester, 'Instagram Edits');
+
+      expect(h.editors.sent.single.$2.every((c) => c.isPhoto), isTrue);
+      expect(find.text('Sent 2 photos to Instagram Edits'), findsOneWidget);
+      expect(find.textContaining('clip'), findsNothing);
+      await flushOffer(tester);
+    });
+
+    testApp('one photo: "Sent 1 photo to CapCut"', (tester) async {
+      final goa = await real(tester, () => reels.create('Goa'));
+      final photos = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(1)]),
+      );
+      await openSheet(tester, goa, photos, photoCount: 1);
+
+      await tapRow(tester, 'CapCut');
+
+      expect(find.text('Sent 1 photo to CapCut'), findsOneWidget);
+      await flushOffer(tester);
+    });
+
     testApp('one clip: "Sent 1 clip to CapCut"', (tester) async {
       final (goa, ids) = await twoClips(tester);
       await openSheet(tester, goa, [ids[1]]);

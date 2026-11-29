@@ -143,6 +143,8 @@ void main() {
     expect(clips[1].volumeName, isNull);
     expect(clips[1].mediaStoreId, isNull);
     expect(clips[1].pickerUri, 'content://media/picker/0/x/media/42');
+    expect(clips[0].mimeType, 'video/mp4');
+    expect(clips[1].mimeType, 'video/quicktime');
   }
 
   void expectRefs(Object? sent) {
@@ -184,6 +186,29 @@ void main() {
       expectClips(api.args[1]);
     }
   });
+
+  test(
+    'a photo goes with its picker address and its image type (D-206)',
+    () async {
+      const photo = ClipRef(
+        pickerUri: 'content://media/picker/0/x/media/photo-1',
+        mimeType: 'image/heic',
+      );
+
+      await bridge.sendTo('com.x', [_detected, photo]);
+      final sent = api.args[1]! as List<ShareClipMsg>;
+      expect(sent[1].mimeType, 'image/heic');
+      expect(sent[1].pickerUri, 'content://media/picker/0/x/media/photo-1');
+      expect(sent[1].volumeName, isNull);
+      expect(sent[1].mediaStoreId, isNull);
+
+      await bridge.shareWithChooser([photo], 'Share');
+      expect(
+        (api.args[0]! as List<ShareClipMsg>).single.mimeType,
+        'image/heic',
+      );
+    },
+  );
 
   test('shareWithChooser, openApp and openStoreListing pass through', () async {
     expect(await bridge.shareWithChooser([_detected, _picked], 'Share'), true);

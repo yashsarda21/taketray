@@ -36,16 +36,23 @@ class EditorsApiConfig;
 /// One clip to share. A detected clip has [volumeName] and [mediaStoreId]; a
 /// picked clip has [pickerUri] only. A clip with neither is left out of the
 /// share.
+///
+/// [mimeType] says what the clip is: a type that starts with `image/` is a
+/// photo, which is read from its [pickerUri] only (a photo with none is left
+/// out, never read as a video; R13-9), and anything else is a video. The
+/// share's own type follows from the clips that go (D-206).
 class ShareClipMsg {
   ShareClipMsg({
     required this.volumeName,
     required this.mediaStoreId,
     required this.pickerUri,
+    required this.mimeType,
   });
 
   String? volumeName;
   int? mediaStoreId;
   String? pickerUri;
+  String mimeType;
 }
 
 /// Where a copy folder is: `Movies/TakeTray/` (every session before Phase

@@ -43,12 +43,13 @@ sealed class _Chosen {
   EditorPick? get pick;
 }
 
-/// The originals went to [editor]: [count] clips.
+/// The originals went to [editor]: [count] items, [photos] of them photos.
 class _Sent extends _Chosen {
-  const _Sent(this.editor, this.count);
+  const _Sent(this.editor, this.count, this.photos);
 
   final EditorApp editor;
   final int count;
+  final int photos;
 
   @override
   EditorPick get pick => editorPickOf(editor);
@@ -207,9 +208,18 @@ Future<EditorSheetOutcome> showEditorSheet(
         clipIds,
       );
       return EditorSheetOutcome.shared;
-    case _Sent(:final editor, :final count):
+    case _Sent(:final editor, :final count, :final photos):
       snacks.show(
-        l10n.editorSentSnack(count, editorName(l10n, editor)),
+        photos == 0
+            ? l10n.editorSentSnack(count, editorName(l10n, editor))
+            : l10n.editorSentSnackWith(
+                clipsAndPhotosText(
+                  l10n,
+                  videos: count - photos,
+                  photos: photos,
+                ),
+                editorName(l10n, editor),
+              ),
         icon: Symbols.open_in_new_rounded,
       );
       unawaited(_offerReady(navigator, container, reelId));
@@ -367,7 +377,7 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
     if (!mounted) return;
     switch (outcome.result) {
       case SendResult.sent:
-        navigator.pop(_Sent(editor, outcome.sentCount));
+        navigator.pop(_Sent(editor, outcome.sentCount, outcome.sentPhotos));
       case SendResult.notInstalled:
         await showEditorMissingDialog(context, editor);
         if (!mounted) return;

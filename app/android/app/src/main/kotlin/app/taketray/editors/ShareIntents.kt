@@ -13,39 +13,71 @@ import android.util.Log
  * The intents that hand clips to an editor (D-121), and starting them.
  *
  * A share names the editor's package, carries the clips **in the order
- * given** (EXTRA_STREAM and ClipData alike), has the type [TYPE] (any video) and grants
- * read access to each clip, never write. A clip with no usable address
- * (no picker address and no volume and id above 0) is left out; nothing left
- * means nothing is started.
+ * given** (EXTRA_STREAM and ClipData alike), has the type [typeOf] gives for
+ * the clips that go (video, image for photos alone, and "all types" for both) and
+ * grants read access to each clip, never write. A clip with no usable address
+ * is left out; nothing left means nothing is started. A video's address is
+ * its picker address, or its volume's video collection and id above 0. A
+ * photo's address is its picker address only: a photo with none is left out
+ * and never read as a video (R13-9, D-206).
  *
  * Building is pure; starting goes through an [ActivityStarter], on the main
  * thread. Logs say counts and exception classes only (D-10).
  */
 object ShareIntents {
+    /** The type of a share of videos only. */
     const val TYPE = "video/*"
+
+    /** The type of a share of photos only. */
+    const val PHOTO_TYPE = "image/*"
+
+    /** The type of a share of videos and photos together. */
+    const val MIXED_TYPE = "*/*"
 
     private const val TAG = "TakeTrayShare"
 
+    /** True when [clip] is a photo: its type is an image type. Anything else is a video. */
+    fun isPhoto(clip: ShareClipMsg): Boolean = clip.mimeType.startsWith("image/", ignoreCase = true)
+
+    /**
+     * The type of a share of [clips]: [TYPE] when none is a photo, [PHOTO_TYPE]
+     * when all are, and [MIXED_TYPE] when both kinds are there.
+     */
+    fun typeOf(clips: List<ShareClipMsg>): String {
+        val photos = clips.count(::isPhoto)
+        return when (photos) {
+            0 -> TYPE
+            clips.size -> PHOTO_TYPE
+            else -> MIXED_TYPE
+        }
+    }
+
     /**
      * The address a clip is read from: its picker address (a content URI) when
-     * it has one, else its volume's video collection with its id. Null when
-     * neither is usable.
+     * it has one, else (a video only) its volume's video collection with its
+     * id. Null when neither is usable. A photo has its picker address or
+     * nothing: its volume and id are never read as a video (R13-9).
      */
     fun uriOf(clip: ShareClipMsg): Uri? {
         clip.pickerUri?.let { picked ->
             val uri = Uri.parse(picked)
             return if (uri.scheme == ContentResolver.SCHEME_CONTENT && !uri.authority.isNullOrEmpty()) uri else null
         }
+        if (isPhoto(clip)) return null
         val volume = clip.volumeName
         val id = clip.mediaStoreId
         if (volume.isNullOrEmpty() || id == null || id <= 0) return null
         return ContentUris.withAppendedId(MediaStore.Video.Media.getContentUri(volume), id)
     }
 
-    /** ACTION_SEND for one address, ACTION_SEND_MULTIPLE for several, to [packageName] (none for the chooser). */
+    /**
+     * ACTION_SEND for one address, ACTION_SEND_MULTIPLE for several, to
+     * [packageName] (none for the chooser), of [type] (what [typeOf] said).
+     */
     fun sendIntent(
         packageName: String?,
         uris: List<Uri>,
+        type: String = TYPE,
     ): Intent {
         require(uris.isNotEmpty()) { "nothing to share" }
         val intent =
@@ -54,9 +86,9 @@ object ShareIntents {
             } else {
                 Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             }
-        intent.type = TYPE
+        intent.type = type
         if (packageName != null) intent.setPackage(packageName)
-        intent.clipData = clipDataOf(uris)
+        intent.clipData = clipDataOf(uris, type)
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return intent
     }
@@ -70,7 +102,8 @@ object ShareIntents {
     fun chooserIntent(
         uris: List<Uri>,
         title: String,
-    ): Intent = Intent.createChooser(sendIntent(null, uris), title)
+        type: String = TYPE,
+    ): Intent = Intent.createChooser(sendIntent(null, uris, type), title)
 
     /** Shares [clips] with [packageName] alone. */
     fun send(
@@ -78,12 +111,11 @@ object ShareIntents {
         clips: List<ShareClipMsg>,
         starter: ActivityStarter,
     ): SendResultMsg {
-        val uris = clips.mapNotNull(::uriOf)
-        logLeftOut(clips.size, uris.size)
+        val (sharable, uris) = usable(clips)
         if (uris.isEmpty()) return SendResultMsg.FAILED
         val result =
             try {
-                starter.start(sendIntent(packageName, uris))
+                starter.start(sendIntent(packageName, uris, typeOf(sharable)))
                 SendResultMsg.SENT
             } catch (e: ActivityNotFoundException) {
                 SendResultMsg.NOT_INSTALLED
@@ -101,10 +133,9 @@ object ShareIntents {
         title: String,
         starter: ActivityStarter,
     ): Boolean {
-        val uris = clips.mapNotNull(::uriOf)
-        logLeftOut(clips.size, uris.size)
+        val (sharable, uris) = usable(clips)
         if (uris.isEmpty()) return false
-        return start(starter, chooserIntent(uris, title), "chooser")
+        return start(starter, chooserIntent(uris, title, typeOf(sharable)), "chooser")
     }
 
     /** Starts an editor's launcher intent; false when it has none or it cannot start. */
@@ -144,9 +175,36 @@ object ShareIntents {
             false
         }
 
-    private fun clipDataOf(uris: List<Uri>): ClipData {
+    /** The clips that have an address, with their addresses, in the order given; logs how many were left out. */
+    private fun usable(clips: List<ShareClipMsg>): Pair<List<ShareClipMsg>, List<Uri>> {
+        val sharable = mutableListOf<ShareClipMsg>()
+        val uris = mutableListOf<Uri>()
+        var photosLeftOut = 0
+        for (clip in clips) {
+            val uri = uriOf(clip)
+            if (uri == null) {
+                if (isPhoto(clip)) photosLeftOut++
+                continue
+            }
+            sharable += clip
+            uris += uri
+        }
+        logLeftOut(clips.size, uris.size, photosLeftOut)
+        return sharable to uris
+    }
+
+    private fun clipDataOf(
+        uris: List<Uri>,
+        type: String,
+    ): ClipData {
+        // `video/*` and/or `image/*` for the kinds present, videos first.
+        val kinds =
+            when (type) {
+                MIXED_TYPE -> arrayOf(TYPE, PHOTO_TYPE)
+                else -> arrayOf(type)
+            }
         // The constructor, not ClipData.newUri: that asks the provider for each type (a binder call).
-        val clip = ClipData(null, arrayOf(TYPE), ClipData.Item(uris[0]))
+        val clip = ClipData(null, kinds, ClipData.Item(uris[0]))
         for (uri in uris.drop(1)) clip.addItem(ClipData.Item(uri))
         return clip
     }
@@ -154,7 +212,8 @@ object ShareIntents {
     private fun logLeftOut(
         asked: Int,
         usable: Int,
+        photos: Int,
     ) {
-        if (usable < asked) Log.w(TAG, "${asked - usable} of $asked clips have no address and are left out")
+        if (usable < asked) Log.w(TAG, "${asked - usable} of $asked clips have no address and are left out ($photos photos)")
     }
 }

@@ -2524,6 +2524,18 @@
       }
     }
   },
+  "editorSentSnackWith": "Sent {counts} to {editor}",
+  "@editorSentSnackWith": {
+    "description": "Snack after videos and photos, or photos alone, were handed to CapCut or Instagram Edits, such as \"Sent 2 clips and 1 photo to CapCut\" or \"Sent 2 photos to Instagram Edits\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
   "editorOpenFailed": "Couldn't open {editor}. Try again.",
   "@editorOpenFailed": {
     "description": "Line in the editor sheet when CapCut or Instagram Edits did not open with the clips.",

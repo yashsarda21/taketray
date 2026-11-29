@@ -83,7 +83,9 @@ class EditorsHostApiImplTest {
         start: ActivityStarter? = starter,
     ) = EditorsHostApiImpl(activity, apps = EditorApps(source), freeBytesOf = free, starter = start)
 
-    private fun media(id: Long) = ShareClipMsg(MediaStore.VOLUME_EXTERNAL_PRIMARY, id, null)
+    private fun media(id: Long) = ShareClipMsg(MediaStore.VOLUME_EXTERNAL_PRIMARY, id, null, "video/mp4")
+
+    private fun photo(n: Int) = ShareClipMsg(null, null, "content://media/picker/0/com.android.providers.media.photopicker/media/photo-$n", "image/jpeg")
 
     private fun ref(
         id: Long,
@@ -149,6 +151,19 @@ class EditorsHostApiImplTest {
         assertTrue(onMain)
         assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
         assertEquals(capcut, intent.`package`)
+    }
+
+    @Test
+    fun `sendTo and shareWithChooser carry the photos with the videos (D-206)`() {
+        call { impl().sendTo(capcut, listOf(media(2), photo(1))) }
+        call { impl().sendTo(capcut, listOf(photo(2), photo(3))) }
+        call { impl().shareWithChooser(listOf(photo(4), media(1)), "Share") }
+
+        val (mixed, photos, chooser) = starts.map { it.first }
+        assertEquals("*/*", mixed.type)
+        assertEquals("image/*", photos.type)
+        @Suppress("DEPRECATION")
+        assertEquals("*/*", chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.type)
     }
 
     @Test

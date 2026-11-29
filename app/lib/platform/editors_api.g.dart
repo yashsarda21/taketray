@@ -143,8 +143,18 @@ class EditorsApiConfig {
 /// One clip to share. A detected clip has [volumeName] and [mediaStoreId]; a
 /// picked clip has [pickerUri] only. A clip with neither is left out of the
 /// share.
+///
+/// [mimeType] says what the clip is: a type that starts with `image/` is a
+/// photo, which is read from its [pickerUri] only (a photo with none is left
+/// out, never read as a video; R13-9), and anything else is a video. The
+/// share's own type follows from the clips that go (D-206).
 class ShareClipMsg {
-  ShareClipMsg({this.volumeName, this.mediaStoreId, this.pickerUri});
+  ShareClipMsg({
+    this.volumeName,
+    this.mediaStoreId,
+    this.pickerUri,
+    required this.mimeType,
+  });
 
   String? volumeName;
 
@@ -152,8 +162,10 @@ class ShareClipMsg {
 
   String? pickerUri;
 
+  String mimeType;
+
   List<Object?> _toList() {
-    return <Object?>[volumeName, mediaStoreId, pickerUri];
+    return <Object?>[volumeName, mediaStoreId, pickerUri, mimeType];
   }
 
   Object encode() {
@@ -166,6 +178,7 @@ class ShareClipMsg {
       volumeName: result[0] as String?,
       mediaStoreId: result[1] as int?,
       pickerUri: result[2] as String?,
+      mimeType: result[3]! as String,
     );
   }
 
@@ -180,7 +193,8 @@ class ShareClipMsg {
     }
     return _deepEquals(volumeName, other.volumeName) &&
         _deepEquals(mediaStoreId, other.mediaStoreId) &&
-        _deepEquals(pickerUri, other.pickerUri);
+        _deepEquals(pickerUri, other.pickerUri) &&
+        _deepEquals(mimeType, other.mimeType);
   }
 
   @override
@@ -189,7 +203,7 @@ class ShareClipMsg {
 
   @override
   String toString() {
-    return 'ShareClipMsg(volumeName: $volumeName, mediaStoreId: $mediaStoreId, pickerUri: $pickerUri)';
+    return 'ShareClipMsg(volumeName: $volumeName, mediaStoreId: $mediaStoreId, pickerUri: $pickerUri, mimeType: $mimeType)';
   }
 }
 

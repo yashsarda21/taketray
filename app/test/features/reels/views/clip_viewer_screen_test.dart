@@ -850,6 +850,23 @@ void main() {
       await settleApp(tester);
     }
 
+    testApp('Share on a photo page shares the photo alone, so the share '
+        'is image/* (D-206)', (tester) async {
+      h.editors.allow({'shareWithChooser'});
+      final (reelId, ids) = await mixedReel(tester);
+      h.bridge.stills[_photoUri(2)] = _onePixel;
+      await open(tester, reelId, ids[1]);
+
+      await tester.tap(find.text('Share'));
+      await settleApp(tester);
+
+      final (clipsShared, _) = h.editors.chooserShares.single;
+      expect(clipsShared.single.isPhoto, isTrue);
+      expect(clipsShared.single.pickerUri, _photoUri(2));
+      expect(clipsShared.single.mediaStoreId, isNull);
+      expect(h.editors.sent, isEmpty);
+    });
+
     testApp('a photo page: the still fitted whole, read "Photo 2 of 3", no '
         'play, no mute, no scrubber', (tester) async {
       final (reelId, ids) = await mixedReel(tester);

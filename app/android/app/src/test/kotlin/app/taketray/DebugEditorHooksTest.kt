@@ -95,7 +95,9 @@ class DebugEditorHooksTest {
     /** Runs [block] with a time limit, so a hang fails the test instead of stalling it. */
     private fun <T> timed(block: suspend () -> T): T = runBlocking { withTimeout(5_000) { block() } }
 
-    private fun media(id: Long) = ShareClipMsg(MediaStore.VOLUME_EXTERNAL_PRIMARY, id, null)
+    private fun media(id: Long) = ShareClipMsg(MediaStore.VOLUME_EXTERNAL_PRIMARY, id, null, "video/mp4")
+
+    private fun photo(n: Int) = ShareClipMsg(null, null, "content://media/picker/0/com.android.providers.media.photopicker/media/photo-$n", "image/jpeg")
 
     private val bridge get() = EditorsHostApiImpl(activity)
 
@@ -124,7 +126,7 @@ class DebugEditorHooksTest {
     fun `while recording nothing starts and each intent is described`() {
         call("recordIntents", true)
 
-        val result = timed { bridge.sendTo(capcut, listOf(media(30), ShareClipMsg(null, null, pickerUri), media(4))) }
+        val result = timed { bridge.sendTo(capcut, listOf(media(30), ShareClipMsg(null, null, pickerUri, "video/mp4"), media(4))) }
 
         assertEquals(SendResultMsg.SENT, result)
         assertNull("no activity started", shadowOf(activity).nextStartedActivity)
@@ -136,6 +138,24 @@ class DebugEditorHooksTest {
         assertEquals(true, one["grantRead"])
         assertEquals(3, one["clipDataCount"])
         assertTrue("taken once", recorded().isEmpty())
+    }
+
+    @Test
+    fun `the recorded intent has the mixed type, and photos alone image star (D-206)`() {
+        call("recordIntents", true)
+        timed {
+            bridge.sendTo(capcut, listOf(media(1), photo(1)))
+            bridge.sendTo(capcut, listOf(photo(2), photo(3)))
+            bridge.shareWithChooser(listOf(photo(4), media(2)), "Share")
+        }
+
+        val (mixed, photos, chooser) = recorded()
+        assertEquals("*/*", mixed["type"])
+        assertEquals(listOf("external_primary:1", "picker"), mixed["uris"])
+        assertEquals("image/*", photos["type"])
+        assertEquals(listOf("picker", "picker"), photos["uris"])
+        assertEquals("*/*", chooser["type"])
+        assertEquals(listOf("picker", "external_primary:2"), chooser["uris"])
     }
 
     @Test

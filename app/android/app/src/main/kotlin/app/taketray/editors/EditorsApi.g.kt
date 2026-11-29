@@ -264,12 +264,18 @@ class EditorsApiConfig  {
  * picked clip has [pickerUri] only. A clip with neither is left out of the
  * share.
  *
+ * [mimeType] says what the clip is: a type that starts with `image/` is a
+ * photo, which is read from its [pickerUri] only (a photo with none is left
+ * out, never read as a video; R13-9), and anything else is a video. The
+ * share's own type follows from the clips that go (D-206).
+ *
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class ShareClipMsg (
   val volumeName: String? = null,
   val mediaStoreId: Long? = null,
-  val pickerUri: String? = null
+  val pickerUri: String? = null,
+  val mimeType: String
 )
  {
   companion object {
@@ -277,7 +283,8 @@ data class ShareClipMsg (
       val volumeName = pigeonVar_list[0] as String?
       val mediaStoreId = pigeonVar_list[1] as Long?
       val pickerUri = pigeonVar_list[2] as String?
-      return ShareClipMsg(volumeName, mediaStoreId, pickerUri)
+      val mimeType = pigeonVar_list[3] as String
+      return ShareClipMsg(volumeName, mediaStoreId, pickerUri, mimeType)
     }
   }
   fun toList(): List<Any?> {
@@ -285,6 +292,7 @@ data class ShareClipMsg (
       volumeName,
       mediaStoreId,
       pickerUri,
+      mimeType,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -295,7 +303,7 @@ data class ShareClipMsg (
       return true
     }
     val other = other as ShareClipMsg
-    return EditorsApiPigeonUtils.deepEquals(this.volumeName, other.volumeName) && EditorsApiPigeonUtils.deepEquals(this.mediaStoreId, other.mediaStoreId) && EditorsApiPigeonUtils.deepEquals(this.pickerUri, other.pickerUri)
+    return EditorsApiPigeonUtils.deepEquals(this.volumeName, other.volumeName) && EditorsApiPigeonUtils.deepEquals(this.mediaStoreId, other.mediaStoreId) && EditorsApiPigeonUtils.deepEquals(this.pickerUri, other.pickerUri) && EditorsApiPigeonUtils.deepEquals(this.mimeType, other.mimeType)
   }
 
   override fun hashCode(): Int {
@@ -303,10 +311,11 @@ data class ShareClipMsg (
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.volumeName)
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.mediaStoreId)
     result = 31 * result + EditorsApiPigeonUtils.deepHash(this.pickerUri)
+    result = 31 * result + EditorsApiPigeonUtils.deepHash(this.mimeType)
     return result
   }
   override fun toString(): String {
-    return "ShareClipMsg(volumeName=$volumeName, mediaStoreId=$mediaStoreId, pickerUri=$pickerUri)"
+    return "ShareClipMsg(volumeName=$volumeName, mediaStoreId=$mediaStoreId, pickerUri=$pickerUri, mimeType=$mimeType)"
   }
 }
 

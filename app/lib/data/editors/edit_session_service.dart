@@ -66,26 +66,31 @@ class EditorChoice {
   String toString() => 'EditorChoice(${editor.name}, installed: $installed)';
 }
 
-/// How a direct share to CapCut or Edits went: [sentCount] is how many clips
-/// went (0 unless [result] is `sent`).
+/// How a direct share to CapCut or Edits went: [sentCount] is how many items
+/// (videos and photos) went (0 unless [result] is `sent`), and [sentPhotos]
+/// how many of those are photos (D-206).
 @immutable
 class SendOutcome {
-  const SendOutcome(this.result, this.sentCount);
+  const SendOutcome(this.result, this.sentCount, {this.sentPhotos = 0});
 
   final SendResult result;
   final int sentCount;
+  final int sentPhotos;
 
   @override
   bool operator ==(Object other) =>
       other is SendOutcome &&
       other.result == result &&
-      other.sentCount == sentCount;
+      other.sentCount == sentCount &&
+      other.sentPhotos == sentPhotos;
 
   @override
-  int get hashCode => Object.hash(result, sentCount);
+  int get hashCode => Object.hash(result, sentCount, sentPhotos);
 
   @override
-  String toString() => 'SendOutcome(${result.name}, $sentCount)';
+  String toString() => sentPhotos == 0
+      ? 'SendOutcome(${result.name}, $sentCount)'
+      : 'SendOutcome(${result.name}, $sentCount, photos: $sentPhotos)';
 }
 
 /// What copying [clipIds] into the reel's folder would take (the space
@@ -407,8 +412,9 @@ class EditSessionService {
     ];
   }
 
-  /// Shares the live clips of [clipIds] (in reel [reelId]) to CapCut or
-  /// Edits, in shooting order (R5).
+  /// Shares the live clips of [clipIds] (in reel [reelId]), videos and
+  /// photos, to CapCut or Edits, in shooting order (R5). One share holds them
+  /// all; the outcome counts the items sent and, apart, the photos among them.
   ///
   /// The session (started now, or the reel's session of the same editor) and
   /// the sent rows are written **before** the share. `notInstalled`,
@@ -475,14 +481,20 @@ class EditSessionService {
         started = true;
       }
       added = await _sessions.recordSent(reelId, [for (final c in clips) c.id]);
-      final result = await _editors.sendTo(editor.packageName, [
-        for (final c in clips) ClipRef.of(c),
-      ]);
+      final refs = [for (final c in clips) ClipRef.of(c)];
+      final photos = refs.where((r) => r.isPhoto).length;
+      // One share of everything, except for CapCut with videos and photos
+      // together (the seam, D-206).
+      final result =
+          editor == EditorApp.capcut && photos > 0 && photos < refs.length
+          ? await sendMixedToCapCut(refs)
+          : await _editors.sendTo(editor.packageName, refs);
       if (result == SendResult.sent) {
         _log.info(
-          'Sent ${clips.length} clips of reel $reelId to ${editor.name}',
+          'Sent ${clips.length} items ($photos photos) of reel $reelId to '
+          '${editor.name}',
         );
-        return SendOutcome(SendResult.sent, clips.length);
+        return SendOutcome(SendResult.sent, clips.length, sentPhotos: photos);
       }
       await rollBack();
       _log.info('Sending to ${editor.name} gave ${result.name}; taken back');
@@ -493,6 +505,15 @@ class EditSessionService {
       rethrow;
     }
   }
+
+  /// CapCut's share of videos and photos together (D-206), the seam Task 10
+  /// fills. CapCut takes videos and photos alone, but drops the photos from
+  /// one mixed share (spike answer, D-202), so Task 10 sends it in two shares.
+  /// Until then this is the one mixed share every other editor gets, [clips]
+  /// in shooting order; only [_send] calls it, and only with both kinds.
+  @protected
+  Future<SendResult> sendMixedToCapCut(List<ClipRef> clips) =>
+      _editors.sendTo(EditorApp.capcut.packageName, clips);
 
   /// Shares the live clips of [clipIds] through Android's chooser, in
   /// shooting order, with no session (R5). False when none is live (no

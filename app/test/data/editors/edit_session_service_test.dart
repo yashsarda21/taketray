@@ -155,6 +155,30 @@ class _ShareSpy extends FakeEditorsBridge {
   }
 }
 
+/// A service that notes each time CapCut is given videos and photos together:
+/// the seam Task 10 fills (D-206).
+class _CapCutMixedSpy extends EditSessionService {
+  _CapCutMixedSpy(this.hits)
+    : super(
+        sessions,
+        h.media.clips,
+        reels,
+        h.media.phoneState,
+        editors,
+        copy,
+        ClipTimeService(h.bridge),
+        h.media.clock,
+      );
+
+  final List<List<ClipRef>> hits;
+
+  @override
+  Future<SendResult> sendMixedToCapCut(List<ClipRef> clips) {
+    hits.add(clips);
+    return super.sendMixedToCapCut(clips);
+  }
+}
+
 /// A copy bridge that reads the saved plan when the job starts.
 class _PlanSpy extends FakeCopyBridge {
   CopyJobPlan? planAtStart;
@@ -242,6 +266,212 @@ void main() {
       expect(editors.sent.single.$2, [await refOf(early), await refOf(late)]);
       final state = (await sessions.editState(goa))!;
       expect(state.sentIds, {early, late});
+    });
+
+    group('photos in a share (D-206)', () {
+      test('CapCut with 2 videos and 1 photo: one share, sentCount 3, '
+          'sentPhotos 1, in shooting order', () async {
+        final goa = await reel('Goa');
+        final [late, early] = await clipsIn(goa, [5, 1]);
+        final [photo] = await putPhotosInReel(h, goa, [
+          reelPhoto(3, shot: DateTime.utc(2026, 10, 28, 9, 3)),
+        ]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          late,
+          photo,
+          early,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 3, sentPhotos: 1));
+        expect(editors.sent, hasLength(1));
+        expect(editors.sent.single.$1, EditorApp.capcut.packageName);
+        expect(editors.sent.single.$2, [
+          await refOf(early),
+          await refOf(photo),
+          await refOf(late),
+        ]);
+        expect((await sessions.editState(goa))!.sentIds, {early, late, photo});
+      });
+
+      test('Edits gets the same single mixed share', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.edits, [
+          video,
+          photo,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2, sentPhotos: 1));
+        expect(editors.sent.single.$2, [
+          await refOf(video),
+          await refOf(photo),
+        ]);
+      });
+
+      test('photos only: one share of the photos, all counted as photos '
+          '(CapCut takes image/* alone, R13-14)', () async {
+        final goa = await reel('Goa');
+        final [a, b] = await putPhotosInReel(h, goa, [
+          reelPhoto(1),
+          reelPhoto(2),
+        ]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          b,
+          a,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2, sentPhotos: 2));
+        expect(editors.sent.single.$2, [await refOf(a), await refOf(b)]);
+        expect(editors.sent.single.$2.every((c) => c.isPhoto), isTrue);
+      });
+
+      test('videos only: sentPhotos 0, as before', () async {
+        final goa = await reel('Goa');
+        final ids = await clipsIn(goa, [1, 2]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, ids);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2));
+        expect(outcome.sentPhotos, 0);
+      });
+
+      test('a missing photo is not sent or counted', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [gone, kept] = await putPhotosInReel(h, goa, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        await flagForTest(h, {gone}, missing: true);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.edits, [
+          video,
+          gone,
+          kept,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2, sentPhotos: 1));
+        expect(editors.sent.single.$2, [await refOf(video), await refOf(kept)]);
+        expect((await sessions.editState(goa))!.sentIds, {video, kept});
+      });
+
+      test('only missing photos: nothing is written or shared', () async {
+        final goa = await reel('Goa');
+        final [gone] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+        await flagForTest(h, {gone}, missing: true);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          gone,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.failed, 0));
+        expect(editors.sent, isEmpty);
+        expect(await sessions.sessionOf(goa), isNull);
+      });
+
+      test('a failed share counts no photos', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+        editors.sendResult = SendResult.notInstalled;
+
+        final outcome = await service.sendOriginals(goa, EditorApp.edits, [
+          video,
+          photo,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.notInstalled, 0));
+        expect(outcome.sentPhotos, 0);
+      });
+
+      test('SendOutcome equality and hashCode include sentPhotos', () {
+        const a = SendOutcome(SendResult.sent, 3, sentPhotos: 1);
+        const same = SendOutcome(SendResult.sent, 3, sentPhotos: 1);
+        const other = SendOutcome(SendResult.sent, 3, sentPhotos: 2);
+        expect(a, same);
+        expect(a.hashCode, same.hashCode);
+        expect(a, isNot(other));
+        expect(a, isNot(const SendOutcome(SendResult.sent, 3)));
+        expect(a.toString(), 'SendOutcome(sent, 3, photos: 1)');
+      });
+
+      group('the CapCut seam for videos and photos together (Task 10)', () {
+        late List<List<ClipRef>> hits;
+        late int goa;
+        late List<int> videos;
+        late List<int> photos;
+
+        setUp(() async {
+          hits = [];
+          service = _CapCutMixedSpy(hits);
+          addTearDown(service.dispose);
+          goa = await reel('Goa');
+          videos = await clipsIn(goa, [1, 2]);
+          photos = await putPhotosInReel(h, goa, [reelPhoto(3), reelPhoto(4)]);
+        });
+
+        test('CapCut with videos and photos goes through the seam, with '
+            'the clips in shooting order', () async {
+          final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+            photos[0],
+            videos[1],
+            videos[0],
+          ]);
+
+          expect(hits, hasLength(1));
+          expect(hits.single, [
+            await refOf(videos[0]),
+            await refOf(videos[1]),
+            await refOf(photos[0]),
+          ]);
+          // Until Task 10 splits it, the seam is the one mixed share.
+          expect(editors.sent, hasLength(1));
+          expect(outcome, const SendOutcome(SendResult.sent, 3, sentPhotos: 1));
+        });
+
+        test('videos only, photos only and Edits never touch it', () async {
+          await service.sendOriginals(goa, EditorApp.capcut, videos);
+          await service.sendOriginals(goa, EditorApp.capcut, photos);
+          await service.sendOriginals(goa, EditorApp.capcut, [
+            videos[0],
+            photos[0],
+          ]);
+          expect(hits, hasLength(1));
+          await service.sendOriginals(goa, EditorApp.capcut, [videos[1]]);
+          expect(hits, hasLength(1));
+        });
+
+        test('Edits with both never touches it', () async {
+          final trip = await reel('Trip');
+          final [video] = await clipsIn(trip, [7]);
+          final [photo] = await putPhotosInReel(h, trip, [reelPhoto(8)]);
+
+          await service.sendOriginals(trip, EditorApp.edits, [video, photo]);
+
+          expect(hits, isEmpty);
+          expect(editors.sent, hasLength(1));
+        });
+
+        test(
+          'a seam that fails takes back the session, like any share',
+          () async {
+            editors.sendResult = SendResult.failed;
+
+            final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+              videos[0],
+              photos[0],
+            ]);
+
+            expect(hits, hasLength(1));
+            expect(outcome, const SendOutcome(SendResult.failed, 0));
+            expect(await sessions.sessionOf(goa), isNull);
+          },
+        );
+      });
     });
 
     test('writes the session (editor, folder from safeFolderName and the '
