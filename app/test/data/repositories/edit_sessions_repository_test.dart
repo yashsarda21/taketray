@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -92,6 +93,49 @@ void main() {
       );
       expect(await repo.sessionOf(reel.id), session);
     });
+
+    test(
+      'startSession stores the root; sessionOf and summaries read it',
+      () async {
+        final old = await reels.create('Old');
+        final fresh = await reels.create('Fresh');
+
+        final oldSession = await repo.startSession(old.id, EditorApp.vn, 'Old');
+        final freshSession = await repo.startSession(
+          fresh.id,
+          EditorApp.capcut,
+          'Fresh',
+          root: CopyRoot.pictures,
+        );
+
+        // Not given, the root is Movies: where every session copied before.
+        expect(oldSession.root, CopyRoot.movies);
+        expect(freshSession.root, CopyRoot.pictures);
+        expect((await repo.sessionOf(old.id))!.root, CopyRoot.movies);
+        expect((await repo.sessionOf(fresh.id))!.root, CopyRoot.pictures);
+        expect(
+          (await repo.editState(fresh.id))!.session.root,
+          CopyRoot.pictures,
+        );
+        final raw = await db
+            .customSelect('SELECT reel_id, copy_root FROM vn_sessions')
+            .get();
+        expect(
+          {
+            for (final r in raw)
+              r.read<int>('reel_id'): r.read<String>('copy_root'),
+          },
+          {old.id: 'movies', fresh.id: 'pictures'},
+        );
+        final byReel = {
+          for (final s in await repo.summaries()) s.reelId: s.root,
+        };
+        expect(byReel, {old.id: CopyRoot.movies, fresh.id: CopyRoot.pictures});
+        expect({
+          for (final s in await repo.watchSummaries().first) s.reelId: s.root,
+        }, byReel);
+      },
+    );
 
     test('stores every editor by its name', () async {
       for (final editor in EditorApp.values) {

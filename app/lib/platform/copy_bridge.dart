@@ -34,7 +34,8 @@ abstract class CopyRequest with _$CopyRequest {
     required String folderName,
     required List<CopyItem> items,
 
-    /// Movies when not given: where every session before Phase 13 copied.
+    /// The session's root (D-204); Movies when not given, where every
+    /// session before Phase 13 copied.
     @Default(CopyRoot.movies) CopyRoot root,
   }) = _CopyRequest;
 }

@@ -12,7 +12,8 @@ const int safeFolderNameMaxBytes = 200;
 
 const _forbidden = {'/', r'\', ':', '*', '?', '"', '<', '>', '|'};
 
-/// A reel's name as a folder name under `Movies/TakeTray/` (D-119).
+/// A reel's name as a folder name under `<root>/TakeTray/`, Movies or
+/// Pictures (D-119, D-204).
 ///
 /// Android's shared storage and the file systems under it refuse some
 /// characters, so each of `/ \ : * ? " < > |` becomes `-`. Tab, line feed

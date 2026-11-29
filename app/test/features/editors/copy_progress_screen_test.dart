@@ -166,7 +166,7 @@ void main() {
       expect(find.text('Copying clips for VN'), findsOneWidget);
       expect(find.text('2 of 4 clips'), findsOneWidget);
       expect(
-        find.text('200 MB of 400 MB · into Movies/TakeTray/Goa'),
+        find.text('200 MB of 400 MB · into Pictures/TakeTray/Goa'),
         findsOneWidget,
       );
       expect(
@@ -281,7 +281,7 @@ void main() {
       await emit(tester, job.report(copied: [0], bytesDone: 150 * _mb));
       expect(find.text('1 of 4 clips'), findsOneWidget);
       expect(
-        find.text('150 MB of 400 MB · into Movies/TakeTray/Goa'),
+        find.text('150 MB of 400 MB · into Pictures/TakeTray/Goa'),
         findsOneWidget,
       );
       expect(
@@ -302,6 +302,29 @@ void main() {
 
       expect(find.textContaining('into Movies/TakeTray/Goa'), findsOneWidget);
       expect(find.textContaining('Goa 2'), findsNothing);
+    });
+
+    // F6: the line reads the session's root. One job per test: a second
+    // job would need a write while the screen's streams are open (D-127).
+    testApp('the progress line names Pictures/TakeTray/Goa for a new edit', (
+      tester,
+    ) async {
+      final fresh = await firstJob(tester);
+      await open(tester, fresh.jobId);
+      expect(
+        find.text('0 MB of 400 MB · into Pictures/TakeTray/Goa'),
+        findsOneWidget,
+      );
+    });
+
+    testApp('the progress line names Movies/TakeTray/Goa for an edit started '
+        'before the update', (tester) async {
+      final old = await addJob(tester);
+      await open(tester, old.jobId);
+      expect(
+        find.text('0 MB of 300 MB · into Movies/TakeTray/Goa'),
+        findsOneWidget,
+      );
     });
 
     testApp('accessible and no overflow at text 1x, 2x and in dark', (
@@ -992,7 +1015,7 @@ void main() {
       final job = await firstJob(tester);
       // The process died: the engine holds nothing, two files are finished.
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         for (final i in [0, 1])
           FolderRow(
             mediaStoreId: 700 + i,
@@ -1040,7 +1063,7 @@ void main() {
         'recorded and ends the session', (tester) async {
       final job = await firstJob(tester);
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         FolderRow(
           mediaStoreId: 700,
           fileName: job.request.items[0].fileName,
@@ -1425,7 +1448,7 @@ void main() {
         'finishes straight to the ready screen (M-4)', (tester) async {
       final job = await firstJob(tester, count: 2);
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         for (var i = 0; i < 2; i++)
           FolderRow(
             mediaStoreId: 700 + i,
@@ -1460,7 +1483,7 @@ void main() {
     ) async {
       final job = await addJob(tester, count: 3);
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         for (var i = 0; i < job.request.items.length; i++)
           FolderRow(
             mediaStoreId: 700 + i,

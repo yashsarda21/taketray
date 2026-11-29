@@ -9,6 +9,7 @@ import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/data/repositories/references_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/clip_fingerprint.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -744,6 +745,24 @@ void main() {
       expect(await sessions.copiesOf(goa.id), [copy]);
       expect((await sessions.watchEditState(goa.id).first)!.sentIds, isEmpty);
       expect((await sessions.watchEditState(other.id).first)!.sentIds, {clip});
+    });
+
+    test("its record keeps the session's root, and Undo brings a Pictures "
+        'session back in Pictures (D-204)', () async {
+      final goa = await repo.create('Goa');
+      final sessions = EditSessionsRepository(db, clock);
+      await sessions.startSession(
+        goa.id,
+        EditorApp.vn,
+        'Goa',
+        root: CopyRoot.pictures,
+      );
+
+      final record = await repo.delete(goa.id);
+      expect(record.editSession!.root, CopyRoot.pictures);
+
+      await repo.undo(record);
+      expect((await sessions.sessionOf(goa.id))!.root, CopyRoot.pictures);
     });
 
     test('keeps a clip still in another reel, drops one only here', () async {

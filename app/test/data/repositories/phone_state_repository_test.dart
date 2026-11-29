@@ -8,6 +8,7 @@ import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/settings_repository.dart';
 import 'package:taketray/domain/models/copy_job_plan.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/rules/rematch_window.dart';
@@ -702,6 +703,38 @@ void main() {
       expect(read.startedSession, isFalse);
       expect([for (final i in read.items) i.clipId], [9, 2]);
       expect(read.items.last.sizeBytes, 3000000000);
+    });
+
+    test('keeps the root; a plan saved before Phase 13 has none and reads as '
+        'Movies; an unknown root is no plan (D-204)', () async {
+      final pictures = CopyJobPlan(
+        jobId: '3-100',
+        reelId: 3,
+        editor: EditorApp.vn,
+        folderName: 'Goa trip',
+        startedSession: true,
+        root: CopyRoot.pictures,
+        items: const [],
+      );
+      await repo.saveCopyJobPlan(pictures);
+      expect((await repo.copyJobPlan())!.root, CopyRoot.pictures);
+      expect(await _raw('copyJobPlan'), contains('"root":"pictures"'));
+      expect(await repo.copyJobPlan(), pictures);
+      expect(pictures, isNot(plan('3-100')));
+
+      const before =
+          '{"jobId":"3-1","reelId":3,"editor":"vn",'
+          '"folderName":"Goa trip","startedSession":true,"items":[]}';
+      await _put('copyJobPlan', before);
+      expect((await repo.copyJobPlan())!.root, CopyRoot.movies);
+
+      for (final bad in ['"dcim"', '"Pictures"', '1', '[]']) {
+        await _put(
+          'copyJobPlan',
+          before.replaceFirst('"items"', '"root":$bad,"items"'),
+        );
+        expect(await repo.copyJobPlan(), isNull, reason: bad);
+      }
     });
 
     test("saving the same job again replaces it; another job's plan throws "

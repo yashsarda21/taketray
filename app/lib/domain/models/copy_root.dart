@@ -19,6 +19,12 @@ extension CopyRootDir on CopyRoot {
     CopyRoot.movies => 'Movies',
     CopyRoot.pictures => 'Pictures',
   };
+
+  /// Whether a photo can be copied into a folder under this root (R13-15,
+  /// D-204): the one rule for every copy path. Android refuses an image in
+  /// the Images collection under Movies, so a session made before Phase 13
+  /// copies its videos only; a photo joins only an edit started again.
+  bool get acceptsPhotos => this != CopyRoot.movies;
 }
 
 /// Where every new editing session copies (D-202's answer: VN, CapCut and

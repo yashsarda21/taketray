@@ -288,7 +288,8 @@ as int,
 /// @nodoc
 mixin _$CopyRequest {
 
- String get jobId; int get reelId; String get folderName; List<CopyItem> get items;/// Movies when not given: where every session before Phase 13 copied.
+ String get jobId; int get reelId; String get folderName; List<CopyItem> get items;/// The session's root (D-204); Movies when not given, where every
+/// session before Phase 13 copied.
  CopyRoot get root;
 /// Create a copy of CopyRequest
 /// with the given fields replaced by the non-null parameter values.
@@ -503,7 +504,8 @@ class _CopyRequest implements CopyRequest {
   return EqualUnmodifiableListView(_items);
 }
 
-/// Movies when not given: where every session before Phase 13 copied.
+/// The session's root (D-204); Movies when not given, where every
+/// session before Phase 13 copied.
 @override@JsonKey() final  CopyRoot root;
 
 /// Create a copy of CopyRequest

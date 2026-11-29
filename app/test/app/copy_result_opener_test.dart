@@ -93,7 +93,7 @@ void main() {
       'job opens as "Copying stopped"', (tester) async {
     final job = await startedJob(tester);
     h.copy.job = null;
-    h.copy.folders[job.folder] = [
+    h.copy.foldersIn(job.request.root)[job.folder] = [
       FolderRow(
         mediaStoreId: 700,
         fileName: job.request.items[0].fileName,
@@ -118,7 +118,10 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(h.copy.folders[job.folder]!.where((r) => r.pending), isEmpty);
+    expect(
+      h.copy.foldersIn(job.request.root)[job.folder]!.where((r) => r.pending),
+      isEmpty,
+    );
   });
 
   testApp('after a restart where every clip had been copied: the job '
@@ -127,7 +130,7 @@ void main() {
   ) async {
     final job = await startedJob(tester);
     h.copy.job = null;
-    h.copy.folders[job.folder] = [
+    h.copy.foldersIn(job.request.root)[job.folder] = [
       for (var i = 0; i < 4; i++)
         FolderRow(
           mediaStoreId: 700 + i,

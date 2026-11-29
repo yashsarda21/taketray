@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:taketray/core/guarded.dart';
 import 'package:taketray/domain/models/clip_local_time.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/domain/models/reel_clip.dart';
@@ -24,6 +25,7 @@ class EditSelectState {
     required this.liveCount,
     this.editor,
     this.folder,
+    this.root,
     this.inFolder = const {},
     this.toCopyInOrder = const [],
     this.toCopyBytes = 0,
@@ -49,9 +51,13 @@ class EditSelectState {
   /// (Done editing ran meanwhile): the screen then leaves.
   final EditorApp? editor;
 
-  /// The session's folder under `Movies/TakeTray` (a renamed reel keeps it);
+  /// The session's folder under `<root>/TakeTray` (a renamed reel keeps it);
   /// null without a session.
   final String? folder;
+
+  /// The root [folder] is under, the session's (D-204); null without a
+  /// session.
+  final CopyRoot? root;
 
   /// The live clips whose copy is in the folder already: ticked and locked,
   /// nothing to copy (`AddPick.inFolder`).
@@ -102,6 +108,7 @@ class EditSelectController extends _$EditSelectController {
   /// The session's editor, its folder and the clips in it (locked).
   EditorApp? _editor;
   String? _folder;
+  CopyRoot? _root;
   Set<int> _inFolder = const {};
 
   @override
@@ -131,6 +138,7 @@ class EditSelectController extends _$EditSelectController {
           );
     _editor = edit?.session.editor;
     _folder = edit?.session.folderName;
+    _root = edit?.session.root;
     _inFolder = {
       for (final MapEntry(:key, :value) in picks.entries)
         if (value == AddPick.inFolder) key,
@@ -164,6 +172,7 @@ class EditSelectController extends _$EditSelectController {
       liveCount: _live.length,
       editor: _editor,
       folder: _folder,
+      root: _root,
       inFolder: Set.unmodifiable(_inFolder),
       toCopyInOrder: [for (final c in toCopy) c.id],
       toCopyBytes: toCopy.fold(0, (s, c) => s + c.fingerprint.sizeBytes),

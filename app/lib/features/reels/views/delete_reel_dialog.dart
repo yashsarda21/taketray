@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
@@ -24,8 +25,8 @@ final Logger _log = Logger('deleteReel');
 /// is being edited and its folder holds copies, one more line says they go
 /// too (R8, D-128): "The {n} VN copies ({size}) will also be deleted, and the
 /// VN project can't be edited after that." for VN, "The {n} copies in
-/// Movies/TakeTray/{folder} ({size}) will also be deleted." for CapCut and
-/// Edits. On **Delete reel**:
+/// {root}/TakeTray/{folder} ({size}) will also be deleted." for CapCut and
+/// Edits, with the session's root (D-204). On **Delete reel**:
 ///
 /// 1. the reel is deleted (once, however often the button is tapped): its
 ///    copy job is cancelled, its copies deleted and its session ended first
@@ -104,6 +105,7 @@ String? _copiesLine(AppLocalizations l10n, EditState? edit) {
       ? l10n.deleteReelVnCopies(edit.copies.length, size)
       : l10n.deleteReelFolderCopies(
           edit.copies.length,
+          edit.session.root.dir,
           edit.session.folderName,
           size,
         );

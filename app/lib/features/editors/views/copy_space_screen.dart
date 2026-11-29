@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/rules/space_check.dart';
 import 'package:taketray/features/editors/view_models/copy_space_controller.dart';
@@ -262,7 +263,8 @@ class _Check extends StatelessWidget {
     final free = size(plan.freeBytes);
     final need = size(plan.needBytes);
     final vn = editor == EditorApp.vn;
-    final folder = 'Movies/TakeTray/${plan.folderName}';
+    // The session's root, or Pictures for the session the copy starts (D-204).
+    final folder = copyFolderPath(plan.root, plan.folderName);
 
     final bar = enough
         ? TtStorageBar.enough(

@@ -1,9 +1,10 @@
 import 'package:drift/drift.dart';
 import 'package:taketray/data/database/converters.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 
-// The schema, version 2 (spec §8.1, D-54, D-120). Changing anything here
+// The schema, version 3 (spec §8.1, D-54, D-120, D-204). Changing anything here
 // changes the tables on users' phones: bump `AppDatabase.schemaVersion`, write
 // the migration step and run `dart run drift_dev make-migrations` (docs/flow.md,
 // "Database open and migrations").
@@ -120,8 +121,8 @@ class ReelReferences extends Table {
   ];
 }
 
-/// A reel being edited: which editor it went to and the folder under
-/// `Movies/TakeTray/` its copies go into (D-120).
+/// A reel being edited: which editor it went to, and the folder under
+/// `<root>/TakeTray/` its copies go into (D-120, D-204).
 ///
 /// The SQL name stays `vn_sessions` from schema v1 (spec §8.1): renaming a
 /// table on users' phones would need a table rebuild for no gain.
@@ -139,12 +140,19 @@ class EditSessions extends Table {
   TextColumn get folderName => text()();
   IntColumn get createdAt => integer().map(const UtcMillisConverter())();
 
+  /// Added in v3: the root the session's folder is under, `Movies` or
+  /// `Pictures` (D-204). Every session before Phase 13 copied under Movies,
+  /// so that is the default; a new session is given `newCopyRoot`.
+  TextColumn get copyRoot =>
+      textEnum<CopyRoot>().withDefault(const Constant('movies'))();
+
   @override
   Set<Column> get primaryKey => {reelId};
 }
 
 /// One copied file of an editing session: the app's only record of a file it
-/// created in `Movies/TakeTray/`. The SQL name stays `vn_copies` (D-120).
+/// created in `<root>/TakeTray/`, under its session's root (D-204). The SQL
+/// name stays `vn_copies` (D-120).
 ///
 /// `clipId` is deliberately not a foreign key: the row must outlive the clip
 /// row (a clip removed from its last reel is deleted), so the session can

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/domain/models/clip.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail.dart';
 import 'package:taketray/features/editors/view_models/copy_ready_controller.dart';
@@ -108,6 +109,8 @@ class _CopyReadyScreenState extends ConsumerState<CopyReadyScreen> {
     final vn = app == EditorApp.vn;
     final editor = app == null ? '' : editorName(l10n, app);
     final folder = session?.folderName ?? '';
+    // The root the session's folder is under (D-204).
+    final root = session?.root.dir ?? '';
     final cache = ref.watch(thumbnailCacheProvider).value;
 
     return PopScope(
@@ -205,7 +208,9 @@ class _CopyReadyScreenState extends ConsumerState<CopyReadyScreen> {
                             title: vn
                                 ? l10n.vnStep2Title(folder)
                                 : l10n.projectStep2Title(folder),
-                            body: vn ? l10n.vnStep2Body : l10n.projectStep2Body,
+                            body: vn
+                                ? l10n.vnStep2Body(root)
+                                : l10n.projectStep2Body(root),
                             folders: [
                               l10n.vnFolderCamera,
                               l10n.vnFolderDownload,

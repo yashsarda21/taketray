@@ -12,6 +12,7 @@ import 'package:taketray/data/repositories/clips_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/clip_fingerprint.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/domain/models/undo_record.dart';
@@ -271,6 +272,7 @@ void main() {
       WidgetTester tester,
       EditorApp editor, {
       int copies = 0,
+      CopyRoot root = CopyRoot.movies,
     }) async {
       final ids = (await tester.runAsync(
         () => clips.addNewClipsToReel(goa.id, [shot(8), shot(9)]),
@@ -281,6 +283,7 @@ void main() {
           goa.id,
           editor,
           copied: [clipId, ...ids].take(copies).toList(),
+          root: root,
         ),
       );
     }
@@ -332,6 +335,26 @@ void main() {
         dialogText(tester),
         contains(
           'The 1 copy in Movies/TakeTray/Goa (300 MB) will also be deleted.',
+        ),
+      );
+    });
+
+    testApp('the delete text names Pictures/TakeTray/Goa for a new edit '
+        '(Movies/TakeTray/Goa for an old one, above): the session root '
+        '(D-204)', (tester) async {
+      await editing(
+        tester,
+        EditorApp.capcut,
+        copies: 1,
+        root: CopyRoot.pictures,
+      );
+      await pumpHost(tester);
+      await openDialog(tester);
+
+      expect(
+        dialogText(tester),
+        contains(
+          'The 1 copy in Pictures/TakeTray/Goa (300 MB) will also be deleted.',
         ),
       );
     });

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
@@ -546,6 +547,40 @@ void main() {
         );
         await expectTtAccessible(tester);
       });
+    }
+  });
+
+  group('the session root (D-204)', () {
+    // The banner names Pictures/TakeTray/Goa for a new edit and
+    // Movies/TakeTray/Goa for an old one. One session per test: a second
+    // write while the page's streams are open would wait for ever (D-127).
+    for (final editor in [EditorApp.vn, EditorApp.capcut]) {
+      for (final root in [CopyRoot.pictures, CopyRoot.movies]) {
+        testApp('${editor.name}, a session in ${root.dir}: the banner names '
+            '${root.dir}/TakeTray/Goa', (tester) async {
+          final (goa, ids) = await goaReel(tester);
+          final vn = editor == EditorApp.vn;
+          await real(
+            tester,
+            () => startEditing(
+              h,
+              goa.id,
+              editor,
+              sent: vn ? const [] : [ids[1]],
+              copied: [ids[0]],
+              root: root,
+            ),
+          );
+
+          await openReelPage(tester, h, goa.id);
+          expect(
+            plain(ttBanner(tester).body!),
+            vn
+                ? '1 copy in ${root.dir}/TakeTray/Goa'
+                : 'Sent on Oct 30 · 1 copy in ${root.dir}/TakeTray/Goa',
+          );
+        });
+      }
     }
   });
 }

@@ -2375,7 +2375,23 @@ class $EditSessionsTable extends EditSessions
         requiredDuringInsert: true,
       ).withConverter<DateTime>($EditSessionsTable.$convertercreatedAt);
   @override
-  List<GeneratedColumn> get $columns => [reelId, editor, folderName, createdAt];
+  late final GeneratedColumnWithTypeConverter<CopyRoot, String> copyRoot =
+      GeneratedColumn<String>(
+        'copy_root',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('movies'),
+      ).withConverter<CopyRoot>($EditSessionsTable.$convertercopyRoot);
+  @override
+  List<GeneratedColumn> get $columns => [
+    reelId,
+    editor,
+    folderName,
+    createdAt,
+    copyRoot,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2431,6 +2447,12 @@ class $EditSessionsTable extends EditSessions
           data['${effectivePrefix}created_at'],
         )!,
       ),
+      copyRoot: $EditSessionsTable.$convertercopyRoot.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}copy_root'],
+        )!,
+      ),
     );
   }
 
@@ -2443,6 +2465,8 @@ class $EditSessionsTable extends EditSessions
       const EnumNameConverter<EditorApp>(EditorApp.values);
   static TypeConverter<DateTime, int> $convertercreatedAt =
       const UtcMillisConverter();
+  static JsonTypeConverter2<CopyRoot, String, String> $convertercopyRoot =
+      const EnumNameConverter<CopyRoot>(CopyRoot.values);
 }
 
 class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
@@ -2452,11 +2476,17 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
   final EditorApp editor;
   final String folderName;
   final DateTime createdAt;
+
+  /// Added in v3: the root the session's folder is under, `Movies` or
+  /// `Pictures` (D-204). Every session before Phase 13 copied under Movies,
+  /// so that is the default; a new session is given `newCopyRoot`.
+  final CopyRoot copyRoot;
   const EditSessionRow({
     required this.reelId,
     required this.editor,
     required this.folderName,
     required this.createdAt,
+    required this.copyRoot,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2473,6 +2503,11 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
         $EditSessionsTable.$convertercreatedAt.toSql(createdAt),
       );
     }
+    {
+      map['copy_root'] = Variable<String>(
+        $EditSessionsTable.$convertercopyRoot.toSql(copyRoot),
+      );
+    }
     return map;
   }
 
@@ -2482,6 +2517,7 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
       editor: Value(editor),
       folderName: Value(folderName),
       createdAt: Value(createdAt),
+      copyRoot: Value(copyRoot),
     );
   }
 
@@ -2497,6 +2533,9 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
       ),
       folderName: serializer.fromJson<String>(json['folderName']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      copyRoot: $EditSessionsTable.$convertercopyRoot.fromJson(
+        serializer.fromJson<String>(json['copyRoot']),
+      ),
     );
   }
   @override
@@ -2509,6 +2548,9 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
       ),
       'folderName': serializer.toJson<String>(folderName),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'copyRoot': serializer.toJson<String>(
+        $EditSessionsTable.$convertercopyRoot.toJson(copyRoot),
+      ),
     };
   }
 
@@ -2517,11 +2559,13 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
     EditorApp? editor,
     String? folderName,
     DateTime? createdAt,
+    CopyRoot? copyRoot,
   }) => EditSessionRow(
     reelId: reelId ?? this.reelId,
     editor: editor ?? this.editor,
     folderName: folderName ?? this.folderName,
     createdAt: createdAt ?? this.createdAt,
+    copyRoot: copyRoot ?? this.copyRoot,
   );
   EditSessionRow copyWithCompanion(EditSessionsCompanion data) {
     return EditSessionRow(
@@ -2531,6 +2575,7 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
           ? data.folderName.value
           : this.folderName,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      copyRoot: data.copyRoot.present ? data.copyRoot.value : this.copyRoot,
     );
   }
 
@@ -2540,13 +2585,15 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
           ..write('reelId: $reelId, ')
           ..write('editor: $editor, ')
           ..write('folderName: $folderName, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('copyRoot: $copyRoot')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(reelId, editor, folderName, createdAt);
+  int get hashCode =>
+      Object.hash(reelId, editor, folderName, createdAt, copyRoot);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2554,7 +2601,8 @@ class EditSessionRow extends DataClass implements Insertable<EditSessionRow> {
           other.reelId == this.reelId &&
           other.editor == this.editor &&
           other.folderName == this.folderName &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.copyRoot == this.copyRoot);
 }
 
 class EditSessionsCompanion extends UpdateCompanion<EditSessionRow> {
@@ -2562,17 +2610,20 @@ class EditSessionsCompanion extends UpdateCompanion<EditSessionRow> {
   final Value<EditorApp> editor;
   final Value<String> folderName;
   final Value<DateTime> createdAt;
+  final Value<CopyRoot> copyRoot;
   const EditSessionsCompanion({
     this.reelId = const Value.absent(),
     this.editor = const Value.absent(),
     this.folderName = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.copyRoot = const Value.absent(),
   });
   EditSessionsCompanion.insert({
     this.reelId = const Value.absent(),
     this.editor = const Value.absent(),
     required String folderName,
     required DateTime createdAt,
+    this.copyRoot = const Value.absent(),
   }) : folderName = Value(folderName),
        createdAt = Value(createdAt);
   static Insertable<EditSessionRow> custom({
@@ -2580,12 +2631,14 @@ class EditSessionsCompanion extends UpdateCompanion<EditSessionRow> {
     Expression<String>? editor,
     Expression<String>? folderName,
     Expression<int>? createdAt,
+    Expression<String>? copyRoot,
   }) {
     return RawValuesInsertable({
       if (reelId != null) 'reel_id': reelId,
       if (editor != null) 'editor': editor,
       if (folderName != null) 'folder_name': folderName,
       if (createdAt != null) 'created_at': createdAt,
+      if (copyRoot != null) 'copy_root': copyRoot,
     });
   }
 
@@ -2594,12 +2647,14 @@ class EditSessionsCompanion extends UpdateCompanion<EditSessionRow> {
     Value<EditorApp>? editor,
     Value<String>? folderName,
     Value<DateTime>? createdAt,
+    Value<CopyRoot>? copyRoot,
   }) {
     return EditSessionsCompanion(
       reelId: reelId ?? this.reelId,
       editor: editor ?? this.editor,
       folderName: folderName ?? this.folderName,
       createdAt: createdAt ?? this.createdAt,
+      copyRoot: copyRoot ?? this.copyRoot,
     );
   }
 
@@ -2622,6 +2677,11 @@ class EditSessionsCompanion extends UpdateCompanion<EditSessionRow> {
         $EditSessionsTable.$convertercreatedAt.toSql(createdAt.value),
       );
     }
+    if (copyRoot.present) {
+      map['copy_root'] = Variable<String>(
+        $EditSessionsTable.$convertercopyRoot.toSql(copyRoot.value),
+      );
+    }
     return map;
   }
 
@@ -2631,7 +2691,8 @@ class EditSessionsCompanion extends UpdateCompanion<EditSessionRow> {
           ..write('reelId: $reelId, ')
           ..write('editor: $editor, ')
           ..write('folderName: $folderName, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('copyRoot: $copyRoot')
           ..write(')'))
         .toString();
   }
@@ -5946,6 +6007,7 @@ typedef $$EditSessionsTableCreateCompanionBuilder =
       Value<EditorApp> editor,
       required String folderName,
       required DateTime createdAt,
+      Value<CopyRoot> copyRoot,
     });
 typedef $$EditSessionsTableUpdateCompanionBuilder =
     EditSessionsCompanion Function({
@@ -5953,6 +6015,7 @@ typedef $$EditSessionsTableUpdateCompanionBuilder =
       Value<EditorApp> editor,
       Value<String> folderName,
       Value<DateTime> createdAt,
+      Value<CopyRoot> copyRoot,
     });
 
 final class $$EditSessionsTableReferences
@@ -6000,6 +6063,12 @@ class $$EditSessionsTableFilterComposer
   ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
       $composableBuilder(
         column: $table.createdAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<CopyRoot, CopyRoot, String> get copyRoot =>
+      $composableBuilder(
+        column: $table.copyRoot,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
 
@@ -6051,6 +6120,11 @@ class $$EditSessionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get copyRoot => $composableBuilder(
+    column: $table.copyRoot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ReelsTableOrderingComposer get reelId {
     final $$ReelsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6094,6 +6168,9 @@ class $$EditSessionsTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<CopyRoot, String> get copyRoot =>
+      $composableBuilder(column: $table.copyRoot, builder: (column) => column);
 
   $$ReelsTableAnnotationComposer get reelId {
     final $$ReelsTableAnnotationComposer composer = $composerBuilder(
@@ -6151,11 +6228,13 @@ class $$EditSessionsTableTableManager
                 Value<EditorApp> editor = const Value.absent(),
                 Value<String> folderName = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<CopyRoot> copyRoot = const Value.absent(),
               }) => EditSessionsCompanion(
                 reelId: reelId,
                 editor: editor,
                 folderName: folderName,
                 createdAt: createdAt,
+                copyRoot: copyRoot,
               ),
           createCompanionCallback:
               ({
@@ -6163,11 +6242,13 @@ class $$EditSessionsTableTableManager
                 Value<EditorApp> editor = const Value.absent(),
                 required String folderName,
                 required DateTime createdAt,
+                Value<CopyRoot> copyRoot = const Value.absent(),
               }) => EditSessionsCompanion.insert(
                 reelId: reelId,
                 editor: editor,
                 folderName: folderName,
                 createdAt: createdAt,
+                copyRoot: copyRoot,
               ),
           withReferenceMapper: (p0) => p0
               .map(

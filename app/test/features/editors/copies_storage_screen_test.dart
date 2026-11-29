@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -703,13 +704,61 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Beach'), findsOneWidget);
-      expect(plain('1 file · 250 MB'), findsOneWidget);
+      expect(plain('In Movies › TakeTray\n1 file · 250 MB'), findsOneWidget);
       expect(find.text('Old trip'), findsOneWidget);
-      expect(plain('2 files · 240 MB'), findsOneWidget);
+      expect(plain('In Movies › TakeTray\n2 files · 240 MB'), findsOneWidget);
       expect(find.widgetWithText(TtButton, 'Delete'), findsNWidgets(2));
       // No sessions: no total, and not the empty state.
       expect(find.textContaining('used by VN copies'), findsNothing);
       expect(find.text('No VN copies'), findsNothing);
+    });
+
+    testApp('the storage screen lists a Movies folder and a Pictures folder, '
+        'each read with its root', (tester) async {
+      h.editors.files = [
+        file(800, 'Old trip', 100 * _mb),
+        const CopyFolderFile(
+          mediaStoreId: 801,
+          folderName: 'Old trip',
+          fileName: 'file_801.jpg',
+          sizeBytes: 250 * _mb,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+      ];
+      await open(tester);
+
+      // One folder name in each root: two rows, Movies first, each with its
+      // root over its files.
+      expect(find.text('Old trip'), findsNWidgets(2));
+      final movies = plain('In Movies › TakeTray\n1 file · 100 MB');
+      final pictures = plain('In Pictures › TakeTray\n1 file · 250 MB');
+      expect(movies, findsOneWidget);
+      expect(pictures, findsOneWidget);
+      expect(
+        tester.getTopLeft(movies).dy,
+        lessThan(tester.getTopLeft(pictures).dy),
+      );
+
+      await tapAndRun(
+        tester,
+        find.descendant(
+          of: find.ancestor(of: pictures, matching: find.byType(TtListRow)),
+          matching: find.widgetWithText(TtButton, 'Delete'),
+        ),
+      );
+
+      // Android is asked for the Pictures file only, with its root.
+      expect(h.editors.deleteRequested.single, const [
+        CopyFileRef(
+          mediaStoreId: 801,
+          folderName: 'Old trip',
+          fileName: 'file_801.jpg',
+          root: CopyRoot.pictures,
+        ),
+      ]);
+      expect(pictures, findsNothing);
+      expect(movies, findsOneWidget);
     });
 
     testApp("Delete asks Android for that folder's files; allowed: the "
@@ -755,7 +804,7 @@ void main() {
       expect(find.textContaining('Copies deleted'), findsNothing);
       expect(find.textContaining("Couldn't"), findsNothing);
       expect(find.text('Beach'), findsOneWidget);
-      expect(plain('1 file · 250 MB'), findsOneWidget);
+      expect(plain('In Movies › TakeTray\n1 file · 250 MB'), findsOneWidget);
 
       // Asking again works, and it can be allowed this time.
       h.editors.requestDeleteResult = true;

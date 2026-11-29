@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/editors/views/edit_select_screen.dart';
@@ -304,8 +305,9 @@ void main() {
     /// (and sent), the second sent only, the third fresh.
     Future<(Reel, List<int>)> editing(
       WidgetTester tester,
-      EditorApp editor,
-    ) async {
+      EditorApp editor, {
+      CopyRoot root = CopyRoot.movies,
+    }) async {
       final (goa, ids) = await threeClips(tester);
       await real(
         tester,
@@ -315,6 +317,7 @@ void main() {
           editor,
           copied: [ids[0]],
           sent: [ids[0], ids[1]],
+          root: root,
         ),
       );
       return (goa, ids);
@@ -352,6 +355,21 @@ void main() {
           '300 MB · into Movies/TakeTray/Goa',
         );
         expect(continueButton(tester).label, 'Copy');
+      });
+    }
+
+    // The add bar names Pictures/TakeTray/Goa for a new edit and
+    // Movies/TakeTray/Goa for an old one (the session's root, D-204). One
+    // session per test: a write while the screen is open would wait (D-127).
+    for (final root in [CopyRoot.pictures, CopyRoot.movies]) {
+      testApp('the add bar of a session in ${root.dir} names '
+          '${root.dir}/TakeTray/Goa', (tester) async {
+        final (goa, _) = await editing(tester, EditorApp.capcut, root: root);
+        await open(tester, goa.id);
+        expect(
+          bar(tester).subtitle.replaceAll('\u00a0', ' '),
+          '300 MB · into ${root.dir}/TakeTray/Goa',
+        );
       });
     }
 

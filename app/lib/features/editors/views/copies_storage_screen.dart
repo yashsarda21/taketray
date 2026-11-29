@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:taketray/core/clock.dart';
 import 'package:taketray/core/midnight_tick.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/features/editors/view_models/copies_storage_controller.dart';
@@ -34,10 +35,12 @@ import 'package:taketray_ui/taketray_ui.dart';
 ///   and "Couldn't delete the copies. Try again." says so. While a copy job
 ///   of the reel runs nothing is asked and the row stays, and the snack
 ///   "Copying is still running. Try again when it finishes." says why.
-/// - **Not linked to a reel:** the files in the copy folders that no session
-///   records (an earlier install, a backup import, or files the guard
-///   refused to delete), by folder: the folder's name, "{n} files · {size}"
-///   and **Delete**, which asks Android's own consent dialog. Allowed: "Copies
+/// - **Not linked to a reel:** the files in the copy folders of both roots
+///   that no session records (an earlier install, a backup import, or files
+///   the guard refused to delete), by folder (one name under one root): the
+///   folder's name over "In {root} › TakeTray" and "{n} files · {size}"
+///   (D-204), and **Delete**, which asks Android's own consent dialog for
+///   that root's files. Allowed: "Copies
 ///   deleted · {size} freed" and the folder leaves; declined: nothing is said
 ///   and the folder stays. A second tap while the question is open does
 ///   nothing.
@@ -59,9 +62,9 @@ class CopiesStorageScreen extends ConsumerStatefulWidget {
 class _CopiesStorageScreenState extends ConsumerState<CopiesStorageScreen> {
   late final AppLifecycleListener _lifecycle;
 
-  /// The files' folders whose consent dialog is open (by name): a second
-  /// tap does nothing.
-  final Set<String> _asking = {};
+  /// The files' folders whose consent dialog is open (by root and name): a
+  /// second tap does nothing.
+  final Set<(CopyRoot, String)> _asking = {};
 
   @override
   void initState() {
@@ -94,7 +97,7 @@ class _CopiesStorageScreenState extends ConsumerState<CopiesStorageScreen> {
   );
 
   Future<void> _deleteFolder(OrphanFolder folder) async {
-    if (!_asking.add(folder.folderName)) return;
+    if (!_asking.add((folder.root, folder.folderName))) return;
     final l10n = AppLocalizations.of(context);
     final snacks = ReelSnacks.of(context);
     try {
@@ -111,7 +114,7 @@ class _CopiesStorageScreenState extends ConsumerState<CopiesStorageScreen> {
       // Logged by type in the controller.
       snacks.show(l10n.reelActionFailed, done: false);
     } finally {
-      _asking.remove(folder.folderName);
+      _asking.remove((folder.root, folder.folderName));
     }
   }
 
@@ -317,14 +320,20 @@ class _CopiesStorageScreenState extends ConsumerState<CopiesStorageScreen> {
         children: [
           for (final folder in state.orphans)
             TtListRow(
-              key: ValueKey('copies-folder-${folder.folderName}'),
+              key: ValueKey(
+                'copies-folder-${folder.root.name}-${folder.folderName}',
+              ),
               tall: true,
               leading: const TtRowIcon(icon: Symbols.folder_rounded),
               title: folder.folderName,
-              subtitle: l10n.copiesStorageOrphanRow(
-                folder.fileCount,
-                byteSizeText(l10n, folder.bytes),
-              ),
+              // Where the folder is, then what it holds: one line each.
+              subtitle: [
+                l10n.copiesStorageOrphanWhere(folder.root.dir),
+                l10n.copiesStorageOrphanRow(
+                  folder.fileCount,
+                  byteSizeText(l10n, folder.bytes),
+                ),
+              ].join('\n'),
               stackTrailingAtLargeText: true,
               trailing: _DeleteButton(
                 label: l10n.copiesStorageDelete,

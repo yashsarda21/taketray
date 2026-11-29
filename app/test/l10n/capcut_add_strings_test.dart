@@ -40,9 +40,14 @@ void main() {
     );
     expect(l10n.editAddFolderBarCount(3), '3 clips to copy');
     expect(l10n.editAddFolderBarCount(1), '1 clip to copy');
+    // The old words for a Movies session, the new ones for Pictures (D-204).
     expect(
-      l10n.editAddFolderBarDetail('300 MB', 'Goa'),
+      l10n.editAddFolderBarDetail('300 MB', 'Movies', 'Goa'),
       '300 MB · into Movies/TakeTray/Goa',
+    );
+    expect(
+      l10n.editAddFolderBarDetail('300 MB', 'Pictures', 'Goa'),
+      '300 MB · into Pictures/TakeTray/Goa',
     );
     expect(l10n.editAddBarNone, 'Pick clips to add');
     expect(l10n.editAddBarInTheFolder(2), '2 already in the folder');
@@ -58,6 +63,12 @@ void main() {
       l10n.projectCopyWhyBody('CapCut', 'Movies/TakeTray/Goa'),
       'CapCut adds clips to a project from an album. TakeTray copies the '
       'clips you picked to Movies/TakeTray/Goa. Your original clips stay '
+      'where they are.',
+    );
+    expect(
+      l10n.projectCopyWhyBody('CapCut', 'Pictures/TakeTray/Goa'),
+      'CapCut adds clips to a project from an album. TakeTray copies the '
+      'clips you picked to Pictures/TakeTray/Goa. Your original clips stay '
       'where they are.',
     );
     expect(l10n.copyTemporaryTitle, 'Copies are temporary');
@@ -77,7 +88,8 @@ void main() {
     expect(l10n.projectStep1Title('CapCut'), 'Open your project in CapCut');
     expect(l10n.projectStep1Body, 'The one you started from TakeTray.');
     expect(l10n.projectStep2Title('Goa'), 'Open the Goa album');
-    expect(l10n.projectStep2Body, "It's in Movies › TakeTray.");
+    expect(l10n.projectStep2Body('Movies'), "It's in Movies › TakeTray.");
+    expect(l10n.projectStep2Body('Pictures'), "It's in Pictures › TakeTray.");
     expect(l10n.projectStep3Title, 'Pick the new clips');
     expect(l10n.projectStep3Body, "They're in shooting order.");
     expect(l10n.copyOpenEditor('CapCut'), 'Open CapCut');

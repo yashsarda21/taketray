@@ -26,19 +26,39 @@ void main() {
     // The banner.
     expect(l10n.reelEditingIn('CapCut'), 'Editing in CapCut');
     expect(l10n.reelEditingInSize('VN', '900 MB'), 'Editing in VN · 900 MB');
+    // The old words for a Movies session, the new ones for Pictures (D-204).
     expect(
-      l10n.reelEditingCopies(12, 'Goa'),
+      l10n.reelEditingCopies(12, 'Movies', 'Goa'),
       '12 copies in Movies/TakeTray/Goa',
     );
-    expect(l10n.reelEditingCopies(1, 'Goa'), '1 copy in Movies/TakeTray/Goa');
+    expect(
+      l10n.reelEditingCopies(1, 'Movies', 'Goa'),
+      '1 copy in Movies/TakeTray/Goa',
+    );
+    expect(
+      l10n.reelEditingCopies(12, 'Pictures', 'Goa'),
+      '12 copies in Pictures/TakeTray/Goa',
+    );
+    expect(
+      l10n.reelEditingCopies(1, 'Pictures', 'Goa'),
+      '1 copy in Pictures/TakeTray/Goa',
+    );
     expect(l10n.reelEditingSentOn('Nov 12'), 'Sent on Nov 12');
     expect(
-      l10n.reelEditingSentOnCopies('Nov 12', 3, 'Goa'),
+      l10n.reelEditingSentOnCopies('Nov 12', 3, 'Movies', 'Goa'),
       'Sent on Nov 12 · 3 copies in Movies/TakeTray/Goa',
     );
     expect(
-      l10n.reelEditingSentOnCopies('Nov 12', 1, 'Goa'),
+      l10n.reelEditingSentOnCopies('Nov 12', 1, 'Movies', 'Goa'),
       'Sent on Nov 12 · 1 copy in Movies/TakeTray/Goa',
+    );
+    expect(
+      l10n.reelEditingSentOnCopies('Nov 12', 3, 'Pictures', 'Goa'),
+      'Sent on Nov 12 · 3 copies in Pictures/TakeTray/Goa',
+    );
+    expect(
+      l10n.reelEditingSentOnCopies('Nov 12', 1, 'Pictures', 'Goa'),
+      'Sent on Nov 12 · 1 copy in Pictures/TakeTray/Goa',
     );
     expect(l10n.reelDoneEditing, 'Done editing');
     expect(l10n.reelAddMoreClips, 'Add more clips');
@@ -135,8 +155,12 @@ void main() {
       "can't be edited after that.",
     );
     expect(
-      l10n.deleteReelFolderCopies(3, 'Goa', '900 MB'),
+      l10n.deleteReelFolderCopies(3, 'Movies', 'Goa', '900 MB'),
       'The 3 copies in Movies/TakeTray/Goa (900 MB) will also be deleted.',
+    );
+    expect(
+      l10n.deleteReelFolderCopies(3, 'Pictures', 'Goa', '900 MB'),
+      'The 3 copies in Pictures/TakeTray/Goa (900 MB) will also be deleted.',
     );
 
     // The remove and move snacks.

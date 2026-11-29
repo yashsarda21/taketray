@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
@@ -11,10 +12,10 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// `TtBanner` of the `vn` kind: its actions are always under the text.
 ///
 /// - **VN:** "Editing in VN · {size}" over "{n} copies in
-///   Movies/TakeTray/{folder}", with **Done editing** and **Add more clips**.
+///   {root}/TakeTray/{folder}", with **Done editing** and **Add more clips**.
 /// - **CapCut or Edits:** "Editing in CapCut" (with " · {size}" when the
 ///   folder holds copies) over "Sent on {date}" (with " · {n} copies in
-///   Movies/TakeTray/{folder}"), with **Done editing** and **Add more clips**
+///   {root}/TakeTray/{folder}"), with **Done editing** and **Add more clips**
 ///   (D-129: the new clips are copied into the folder and added from its
 ///   album).
 /// - **While a copy job of the reel runs** ([job]): "Copying clips for
@@ -26,7 +27,8 @@ import 'package:taketray_ui/taketray_ui.dart';
 ///   there is no session, the title is empty (never VN for a frame).
 ///
 /// Nothing (an empty box) when there is neither a session nor a job. The
-/// folder is the session's (a renamed reel keeps it); [today] decides
+/// folder and its root are the session's (a renamed reel keeps the folder;
+/// an edit started before Phase 13 keeps Movies, D-204); [today] decides
 /// whether the date shows its year.
 class ReelEditBanner extends StatelessWidget {
   /// The banner of [edit], or of the running [job].
@@ -93,6 +95,7 @@ class ReelEditBanner extends StatelessWidget {
     final editor = editorShortName(l10n, edit.editor);
     final size = byteSizeText(l10n, edit.copyBytes);
     final folder = edit.session.folderName;
+    final root = edit.session.root.dir;
     final copies = edit.copyCount;
     final vn = edit.editor == EditorApp.vn;
     final sentOn = ttDayText(
@@ -118,9 +121,9 @@ class ReelEditBanner extends StatelessWidget {
           ? l10n.reelEditingInSize(editor, size)
           : l10n.reelEditingIn(editor),
       body: vn
-          ? l10n.reelEditingCopies(copies, folder)
+          ? l10n.reelEditingCopies(copies, root, folder)
           : copies > 0
-          ? l10n.reelEditingSentOnCopies(sentOn, copies, folder)
+          ? l10n.reelEditingSentOnCopies(sentOn, copies, root, folder)
           : l10n.reelEditingSentOn(sentOn),
       action: Wrap(
         spacing: context.tt.spacing.xs,

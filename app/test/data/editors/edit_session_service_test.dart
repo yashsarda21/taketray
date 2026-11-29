@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/media/clip_time.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
+import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
 import 'package:taketray/domain/models/copy_root.dart';
@@ -56,7 +59,9 @@ EditSessionService make({
 EditSessionService restart() {
   final old = copy;
   copy = FakeCopyBridge();
-  copy.folders.addAll(old.folders);
+  for (final root in CopyRoot.values) {
+    copy.foldersIn(root).addAll(old.foldersIn(root));
+  }
   return service = make();
 }
 
@@ -732,28 +737,6 @@ void main() {
       expect(names[clash], '2026-10-28_14-33-00_2.mp4');
     });
 
-    test('until sessions have a root, a file of a Pictures folder with the '
-        "session's folder name takes no name in it (D-203 stop-gap)", () async {
-      final goa = await reel('Goa');
-      final [a] = await clipsIn(goa, [1]);
-      editors.files = [
-        CopyFolderFile(
-          mediaStoreId: 900,
-          folderName: 'Goa',
-          fileName: nameOf(1),
-          sizeBytes: 1,
-          ownedByTakeTray: true,
-          root: CopyRoot.pictures,
-        ),
-      ];
-
-      await startVn(goa, [a]);
-
-      final request = copy.starts.single;
-      expect(request.root, CopyRoot.movies);
-      expect(request.items.single.fileName, nameOf(1));
-    });
-
     for (final editor in [EditorApp.capcut, EditorApp.edits]) {
       test(
         "a ${editor.name} session's second batch goes into the session's "
@@ -773,13 +756,15 @@ void main() {
           editors
             ..existing = {501}
             ..files = [
-              // The second clip's name is taken by a file of another app.
+              // The second clip's name is taken by a file of another app, in
+              // the session's folder (a new session is in Pictures, D-204).
               CopyFolderFile(
                 mediaStoreId: 900,
                 folderName: 'goa',
                 fileName: nameOf(2),
                 sizeBytes: 1,
                 ownedByTakeTray: false,
+                root: CopyRoot.pictures,
               ),
             ];
           await reels.rename(goa, 'Goa 2026');
@@ -943,7 +928,12 @@ void main() {
 
       expect(await copyIdsOf(goa), {601});
       expect(editors.deleteAsked.single, [
-        CopyFileRef(mediaStoreId: 602, folderName: 'Goa', fileName: nameOf(2)),
+        CopyFileRef(
+          mediaStoreId: 602,
+          folderName: 'Goa',
+          fileName: nameOf(2),
+          root: CopyRoot.pictures,
+        ),
       ]);
       expect(editors.existing, {601});
     });
@@ -1488,35 +1478,6 @@ void main() {
       ]);
     });
 
-    test('until sessions have a root, a file under Pictures is never an '
-        'orphan (D-203 stop-gap)', () async {
-      editors.files = [
-        file(700, 'Old', 'a.mp4', 10),
-        const CopyFolderFile(
-          mediaStoreId: 800,
-          folderName: 'Old',
-          fileName: 'b.jpg',
-          sizeBytes: 20,
-          ownedByTakeTray: true,
-          root: CopyRoot.pictures,
-        ),
-        const CopyFolderFile(
-          mediaStoreId: 801,
-          folderName: 'Spike',
-          fileName: 'c.jpg',
-          sizeBytes: 30,
-          ownedByTakeTray: true,
-          root: CopyRoot.pictures,
-        ),
-      ];
-
-      final orphans = (await service.storage()).orphans;
-
-      expect([for (final o in orphans) o.folderName], ['Old']);
-      expect(orphans.single.bytes, 10);
-      expect(orphans.single.files.single.root, CopyRoot.movies);
-    });
-
     test(
       'the folder of a running job or a saved plan is never listed',
       () async {
@@ -1524,7 +1485,15 @@ void main() {
         final ids = await clipsIn(goa, [1]);
         await startVn(goa, ids);
         editors.files = [
-          file(601, 'goa', nameOf(1), 100),
+          // The job's own folder, in Pictures: a new session's (D-204).
+          CopyFolderFile(
+            mediaStoreId: 601,
+            folderName: 'goa',
+            fileName: nameOf(1),
+            sizeBytes: 100,
+            ownedByTakeTray: false,
+            root: CopyRoot.pictures,
+          ),
           file(700, 'Old', 'a.mp4', 10),
         ];
 
@@ -1637,7 +1606,7 @@ void main() {
       final goa = await reel('Goa');
       final [a, b, c] = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, [a, b, c]);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1668,7 +1637,10 @@ void main() {
         copy.calls.indexOf('ownRowsIn'),
         greaterThan(copy.calls.indexOf('deletePendingIn')),
       );
-      expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+      expect(
+        copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+        isEmpty,
+      );
       final rows = await copiesOf(goa);
       expect(rows, [
         EditCopy(
@@ -1682,7 +1654,10 @@ void main() {
       ]);
       expect(editors.calls, isNot(contains('deleteCopies')));
       expect(editors.calls, isNot(contains('requestDelete')));
-      expect(copy.folders['Goa']!.map((r) => r.mediaStoreId), [601, 650]);
+      expect(copy.foldersIn(newCopyRoot)['Goa']!.map((r) => r.mediaStoreId), [
+        601,
+        650,
+      ]);
 
       expect(job.jobId, jobId);
       expect(job.reelId, goa);
@@ -1700,7 +1675,7 @@ void main() {
       final [a, b] = await clipsIn(goa, [1, 2]);
       await startVn(goa, [a, b]);
       // Item b's name, with item a's size.
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 602,
           fileName: nameOf(2),
@@ -1724,7 +1699,7 @@ void main() {
       final jobId = await startVn(goa, [a, b]);
       final first = copied(a, 601, nameOf(1), size: 1001);
       await service.applyJob(progress([first]));
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1756,7 +1731,7 @@ void main() {
       await startVn(goa, [a, b]);
       final renamed = nameOf(1).replaceFirst('.mp4', ' (1).mp4');
       await service.applyJob(progress([copied(a, 601, renamed)]));
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: renamed,
@@ -1786,7 +1761,7 @@ void main() {
       final goa = await reel('Goa');
       final [a] = await clipsIn(goa, [1]);
       final jobId = await startVn(goa, [a]);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1818,7 +1793,7 @@ void main() {
         final goa = await reel('Goa');
         final [a] = await clipsIn(goa, [1]);
         await startVn(goa, [a]);
-        copy.folders['Goa'] = [
+        copy.foldersIn(newCopyRoot)['Goa'] = [
           FolderRow(
             mediaStoreId: 601,
             fileName: nameOf(1),
@@ -1882,7 +1857,7 @@ void main() {
       final [a] = await clipsIn(goa, [1]);
       await startVn(goa, [a]);
       await sessions.endSession(goa);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1905,7 +1880,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1946,7 +1921,7 @@ void main() {
       final goa = await reel('Goa');
       final [a] = await clipsIn(goa, [1]);
       final jobId = await startVn(goa, [a]);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1982,7 +1957,12 @@ void main() {
       await service.cancelCopy(jobId);
 
       expect(editors.deleteAsked.single, [
-        CopyFileRef(mediaStoreId: 601, folderName: 'Goa', fileName: nameOf(1)),
+        CopyFileRef(
+          mediaStoreId: 601,
+          folderName: 'Goa',
+          fileName: nameOf(1),
+          root: CopyRoot.pictures,
+        ),
       ]);
       expect(await copiesOf(goa), isEmpty);
       expect(await sessions.editState(goa), isNull);
@@ -2043,7 +2023,7 @@ void main() {
       // a finished and was recorded; b finished but its event never reached
       // Dart; c was half written when Android stopped the process.
       await service.applyJob(progress([copied(a, 601, nameOf(1), size: 1001)]));
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2068,7 +2048,10 @@ void main() {
       final job = (await service.recoverAtStart())!;
       expect(job.state, CopyState.interrupted);
       expect(job.done, 2);
-      expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+      expect(
+        copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+        isEmpty,
+      );
       expect(await copyIdsOf(goa), {601, 602});
 
       await service.resumeCopy(jobId);
@@ -2097,7 +2080,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2110,7 +2093,7 @@ void main() {
       expect((await service.recoverAtStart())!.done, 0);
       await service.cancelCopy(jobId);
 
-      expect(copy.folders['Goa'], isEmpty);
+      expect(copy.foldersIn(newCopyRoot)['Goa'], isEmpty);
       expect(await sessions.editState(goa), isNull);
       expect(await h.media.phoneState.copyJobPlan(), isNull);
     });
@@ -2243,7 +2226,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2601,7 +2584,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2]);
       await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2629,7 +2612,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2674,10 +2657,18 @@ void main() {
       expect(result.freedBytes, 1001);
       expect(result.leftBehind, 0);
       expect(editors.deleteAsked.single, [
-        CopyFileRef(mediaStoreId: 601, folderName: 'Goa', fileName: nameOf(1)),
+        CopyFileRef(
+          mediaStoreId: 601,
+          folderName: 'Goa',
+          fileName: nameOf(1),
+          root: CopyRoot.pictures,
+        ),
       ]);
       expect(editors.existing, {699});
-      expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+      expect(
+        copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+        isEmpty,
+      );
       expect(await sessions.editState(goa), isNull);
       expect(await h.media.phoneState.copyJobPlan(), isNull);
       expect(await service.jobContext(jobId), isNull);
@@ -2866,7 +2857,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2910,7 +2901,10 @@ void main() {
         await service.beforeReelDelete(goa);
 
         expect(editors.existing, {699});
-        expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+        expect(
+          copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+          isEmpty,
+        );
         expect(await sessions.editState(goa), isNull);
         expect(await h.media.phoneState.copyJobPlan(), isNull);
         expect(await service.jobContext(jobId), isNull);
@@ -2926,7 +2920,10 @@ void main() {
           await service.cancelCopy(jobId);
 
           expect(editors.existing, {699});
-          expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+          expect(
+            copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+            isEmpty,
+          );
           expect(await sessions.editState(goa), isNull);
           expect(await h.media.phoneState.copyJobPlan(), isNull);
           expect(service.lastLocalJob!.state, CopyState.cancelled);
@@ -2968,7 +2965,10 @@ void main() {
         await service.cancelCopy(jobId);
 
         expect(editors.existing, {699});
-        expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+        expect(
+          copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+          isEmpty,
+        );
         expect(await h.media.phoneState.copyJobPlan(), isNull);
       });
 
@@ -2993,7 +2993,7 @@ void main() {
         final goa = await reel('Goa');
         final ids = await clipsIn(goa, [1, 2, 3]);
         final jobId = await startVn(goa, ids);
-        copy.folders['Goa'] = [
+        copy.foldersIn(newCopyRoot)['Goa'] = [
           for (var i = 1; i <= 3; i++)
             FolderRow(
               mediaStoreId: 600 + i,
@@ -3028,7 +3028,7 @@ void main() {
 
       test('one clip short is still "Copying stopped" (interrupted)', () async {
         final (_, _) = await allCopied();
-        copy.folders['Goa'] = [
+        copy.foldersIn(newCopyRoot)['Goa'] = [
           for (var i = 1; i <= 2; i++)
             FolderRow(
               mediaStoreId: 600 + i,
@@ -3197,6 +3197,419 @@ void main() {
     });
   });
 
+  group('the session root (D-204)', () {
+    CopyFileRef refIn(CopyRoot root, int id, String folder, String name) =>
+        CopyFileRef(
+          mediaStoreId: id,
+          folderName: folder,
+          fileName: name,
+          root: root,
+        );
+
+    test('a new VN copy starts a Pictures session and sends Pictures in the '
+        'request', () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [a]);
+      expect(plan.root, CopyRoot.pictures);
+      await service.startCopy(plan);
+
+      expect((await sessions.sessionOf(goa))!.root, CopyRoot.pictures);
+      expect(copy.starts.single.root, CopyRoot.pictures);
+      expect((await h.media.phoneState.copyJobPlan())!.root, CopyRoot.pictures);
+    });
+
+    for (final editor in [EditorApp.capcut, EditorApp.edits]) {
+      test('a new ${editor.name} send starts a Pictures session, and its '
+          'add-later copies go to Pictures', () async {
+        final goa = await reel('Goa');
+        final [a, b] = await clipsIn(goa, [1, 2]);
+
+        await service.sendOriginals(goa, editor, [a]);
+        expect((await sessions.sessionOf(goa))!.root, CopyRoot.pictures);
+
+        final plan = await service.planCopy(goa, editor, [b]);
+        expect(plan.root, CopyRoot.pictures);
+        await service.startCopy(plan);
+        expect(copy.starts.single.root, CopyRoot.pictures);
+      });
+    }
+
+    test('a session from before the update keeps Movies for add-later, '
+        'checks, resume and Done editing', () async {
+      final goa = await reel('Goa');
+      final [a, b, c] = await clipsIn(goa, [1, 2, 3]);
+      // Made before the update: the migration left it in Movies.
+      await sessions.startSession(goa, EditorApp.vn, 'Goa');
+      await recordCopy(goa, a, 501, nameOf(1));
+      editors.existing = {501};
+
+      // Add-later: the check, the plan and the job.
+      final plan = await service.planCopy(goa, EditorApp.vn, [a, b, c]);
+      expect(editors.existingAsked.single, [
+        refIn(CopyRoot.movies, 501, 'Goa', nameOf(1)),
+      ]);
+      expect(plan.root, CopyRoot.movies);
+      expect(plan.startsSession, isFalse);
+      final jobId = await service.startCopy(plan);
+      expect(copy.starts.single.root, CopyRoot.movies);
+      expect((await h.media.phoneState.copyJobPlan())!.root, CopyRoot.movies);
+
+      // Android stops TakeTray: the recovery reads the Movies folder only.
+      copy.folders['Goa'] = [
+        FolderRow(
+          mediaStoreId: 602,
+          fileName: nameOf(2),
+          sizeBytes: 1002,
+          pending: false,
+        ),
+      ];
+      restart();
+      await service.recoverAtStart();
+      expect(copy.rootsAsked, [CopyRoot.movies, CopyRoot.movies]);
+      expect(await copyIdsOf(goa), {501, 602});
+
+      // Try again copies the rest into Movies.
+      await service.resumeCopy(jobId);
+      expect(copy.starts.single.root, CopyRoot.movies);
+      expect([for (final i in copy.starts.single.items) i.clipId], [c]);
+      await service.applyJob(
+        progress([copied(c, 603, nameOf(3))], state: CopyState.finished),
+      );
+      await service.finishJob(jobId);
+
+      // A check from the reel's page, and Done editing.
+      editors.existing = {501, 602, 603};
+      await service.verifyCopies(goa);
+      expect(editors.existingAsked.last, [
+        refIn(CopyRoot.movies, 501, 'Goa', nameOf(1)),
+        refIn(CopyRoot.movies, 602, 'Goa', nameOf(2)),
+        refIn(CopyRoot.movies, 603, 'Goa', nameOf(3)),
+      ]);
+      await service.doneEditing(goa);
+      expect(editors.deleteAsked.last, [
+        refIn(CopyRoot.movies, 501, 'Goa', nameOf(1)),
+        refIn(CopyRoot.movies, 602, 'Goa', nameOf(2)),
+        refIn(CopyRoot.movies, 603, 'Goa', nameOf(3)),
+      ]);
+      expect(await sessions.editState(goa), isNull);
+    });
+
+    test('a session from before the update leaves photos out of an add-later '
+        'plan, as Android refuses an image under Movies (R13-15); a Pictures '
+        'session keeps them', () async {
+      final old = await reel('Old');
+      final [video] = await clipsIn(old, [1]);
+      final [photo] = await putPhotosInReel(h, old, [reelPhoto(2)]);
+      await sessions.startSession(old, EditorApp.vn, 'Old');
+      expect((await sessions.sessionOf(old))!.acceptsPhotos, isFalse);
+
+      final oldPlan = await service.planCopy(old, EditorApp.vn, [video, photo]);
+      expect(oldPlan.clipIds, [video]);
+      expect(oldPlan.needBytes, 1001);
+      await service.startCopy(oldPlan);
+      expect([for (final i in copy.starts.single.items) i.clipId], [video]);
+      await service.cancelCopy(copy.starts.single.jobId);
+
+      final fresh = await reel('Fresh');
+      final [video2] = await clipsIn(fresh, [3]);
+      final [photo2] = await putPhotosInReel(h, fresh, [reelPhoto(4)]);
+      final freshPlan = await service.planCopy(fresh, EditorApp.vn, [
+        video2,
+        photo2,
+      ]);
+      expect(freshPlan.clipIds, [video2, photo2]);
+      await service.startCopy(freshPlan);
+      expect((await sessions.sessionOf(fresh))!.acceptsPhotos, isTrue);
+      expect(
+        [for (final i in copy.starts.last.items) i.clipId],
+        [video2, photo2],
+      );
+    });
+
+    test('a start from a plan made before the photos were left out still '
+        'copies no photo into a Movies session (R13-15)', () async {
+      final old = await reel('Old');
+      final [video] = await clipsIn(old, [1]);
+      final [photo] = await putPhotosInReel(h, old, [reelPhoto(2)]);
+      await sessions.startSession(old, EditorApp.vn, 'Old');
+
+      await service.startCopy(
+        CopyPlan(
+          reelId: old,
+          editor: EditorApp.vn,
+          clipIds: [video, photo],
+          needBytes: 0,
+          freeBytes: 0,
+          space: spaceCheck(needBytes: 0, freeBytes: 0),
+          folderName: 'Old',
+          startsSession: false,
+          // Movies is the default: an old session's plan.
+        ),
+      );
+
+      expect([for (final i in copy.starts.single.items) i.clipId], [video]);
+      expect(
+        [
+          for (final i in (await h.media.phoneState.copyJobPlan())!.items)
+            i.clipId,
+        ],
+        [video],
+      );
+    });
+
+    test('a saved plan with no root resumes into Movies', () async {
+      final goa = await reel('Goa');
+      final [a, b] = await clipsIn(goa, [1, 2]);
+      await sessions.startSession(goa, EditorApp.vn, 'Goa');
+      final jobId = await startVn(goa, [a, b]);
+      // The plan as a TakeTray from before the update saved it.
+      final saved = (await h.media.phoneState.copyJobPlan())!.toJson()
+        ..remove('root');
+      await h.media.db
+          .into(h.media.db.settings)
+          .insertOnConflictUpdate(
+            SettingsCompanion.insert(
+              key: PhoneStateRepository.copyJobPlanKey,
+              value: jsonEncode(saved),
+            ),
+          );
+      expect((await h.media.phoneState.copyJobPlan())!.root, CopyRoot.movies);
+
+      restart();
+      await service.recoverAtStart();
+      await service.resumeCopy(jobId);
+
+      expect(copy.rootsAsked, [CopyRoot.movies, CopyRoot.movies]);
+      expect(copy.starts.single.root, CopyRoot.movies);
+    });
+
+    test(
+      "deleting a reel deletes its copies under its session's root",
+      () async {
+        final fresh = await reel('Fresh');
+        final [a] = await clipsIn(fresh, [1]);
+        await startVn(fresh, [a]);
+        await service.applyJob(
+          progress([copied(a, 601, nameOf(1))], state: CopyState.finished),
+        );
+        await service.finishJob(copy.starts.single.jobId);
+        final old = await reel('Old');
+        final [b] = await clipsIn(old, [2]);
+        await sessions.startSession(old, EditorApp.capcut, 'Old');
+        await recordCopy(old, b, 502, nameOf(2));
+        editors.existing = {601, 502};
+
+        await service.beforeReelDelete(fresh);
+        await service.beforeReelDelete(old);
+
+        expect(editors.deleteAsked, [
+          [refIn(CopyRoot.pictures, 601, 'Fresh', nameOf(1))],
+          [refIn(CopyRoot.movies, 502, 'Old', nameOf(2))],
+        ]);
+        expect(await sessions.editState(fresh), isNull);
+        expect(await sessions.editState(old), isNull);
+      },
+    );
+
+    test(
+      'removing clips deletes their copies under the session root',
+      () async {
+        final fresh = await reel('Fresh');
+        final [a] = await clipsIn(fresh, [1]);
+        await startVn(fresh, [a]);
+        await service.applyJob(
+          progress([copied(a, 601, nameOf(1))], state: CopyState.finished),
+        );
+        await service.finishJob(copy.starts.single.jobId);
+        editors.existing = {601};
+
+        await service.beforeClipsLeaveReel(fresh, {a});
+
+        expect(editors.deleteAsked.single, [
+          refIn(CopyRoot.pictures, 601, 'Fresh', nameOf(1)),
+        ]);
+      },
+    );
+
+    test('storage: orphans from both roots, each with its root; deleteOrphans '
+        'asks for that root', () async {
+      editors.files = [
+        const CopyFolderFile(
+          mediaStoreId: 800,
+          folderName: 'Old',
+          fileName: 'b.jpg',
+          sizeBytes: 20,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 700,
+          folderName: 'Old',
+          fileName: 'a.mp4',
+          sizeBytes: 10,
+          ownedByTakeTray: true,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 801,
+          folderName: 'beach',
+          fileName: 'c.mp4',
+          sizeBytes: 30,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+      ];
+
+      final orphans = (await service.storage()).orphans;
+
+      // By name (ignoring case), then Movies before Pictures.
+      expect(orphans, [
+        OrphanFolder(
+          folderName: 'beach',
+          fileCount: 1,
+          bytes: 30,
+          root: CopyRoot.pictures,
+          files: [refIn(CopyRoot.pictures, 801, 'beach', 'c.mp4')],
+        ),
+        OrphanFolder(
+          folderName: 'Old',
+          fileCount: 1,
+          bytes: 10,
+          files: [refIn(CopyRoot.movies, 700, 'Old', 'a.mp4')],
+        ),
+        OrphanFolder(
+          folderName: 'Old',
+          fileCount: 1,
+          bytes: 20,
+          root: CopyRoot.pictures,
+          files: [refIn(CopyRoot.pictures, 800, 'Old', 'b.jpg')],
+        ),
+      ]);
+      // Two folders that differ only by their root are two folders.
+      expect(
+        OrphanFolder(
+          folderName: 'Old',
+          fileCount: 0,
+          bytes: 0,
+          files: const [],
+        ),
+        isNot(
+          OrphanFolder(
+            folderName: 'Old',
+            fileCount: 0,
+            bytes: 0,
+            files: const [],
+            root: CopyRoot.pictures,
+          ),
+        ),
+      );
+
+      final result = await service.deleteOrphans(orphans[2]);
+      expect(result, const OrphanDeleteResult.allowed(20));
+      expect(editors.deleteRequested.single, [
+        refIn(CopyRoot.pictures, 800, 'Old', 'b.jpg'),
+      ]);
+    });
+
+    test("storage: the busy folder is the job's folder in the job's root "
+        'only', () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      await startVn(goa, [a]);
+      editors.files = [
+        CopyFolderFile(
+          mediaStoreId: 601,
+          folderName: 'goa',
+          fileName: nameOf(1),
+          sizeBytes: 100,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 700,
+          folderName: 'Goa',
+          fileName: 'old.mp4',
+          sizeBytes: 10,
+          ownedByTakeTray: true,
+        ),
+      ];
+
+      final orphans = (await service.storage()).orphans;
+
+      expect(
+        [for (final o in orphans) (o.root, o.folderName)],
+        [(CopyRoot.movies, 'Goa')],
+      );
+    });
+
+    test('a new folder name skips names taken in either root', () async {
+      // Characterization: copyFolderNames already answers both roots (R13-6).
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      final bali = await reel('Bali');
+      final [b] = await clipsIn(bali, [2]);
+      // Goa is taken under Pictures, Bali and Bali (2) under Movies.
+      editors.folderNames = ['Bali', 'Bali (2)', 'Goa'];
+
+      final goaPlan = await service.planCopy(goa, EditorApp.vn, [a]);
+      expect(goaPlan.folderName, 'Goa (2)');
+      await service.startCopy(goaPlan);
+      expect((await sessions.sessionOf(goa))!.folderName, 'Goa (2)');
+      await service.cancelCopy(copy.starts.single.jobId);
+
+      final sent = await service.sendOriginals(bali, EditorApp.capcut, [b]);
+      expect(sent.result, SendResult.sent);
+      expect((await sessions.sessionOf(bali))!.folderName, 'Bali (3)');
+    });
+
+    test('taken copy names come from the session root only: a file of '
+        "another root's folder with the same name takes none", () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      final [b] = await clipsIn(goa, [2]);
+      final paris = await reel('Paris');
+      final [c] = await clipsIn(paris, [3]);
+      final [d] = await clipsIn(paris, [4]);
+      // Goa is an old Movies session; Paris a new Pictures one.
+      await sessions.startSession(goa, EditorApp.vn, 'Goa');
+      await sessions.startSession(
+        paris,
+        EditorApp.vn,
+        'Paris',
+        root: CopyRoot.pictures,
+      );
+      CopyFolderFile file(CopyRoot root, String folder, String name, int id) =>
+          CopyFolderFile(
+            mediaStoreId: id,
+            folderName: folder,
+            fileName: name,
+            sizeBytes: 1,
+            ownedByTakeTray: false,
+            root: root,
+          );
+      editors.files = [
+        file(CopyRoot.pictures, 'Goa', nameOf(1), 900),
+        file(CopyRoot.movies, 'Goa', nameOf(2), 901),
+        file(CopyRoot.movies, 'Paris', nameOf(3), 902),
+        file(CopyRoot.pictures, 'Paris', nameOf(4), 903),
+      ];
+
+      await startVn(goa, [a, b]);
+      await service.cancelCopy(copy.starts.single.jobId);
+      await startVn(paris, [c, d]);
+
+      expect(
+        [for (final i in copy.starts.first.items) i.fileName],
+        [nameOf(1), nameOf(2).replaceFirst('.mp4', '_2.mp4')],
+      );
+      expect(
+        [for (final i in copy.starts.last.items) i.fileName],
+        [nameOf(3), nameOf(4).replaceFirst('.mp4', '_2.mp4')],
+      );
+    });
+  });
+
   test('logs ids and counts only: no reel, folder or file name', () async {
     final logs = captureLogs();
     final goa = await reel('Secret Goa');
@@ -3205,7 +3618,7 @@ void main() {
     final plan = await service.planCopy(goa, EditorApp.capcut, [b]);
     final jobId = await service.startCopy(plan);
     await service.applyJob(progress([copied(b, 602, nameOf(2))]));
-    copy.folders['Secret Goa'] = [
+    copy.foldersIn(newCopyRoot)['Secret Goa'] = [
       FolderRow(
         mediaStoreId: 602,
         fileName: nameOf(2),

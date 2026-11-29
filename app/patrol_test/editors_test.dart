@@ -496,7 +496,10 @@ Future<void> _vnCopy(PatrolIntegrationTester $, _Env env) async {
     $,
     () =>
         _count(_banner) == 1 &&
-        _count(_inBanner(_l10n.reelEditingCopies(3, folder))) == 1,
+        _count(
+              _inBanner(_l10n.reelEditingCopies(3, newCopyRoot.dir, folder)),
+            ) ==
+            1,
     what: 'the VN banner with 3 copies',
   );
 
@@ -682,7 +685,11 @@ Future<void> _addLater(PatrolIntegrationTester $, _Env env) async {
   expect((await env.editState(reel.id))!.copies.length, 4);
   await waitFor(
     $,
-    () => _count(_inBanner(_l10n.reelEditingCopies(4, folder))) == 1,
+    () =>
+        _count(
+          _inBanner(_l10n.reelEditingCopies(4, newCopyRoot.dir, folder)),
+        ) ==
+        1,
     what: 'the banner saying 4 copies',
   );
 }

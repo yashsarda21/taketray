@@ -2,7 +2,7 @@
 // Generated once by `drift_dev make-migrations` (schema v2), then filled in by
 // hand: make-migrations never rewrites this file once it exists, and
 // tool/check_generated keeps it (D-120). The schema helpers in generated/ are
-// regenerated.
+// regenerated. The v2 to v3 tests were added by hand (D-204).
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -10,10 +10,12 @@ import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/database/app_database.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 
 import 'generated/schema.dart';
 import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
+import 'generated/schema_v3.dart' as v3;
 
 // Times as the database stores them: UTC milliseconds.
 final int _t = DateTime.utc(
@@ -75,6 +77,45 @@ class _PretendNewUser implements QueryExecutorUser {
   @override
   Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) =>
       _inner.beforeOpen(executor, OpeningDetails(null, details.versionNow));
+}
+
+/// Hands the migrations an executor on which the v3 step fails half way:
+/// its `ADD COLUMN copy_root` runs, then the statement reports a failure, so
+/// the column exists when the transaction has to roll back. (The migrations
+/// run on the executor `beforeOpen` is given, so the opener's user is
+/// wrapped. Drift ignores a failed `user_version` write, so that is no place
+/// for the failure.)
+class _FailV3 extends QueryInterceptor {
+  @override
+  Future<bool> ensureOpen(QueryExecutor executor, QueryExecutorUser user) =>
+      executor.ensureOpen(_FailV3User(user));
+}
+
+class _FailV3User implements QueryExecutorUser {
+  _FailV3User(this._inner);
+
+  final QueryExecutorUser _inner;
+
+  @override
+  int get schemaVersion => _inner.schemaVersion;
+
+  @override
+  Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) =>
+      _inner.beforeOpen(executor.interceptWith(_FailAfterAddColumn()), details);
+}
+
+class _FailAfterAddColumn extends QueryInterceptor {
+  @override
+  Future<void> runCustom(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) async {
+    await executor.runCustom(statement, args);
+    if (statement.contains('copy_root')) {
+      throw StateError('injected: the v3 step failed after its column');
+    }
+  }
 }
 
 /// Opens a raw connection: no migrations, no version.
@@ -447,7 +488,7 @@ void main() {
       [for (final s in await db.select(db.sentClips).get()) s.reelId],
       [7],
     );
-    expect(schema.rawDatabase.userVersion, 2);
+    expect(schema.rawDatabase.userVersion, 3);
   });
 
   test('a step that fails half way leaves the v1 file exactly as it was, and '
@@ -506,10 +547,10 @@ void main() {
     await expectLater(dying.customSelect('SELECT 1').get(), throwsStateError);
     await dying.close();
 
-    // Drift's runMigrationSteps wrote the version after the step, inside the
-    // step's transaction, so the next open does not run it again on the v2
+    // Drift's runMigrationSteps wrote the version after each step, inside the
+    // steps' transaction, so the next open does not run them again on the v3
     // tables.
-    expect(schema.rawDatabase.userVersion, 2);
+    expect(schema.rawDatabase.userVersion, 3);
     final db = AppDatabase(schema.newConnection());
     addTearDown(db.close);
     final before = await everyRow(db);
@@ -523,8 +564,8 @@ void main() {
   group('onCreate finds the file already has a version (M3, D-164)', () {
     test('a version above the schema is refused with the D-54 error and the '
         'file is left as it was', () async {
-      final schema = await verifier.schemaAt(2);
-      schema.rawDatabase.execute('PRAGMA user_version = 3');
+      final schema = await verifier.schemaAt(3);
+      schema.rawDatabase.execute('PRAGMA user_version = 4');
       final tables = [
         for (final row in schema.rawDatabase.select(
           "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
@@ -541,13 +582,13 @@ void main() {
           isA<UnsupportedError>().having(
             (e) => e.message,
             'message',
-            'Cannot open a version 3 database with schema version 2',
+            'Cannot open a version 4 database with schema version 3',
           ),
         ),
       );
       await db.close();
 
-      expect(schema.rawDatabase.userVersion, 3, reason: 'not stamped back');
+      expect(schema.rawDatabase.userVersion, 4, reason: 'not stamped back');
       expect([
         for (final row in schema.rawDatabase.select(
           "SELECT name FROM sqlite_master WHERE type = 'table' "
@@ -572,7 +613,7 @@ void main() {
       await db.validateDatabaseSchema(
         options: const ValidationOptions(validateDropped: true),
       );
-      expect(viaCreate.rawDatabase.userVersion, 2);
+      expect(viaCreate.rawDatabase.userVersion, 3);
       expect(await everyRow(db), await everyRow(expected));
       expect(await db.select(db.editSessions).get(), hasLength(2));
       expect(await db.select(db.sentClips).get(), isEmpty);
@@ -612,7 +653,7 @@ void main() {
     });
 
     test('the same version as the schema changes nothing', () async {
-      final schema = await verifier.schemaAt(2);
+      final schema = await verifier.schemaAt(3);
       final before = [
         for (final row in schema.rawDatabase.select(
           "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
@@ -628,7 +669,7 @@ void main() {
         options: const ValidationOptions(validateDropped: true),
       );
 
-      expect(schema.rawDatabase.userVersion, 2);
+      expect(schema.rawDatabase.userVersion, 3);
       expect([
         for (final row in schema.rawDatabase.select(
           "SELECT name FROM sqlite_master WHERE type = 'table' "
@@ -679,7 +720,333 @@ void main() {
       await raw.ensureOpen(_NoMigrations());
       final rows = await raw.runSelect('PRAGMA user_version', []);
       await raw.close();
-      expect(rows.single['user_version'], 2);
+      expect(rows.single['user_version'], 3);
     },
   );
+
+  // A phone at v2 (Phase 8 to 12): a VN session with copies, a CapCut
+  // session with sent clips and an add-later copy, and a reel with none.
+  final v2Reels = [
+    v2.ReelsData(
+      id: 3,
+      name: 'Goa 🌴',
+      description: 'Beach week',
+      status: 'collecting',
+      createdAt: _t - 48 * _hour,
+      updatedAt: _t - _hour,
+    ),
+    v2.ReelsData(
+      id: 7,
+      name: 'Lisbon',
+      status: 'ready',
+      createdAt: _t - 24 * _hour,
+      updatedAt: _t2,
+    ),
+    v2.ReelsData(
+      id: 9,
+      name: 'Paris',
+      status: 'collecting',
+      createdAt: _t2,
+      updatedAt: _t2,
+    ),
+  ];
+  final v2Clips = [
+    for (final c in oldClips)
+      v2.ClipsData(
+        id: c.id,
+        source: c.source,
+        mediaStoreId: c.mediaStoreId,
+        volumeName: c.volumeName,
+        pickerUri: c.pickerUri,
+        sizeBytes: c.sizeBytes,
+        durationMs: c.durationMs,
+        dateTakenUtc: c.dateTakenUtc,
+        displayName: c.displayName,
+        width: c.width,
+        height: c.height,
+        mimeType: c.mimeType,
+        timeZoneId: c.timeZoneId,
+        generationAdded: c.generationAdded,
+        firstSeenAt: c.firstSeenAt,
+        missing: c.missing,
+        lastVerifiedAt: c.lastVerifiedAt,
+      ),
+  ];
+  final v2Links = [
+    v2.ClipReelsData(clipId: 10, reelId: 3, addedAt: _t - 48 * _hour),
+    v2.ClipReelsData(clipId: 10, reelId: 7, addedAt: _t - 20 * _hour),
+    v2.ClipReelsData(clipId: 11, reelId: 7, addedAt: _t - 20 * _hour),
+    v2.ClipReelsData(clipId: 12, reelId: 9, addedAt: _t2),
+  ];
+  final v2Sessions = [
+    v2.VnSessionsData(
+      reelId: 3,
+      editor: 'vn',
+      folderName: 'Goa',
+      createdAt: _t,
+    ),
+    v2.VnSessionsData(
+      reelId: 7,
+      editor: 'capcut',
+      folderName: 'Lisbon (2)',
+      createdAt: _t2,
+    ),
+  ];
+  final v2Copies = [
+    v2.VnCopiesData(
+      reelId: 3,
+      clipId: 10,
+      copyMediaStoreId: 1000000500,
+      fileName: '2026-10-24_13-00-15.mp4',
+      sizeBytes: 3000000000,
+      copiedAt: _t + _hour,
+    ),
+    // Clip 9 was removed from its last reel and deleted; the copy stays.
+    v2.VnCopiesData(
+      reelId: 3,
+      clipId: 9,
+      copyMediaStoreId: 1000000501,
+      fileName: '2026-10-24_13-00-15_2.mp4',
+      sizeBytes: 5000,
+      copiedAt: _t + _hour,
+    ),
+    // CapCut's add-later copy (D-129).
+    v2.VnCopiesData(
+      reelId: 7,
+      clipId: 11,
+      copyMediaStoreId: 1000000502,
+      fileName: '2026-10-25_03-30-15.mov',
+      sizeBytes: 8123456,
+      copiedAt: _t2 + _hour,
+    ),
+  ];
+  final v2Sent = [
+    v2.SentClipsData(reelId: 7, clipId: 10, sentAt: _t2),
+    // A sent clip that was deleted since (no foreign key, D-120).
+    v2.SentClipsData(reelId: 7, clipId: 44, sentAt: _t2),
+  ];
+  final v2Settings = [
+    for (final s in oldSettings) v2.SettingsData(key: s.key, value: s.value),
+    // A copy job's plan saved before the update: it has no root.
+    const v2.SettingsData(
+      key: 'copyJobPlan',
+      value:
+          '{"jobId":"3-1","reelId":3,"editor":"vn","folderName":"Goa",'
+          '"startedSession":false,"items":[]}',
+    ),
+  ];
+  final v2Zones = [
+    for (final z in oldZones) v2.ZoneTimelineData(at: z.at, zoneId: z.zoneId),
+  ];
+  final v2Inbox = [
+    for (final i in oldInbox)
+      v2.InboxData(clipId: i.clipId, state: i.state, addedAt: i.addedAt),
+  ];
+  final v2References = [
+    for (final r in oldReferences)
+      v2.ReelReferencesData(
+        id: r.id,
+        reelId: r.reelId,
+        url: r.url,
+        source: r.source,
+        label: r.label,
+        createdAt: r.createdAt,
+      ),
+  ];
+
+  void insertV2(Batch batch, v2.DatabaseAtV2 oldDb) {
+    batch
+      ..insertAll(oldDb.reels, v2Reels)
+      ..insertAll(oldDb.clips, v2Clips)
+      ..insertAll(oldDb.clipReels, v2Links)
+      ..insertAll(oldDb.inbox, v2Inbox)
+      ..insertAll(oldDb.reelReferences, v2References)
+      ..insertAll(oldDb.vnSessions, v2Sessions)
+      ..insertAll(oldDb.vnCopies, v2Copies)
+      ..insertAll(oldDb.sentClips, v2Sent)
+      ..insertAll(oldDb.settings, v2Settings)
+      ..insertAll(oldDb.zoneTimeline, v2Zones);
+  }
+
+  /// Fills a v2 database the way a phone left it.
+  Future<InitializedSchema> phoneAtV2() async {
+    final schema = await verifier.schemaAt(2);
+    final oldDb = v2.DatabaseAtV2(schema.newConnection());
+    await oldDb.batch((b) => insertV2(b, oldDb));
+    await oldDb.close();
+    return schema;
+  }
+
+  test('migration from v2 to v3 keeps every row; every session is in '
+      'Movies', () async {
+    await verifier.testWithDataIntegrity(
+      oldVersion: 2,
+      newVersion: 3,
+      createOld: v2.DatabaseAtV2.new,
+      createNew: v3.DatabaseAtV3.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: insertV2,
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.reels).get(), [
+          for (final r in v2Reels)
+            v3.ReelsData(
+              id: r.id,
+              name: r.name,
+              description: r.description,
+              status: r.status,
+              createdAt: r.createdAt,
+              updatedAt: r.updatedAt,
+            ),
+        ]);
+        expect(await newDb.select(newDb.clips).get(), [
+          for (final c in v2Clips)
+            v3.ClipsData(
+              id: c.id,
+              source: c.source,
+              mediaStoreId: c.mediaStoreId,
+              volumeName: c.volumeName,
+              pickerUri: c.pickerUri,
+              sizeBytes: c.sizeBytes,
+              durationMs: c.durationMs,
+              dateTakenUtc: c.dateTakenUtc,
+              displayName: c.displayName,
+              width: c.width,
+              height: c.height,
+              mimeType: c.mimeType,
+              timeZoneId: c.timeZoneId,
+              generationAdded: c.generationAdded,
+              firstSeenAt: c.firstSeenAt,
+              missing: c.missing,
+              lastVerifiedAt: c.lastVerifiedAt,
+            ),
+        ]);
+        expect(await newDb.select(newDb.clipReels).get(), [
+          for (final l in v2Links)
+            v3.ClipReelsData(
+              clipId: l.clipId,
+              reelId: l.reelId,
+              addedAt: l.addedAt,
+            ),
+        ]);
+        expect(await newDb.select(newDb.inbox).get(), [
+          for (final i in v2Inbox)
+            v3.InboxData(clipId: i.clipId, state: i.state, addedAt: i.addedAt),
+        ]);
+        expect(await newDb.select(newDb.reelReferences).get(), [
+          for (final r in v2References)
+            v3.ReelReferencesData(
+              id: r.id,
+              reelId: r.reelId,
+              url: r.url,
+              source: r.source,
+              label: r.label,
+              createdAt: r.createdAt,
+            ),
+        ]);
+        // Every session before Phase 13 copied under Movies (D-204).
+        expect(await newDb.select(newDb.vnSessions).get(), [
+          for (final s in v2Sessions)
+            v3.VnSessionsData(
+              reelId: s.reelId,
+              editor: s.editor,
+              folderName: s.folderName,
+              createdAt: s.createdAt,
+              copyRoot: 'movies',
+            ),
+        ]);
+        expect(await newDb.select(newDb.vnCopies).get(), [
+          for (final c in v2Copies)
+            v3.VnCopiesData(
+              reelId: c.reelId,
+              clipId: c.clipId,
+              copyMediaStoreId: c.copyMediaStoreId,
+              fileName: c.fileName,
+              sizeBytes: c.sizeBytes,
+              copiedAt: c.copiedAt,
+            ),
+        ]);
+        expect(await newDb.select(newDb.sentClips).get(), [
+          for (final s in v2Sent)
+            v3.SentClipsData(
+              reelId: s.reelId,
+              clipId: s.clipId,
+              sentAt: s.sentAt,
+            ),
+        ]);
+        expect(await newDb.select(newDb.settings).get(), [
+          for (final s in v2Settings)
+            v3.SettingsData(key: s.key, value: s.value),
+        ]);
+        expect(await newDb.select(newDb.zoneTimeline).get(), [
+          for (final z in v2Zones)
+            v3.ZoneTimelineData(at: z.at, zoneId: z.zoneId),
+        ]);
+      },
+    );
+  });
+
+  test('after the v3 upgrade the app reads every session in Movies, and a '
+      'new session can be stored in Pictures', () async {
+    final schema = await phoneAtV2();
+    final db = AppDatabase(schema.newConnection());
+    addTearDown(db.close);
+
+    final sessions = await db.select(db.editSessions).get();
+    expect(
+      {for (final s in sessions) s.reelId: s.copyRoot},
+      {3: CopyRoot.movies, 7: CopyRoot.movies},
+    );
+    await db
+        .into(db.editSessions)
+        .insert(
+          EditSessionsCompanion.insert(
+            reelId: const Value(9),
+            folderName: 'Paris',
+            createdAt: DateTime.utc(2026, 11, 29),
+            copyRoot: const Value(CopyRoot.pictures),
+          ),
+        );
+    final raw = schema.rawDatabase.select(
+      'SELECT copy_root FROM vn_sessions WHERE reel_id = 9',
+    );
+    expect(raw.single['copy_root'], 'pictures');
+    expect(schema.rawDatabase.userVersion, 3);
+  });
+
+  test('a v3 step that fails half way leaves the v2 file as it was, and the '
+      'next open migrates it', () async {
+    final schema = await phoneAtV2();
+    List<String> columns(String table) => [
+      for (final row in schema.rawDatabase.select('PRAGMA table_info($table)'))
+        row['name'] as String,
+    ];
+    final sessionColumns = columns('vn_sessions');
+    String rows(String table) =>
+        '${schema.rawDatabase.select('SELECT * FROM $table ORDER BY 1, 2')}';
+    final sessionRows = rows('vn_sessions');
+    final copyRows = rows('vn_copies');
+
+    final failing = AppDatabase(
+      schema.newConnection().interceptWith(_FailV3()),
+    );
+    await expectLater(
+      failing.customSelect('SELECT 1').get(),
+      throwsA(anything),
+    );
+    await failing.close();
+
+    expect(schema.rawDatabase.userVersion, 2);
+    expect(columns('vn_sessions'), sessionColumns);
+    expect(columns('vn_sessions'), isNot(contains('copy_root')));
+    expect(rows('vn_sessions'), sessionRows);
+    expect(rows('vn_copies'), copyRows);
+
+    final db = AppDatabase(schema.newConnection());
+    addTearDown(db.close);
+    await db.validateDatabaseSchema(
+      options: const ValidationOptions(validateDropped: true),
+    );
+    expect(schema.rawDatabase.userVersion, 3);
+    expect(await db.select(db.editSessions).get(), hasLength(2));
+  });
 }

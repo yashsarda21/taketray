@@ -2692,7 +2692,7 @@
   },
   "vnCopyWhyBody": "VN needs all the clips in one folder. TakeTray copies them to {folder}. Your original clips stay where they are.",
   "@vnCopyWhyBody": {
-    "description": "Body of the Why copies? note for VN. The folder is the path under Movies, such as Movies/TakeTray/Goa, shown in bold.",
+    "description": "Body of the Why copies? note for VN. The folder is the path of the session's copy folder, under Pictures for a new edit (Pictures/TakeTray/Goa) or under Movies for an edit started before the update (Movies/TakeTray/Goa), shown in bold.",
     "placeholders": {
       "folder": {
         "type": "String"
@@ -2817,15 +2817,19 @@
       }
     }
   },
-  "copyProgressBytes": "{done} of {all} · into Movies/TakeTray/{folder}",
+  "copyProgressBytes": "{done} of {all} · into {root}/TakeTray/{folder}",
   "@copyProgressBytes": {
-    "description": "Under the clip count: the size copied so far, the whole size and the folder the copies go to.",
+    "description": "Under the clip count: the size copied so far, the whole size and the folder the copies go to. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "done": {
         "type": "String"
       },
       "all": {
         "type": "String"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3051,9 +3055,15 @@
       }
     }
   },
-  "vnStep2Body": "Inside Movies › TakeTray.",
+  "vnStep2Body": "Inside {root} › TakeTray.",
   "@vnStep2Body": {
-    "description": "Help line of step 2 of the VN instructions."
+    "description": "Help line of step 2 of the VN instructions. The root is the phone folder the session's copies are under, Pictures or Movies.",
+    "placeholders": {
+      "root": {
+        "type": "String",
+        "example": "Pictures"
+      }
+    }
   },
   "vnStep3Title": "Select all the clips",
   "@vnStep3Title": {
@@ -3113,12 +3123,16 @@
       }
     }
   },
-  "reelEditingCopies": "{count, plural, one{1 copy in Movies/TakeTray/{folder}} other{{count} copies in Movies/TakeTray/{folder}}}",
+  "reelEditingCopies": "{count, plural, one{1 copy in {root}/TakeTray/{folder}} other{{count} copies in {root}/TakeTray/{folder}}}",
   "@reelEditingCopies": {
-    "description": "The VN editing banner's second line: the copies and the folder they are in.",
+    "description": "The VN editing banner's second line: the copies and the folder they are in. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "count": {
         "type": "int"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3134,15 +3148,19 @@
       }
     }
   },
-  "reelEditingSentOnCopies": "Sent on {date} · {count, plural, one{1 copy in Movies/TakeTray/{folder}} other{{count} copies in Movies/TakeTray/{folder}}}",
+  "reelEditingSentOnCopies": "Sent on {date} · {count, plural, one{1 copy in {root}/TakeTray/{folder}} other{{count} copies in {root}/TakeTray/{folder}}}",
   "@reelEditingSentOnCopies": {
-    "description": "The CapCut or Edits editing banner's second line when clips added later were copied into the folder.",
+    "description": "The CapCut or Edits editing banner's second line when clips added later were copied into the folder. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "date": {
         "type": "String"
       },
       "count": {
         "type": "int"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3364,12 +3382,16 @@
       }
     }
   },
-  "editAddFolderBarDetail": "{size} · into Movies/TakeTray/{folder}",
+  "editAddFolderBarDetail": "{size} · into {root}/TakeTray/{folder}",
   "@editAddFolderBarDetail": {
-    "description": "Second line of the CapCut and Edits add picker's bottom bar: the size of the clips to copy and the folder they go into.",
+    "description": "Second line of the CapCut and Edits add picker's bottom bar: the size of the clips to copy and the folder they go into. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "size": {
         "type": "String"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3391,7 +3413,7 @@
   },
   "projectCopyWhyBody": "{editor} adds clips to a project from an album. TakeTray copies the clips you picked to {folder}. Your original clips stay where they are.",
   "@projectCopyWhyBody": {
-    "description": "Body of the Why copies? note for CapCut and Edits. The folder is the path under Movies, such as Movies/TakeTray/Goa, shown in bold.",
+    "description": "Body of the Why copies? note for CapCut and Edits. The folder is the path of the session's copy folder, under Pictures for a new edit (Pictures/TakeTray/Goa) or under Movies for an edit started before the update (Movies/TakeTray/Goa), shown in bold.",
     "placeholders": {
       "editor": {
         "type": "String"
@@ -3456,9 +3478,15 @@
       }
     }
   },
-  "projectStep2Body": "It's in Movies › TakeTray.",
+  "projectStep2Body": "It's in {root} › TakeTray.",
   "@projectStep2Body": {
-    "description": "Help line of step 2 of the CapCut and Edits instructions."
+    "description": "Help line of step 2 of the CapCut and Edits instructions. The root is the phone folder the session's copies are under, Pictures or Movies.",
+    "placeholders": {
+      "root": {
+        "type": "String",
+        "example": "Pictures"
+      }
+    }
   },
   "projectStep3Title": "Pick the new clips",
   "@projectStep3Title": {
@@ -3576,12 +3604,16 @@
       }
     }
   },
-  "deleteReelFolderCopies": "{count, plural, one{The 1 copy in Movies/TakeTray/{folder} ({size}) will also be deleted.} other{The {count} copies in Movies/TakeTray/{folder} ({size}) will also be deleted.}}",
+  "deleteReelFolderCopies": "{count, plural, one{The 1 copy in {root}/TakeTray/{folder} ({size}) will also be deleted.} other{The {count} copies in {root}/TakeTray/{folder} ({size}) will also be deleted.}}",
   "@deleteReelFolderCopies": {
-    "description": "Line of the Delete reel question when the reel has CapCut or Edits copies.",
+    "description": "Line of the Delete reel question when the reel has CapCut or Edits copies. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "count": {
         "type": "int"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3745,6 +3777,16 @@
       },
       "size": {
         "type": "String"
+      }
+    }
+  },
+  "copiesStorageOrphanWhere": "In {root} › TakeTray",
+  "@copiesStorageOrphanWhere": {
+    "description": "Line of a folder row in the \"Not linked to a reel\" group, under the folder's name: the phone folder it is in, Pictures or Movies.",
+    "placeholders": {
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       }
     }
   },

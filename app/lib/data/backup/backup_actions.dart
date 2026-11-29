@@ -158,9 +158,9 @@ class BackupActions {
     );
   }
 
-  /// Whether any copy of a clip exists in `Movies/TakeTray/`, so the screen
-  /// can warn that an import forgets them (the editing rows are not backed
-  /// up).
+  /// Whether any copy of a clip exists in `Movies/TakeTray/` or
+  /// `Pictures/TakeTray/` (D-204), so the screen can warn that an import
+  /// forgets them (the editing rows are not backed up).
   Future<bool> hasCopies() async =>
       (await (_db.select(_db.editCopies)..limit(1)).get()).isNotEmpty;
 }

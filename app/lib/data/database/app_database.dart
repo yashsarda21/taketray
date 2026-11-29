@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:taketray/data/database/app_database.steps.dart';
 import 'package:taketray/data/database/converters.dart';
 import 'package:taketray/data/database/tables.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 
@@ -33,7 +34,7 @@ class AppDatabase extends _$AppDatabase {
   /// `dart run drift_dev make-migrations` and add the step to
   /// [migration] (docs/flow.md).
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -97,7 +98,7 @@ class AppDatabase extends _$AppDatabase {
     await m.runMigrationSteps(
       from: stored,
       to: to,
-      steps: migrationSteps(from1To2: _from1To2),
+      steps: migrationSteps(from1To2: _from1To2, from2To3: _from2To3),
     );
   }
 
@@ -122,5 +123,12 @@ class AppDatabase extends _$AppDatabase {
     ''');
     await m.createTable(schema.sentClips);
     await m.createIndex(schema.sentClipsClipId);
+  }
+
+  /// v3 (D-204): the root each session's folder is under. Every session made
+  /// before Phase 13 copied under Movies, which the column's default says;
+  /// copies already made stay where they are.
+  static Future<void> _from2To3(Migrator m, Schema3 schema) async {
+    await m.addColumn(schema.vnSessions, schema.vnSessions.copyRoot);
   }
 }

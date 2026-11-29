@@ -25,7 +25,8 @@ class CopyFileRef {
   final String folderName;
   final String fileName;
 
-  /// Movies when not given: where every session before Phase 13 copied.
+  /// The session's root (D-204); Movies when not given, where every session
+  /// before Phase 13 copied.
   final CopyRoot root;
 
   @override

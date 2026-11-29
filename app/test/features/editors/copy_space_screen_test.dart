@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/editors/views/copy_progress_screen.dart';
@@ -123,10 +124,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Why copies?'), findsOneWidget);
+      // A new edit copies to Pictures (D-204).
       expect(
         findPlain(
           'VN needs all the clips in one folder. TakeTray copies them to '
-          'Movies/TakeTray/Goa. Your original clips stay where they are.',
+          'Pictures/TakeTray/Goa. Your original clips stay where they are.',
         ),
         findsOneWidget,
       );
@@ -164,7 +166,47 @@ void main() {
       final bold = spans.where(
         (s) => (s.style?.fontWeight?.value ?? 400) > 500,
       );
-      expect([for (final s in bold) s.text], ['Movies/TakeTray/Goa']);
+      expect([for (final s in bold) s.text], ['Pictures/TakeTray/Goa']);
+    });
+
+    // The space screen's Why copies? names Pictures/TakeTray/Goa for a new
+    // edit and Movies/TakeTray/Goa for an old one (D-204). One reel per test:
+    // a write while the screen is open would wait for ever (D-127).
+    testApp("the space screen's Why copies? names Pictures/TakeTray/Goa for a "
+        'new edit', (tester) async {
+      final (goa, ids) = await clips(tester, 2, 100 * _mb);
+
+      await open(tester, goa, ids);
+
+      expect(
+        findPlain(
+          'VN needs all the clips in one folder. TakeTray copies them to '
+          'Pictures/TakeTray/Goa. Your original clips stay where they are.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testApp("the space screen's Why copies? names Movies/TakeTray/Goa for an "
+        'edit started before the update', (tester) async {
+      final (old, ids) = await clips(tester, 2, 100 * _mb);
+      // The migration left it in Movies.
+      await real(
+        tester,
+        () => h.container
+            .read(editSessionsRepositoryProvider)
+            .startSession(old.id, EditorApp.vn, 'Goa'),
+      );
+
+      await open(tester, old, ids);
+
+      expect(
+        findPlain(
+          'VN needs all the clips in one folder. TakeTray copies them to '
+          'Movies/TakeTray/Goa. Your original clips stay where they are.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testApp('one clip says "This clip needs" and "Copy 1 clip"', (
@@ -745,6 +787,32 @@ void main() {
         return true;
       });
       expect(bold, ['Movies/TakeTray/Goa']);
+    });
+
+    testApp('a CapCut edit started after the update names Pictures/TakeTray', (
+      tester,
+    ) async {
+      final (goa, ids) = await clips(tester, 2, 100 * _mb);
+      await real(
+        tester,
+        () => startEditing(
+          h,
+          goa.id,
+          EditorApp.capcut,
+          sent: [ids.first],
+          root: CopyRoot.pictures,
+        ),
+      );
+      await open(tester, goa, ids, editor: EditorApp.capcut);
+
+      expect(
+        findPlain(
+          'CapCut adds clips to a project from an album. TakeTray copies the '
+          'clips you picked to Pictures/TakeTray/Goa. Your original clips '
+          'stay where they are.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testApp("Copy starts one job in the session's folder, with the session "
