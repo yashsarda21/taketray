@@ -149,6 +149,55 @@ class TestMediaHandlerTest {
     }
 
     @Test
+    fun `insertPhoto answers the volume, the id and the address, and makes a photo in the Images collection`() {
+        val reply = call("insertPhoto", mapOf("takenAtMs" to 1_700_000_123_456L))
+
+        assertEquals(1, reply.replies)
+        @Suppress("UNCHECKED_CAST")
+        val answer = reply.success as Map<String, Any?>
+        assertEquals("external_primary", answer["volumeName"])
+        val id = answer["mediaStoreId"] as Long
+        assertEquals("content://media/external_primary/images/media/$id", answer["contentUri"])
+        val row = FakeVideoStore.rows.getValue(id)
+        assertEquals(FakeVideoStore.IMAGES, row.collection)
+        assertEquals("Pictures/TakeTray Test/", row.path)
+        assertEquals(1_700_000_123_456L, row.values.getAsLong(MediaColumns.DATE_TAKEN))
+    }
+
+    @Test
+    fun `insertPhoto takes the time as an int or a long`() {
+        val reply = call("insertPhoto", mapOf("takenAtMs" to 1_700_000_000))
+
+        assertNotNull(reply.success)
+        assertNull(reply.errorCode)
+    }
+
+    @Test
+    fun `deletePhoto answers true, then false, and refuses a row that is not ours`() {
+        val id = TestMedia(context.contentResolver, own).insertPhoto(1_700_000_000_000L)
+
+        val first = call("deletePhoto", mapOf("mediaStoreId" to id.toInt()))
+        val second = call("deletePhoto", mapOf("mediaStoreId" to id))
+
+        assertEquals(true, first.success)
+        assertEquals(false, second.success)
+
+        val foreign =
+            FakeVideoStore.add(
+                ContentValues().apply {
+                    put(MediaColumns.RELATIVE_PATH, "DCIM/Camera/")
+                    put(MediaColumns.IS_PENDING, 0)
+                },
+                own,
+                FakeVideoStore.IMAGES,
+            )
+        val refused = call("deletePhoto", mapOf("mediaStoreId" to foreign.id))
+        assertEquals("refused", refused.errorCode)
+        assertTrue(FakeVideoStore.rows.containsKey(foreign.id))
+        assertFalse("the error does not name the folder", refused.errorMessage!!.contains("DCIM"))
+    }
+
+    @Test
     fun `missing arguments are an error and touch nothing`() {
         for ((method, args) in listOf(
             "insertVideo" to null,
@@ -156,11 +205,26 @@ class TestMediaHandlerTest {
             "insertVideo" to mapOf("bytes" to byteArrayOf(1)),
             "deleteVideo" to null,
             "deleteVideo" to mapOf("mediaStoreId" to "12"),
+            "insertPhoto" to null,
+            "insertPhoto" to mapOf("takenAtMs" to "12"),
+            "deletePhoto" to null,
+            "deletePhoto" to mapOf("mediaStoreId" to "12"),
         )) {
             val reply = call(method, args)
             assertEquals("$method $args", "bad-arguments", reply.errorCode)
         }
         assertTrue(FakeVideoStore.events.isEmpty())
+    }
+
+    @Test
+    fun `a photo error names the method and the exception class only`() {
+        FakeVideoStore.insertError = IllegalStateException("secret-photo.jpg at Pictures/TakeTray Test/")
+
+        val reply = call("insertPhoto", mapOf("takenAtMs" to 1_700_000_000_000L))
+
+        assertEquals("native-error", reply.errorCode)
+        assertEquals("insertPhoto failed: IllegalStateException", reply.errorMessage)
+        assertEquals(1, reply.replies)
     }
 
     @Test

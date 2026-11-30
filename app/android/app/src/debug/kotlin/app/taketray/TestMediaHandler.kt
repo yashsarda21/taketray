@@ -22,9 +22,14 @@ import kotlinx.coroutines.withContext
  * - `deleteVideo({mediaStoreId})` gives true (deleted) or false (no such row).
  *   A row that is not one of this app's test videos is refused with the error
  *   code `refused`, and nothing is deleted.
+ * - `insertPhoto({takenAtMs})` makes a small JPEG in `Pictures/TakeTray Test/`
+ *   (D-209) and gives `{volumeName, mediaStoreId, contentUri}`.
+ * - `deletePhoto({mediaStoreId})` is `deleteVideo` for a photo of the Images
+ *   collection.
  * - `deleteLeftovers()` gives `{deleted, refused}`: it deletes what an earlier,
- *   crashed run left in the test folder and its `WhatsApp/Sent/` sub-folder
- *   (only rows this app owns).
+ *   crashed run left in the test folders (the Movies folder, its
+ *   `WhatsApp/Sent/` sub-folder and the Pictures folder; only rows this app
+ *   owns).
  *
  * The I/O runs on [io]; the reply is sent from [scope] (the main thread in the
  * app). Errors reach Dart as `native-error` with the method and the exception's
@@ -54,6 +59,15 @@ class TestMediaHandler(
                     "deleteVideo" -> {
                         val id = (call.argument<Any>("mediaStoreId") as? Number)?.toLong() ?: return@launch badArguments(method, result)
                         result.success(withContext(io) { media.deleteVideo(id) })
+                    }
+                    "insertPhoto" -> {
+                        val takenAt = (call.argument<Any>("takenAtMs") as? Number)?.toLong() ?: return@launch badArguments(method, result)
+                        val id = withContext(io) { media.insertPhoto(takenAt) }
+                        result.success(mapOf("volumeName" to media.volume, "mediaStoreId" to id, "contentUri" to media.photoUri(id)))
+                    }
+                    "deletePhoto" -> {
+                        val id = (call.argument<Any>("mediaStoreId") as? Number)?.toLong() ?: return@launch badArguments(method, result)
+                        result.success(withContext(io) { media.deletePhoto(id) })
                     }
                     "deleteLeftovers" -> {
                         val done = withContext(io) { media.deleteLeftovers() }

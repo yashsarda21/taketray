@@ -3,21 +3,26 @@ package app.taketray
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 
 /**
- * Test videos for the on-device (Patrol) tests, in a folder of their own (D-77).
+ * Test videos and photos for the on-device (Patrol) tests, in folders of their
+ * own (D-77, D-209).
  * Debug builds only: this file lives in `src/debug`, so release and profile
  * builds do not contain it (`tool/check_release_permissions` checks the dex).
  *
  * **Safety.** The app can only be told to delete a row that [TestMediaGuard]
- * accepts: in `Movies/TakeTray Test/` or in its one sub-folder
+ * accepts: in `Movies/TakeTray Test/`, in its one sub-folder
  * `Movies/TakeTray Test/WhatsApp/Sent/` (any case; the Sent folder is for the
- * Add videos test that checks WhatsApp's Sent folder stays hidden), and owned
- * by this very app. Anything else
+ * Add videos test that checks WhatsApp's Sent folder stays hidden) or, for the
+ * photos, in `Pictures/TakeTray Test/`, and owned by this very app. Anything else
  * is refused with [TestMediaRefused] and nothing is deleted. The files belong
  * to this app (MediaStore records the inserting package as the owner), so
  * deleting them needs no consent dialog.
@@ -30,7 +35,7 @@ import java.io.IOException
 class TestMedia(
     private val resolver: ContentResolver,
     private val ownPackage: String,
-    private val volume: String = MediaStore.VOLUME_EXTERNAL_PRIMARY,
+    val volume: String = MediaStore.VOLUME_EXTERNAL_PRIMARY,
 ) {
     /** What [insertVideo] made. */
     data class Inserted(
@@ -45,6 +50,7 @@ class TestMedia(
     )
 
     private val collection = MediaStore.Video.Media.getContentUri(volume)
+    private val photoCollection = MediaStore.Images.Media.getContentUri(volume)
 
     /**
      * Puts [bytes] into `Movies/TakeTray Test/` (or, when [inWhatsAppSent],
@@ -62,14 +68,53 @@ class TestMedia(
     ): Inserted {
         require(bytes.isNotEmpty()) { "no video bytes" }
         require(displayName.isNotBlank() && '/' !in displayName) { "bad display name" }
+        val id =
+            insertRow(collection, displayName, MIME_TYPE, if (inWhatsAppSent) TestMediaGuard.SENT_FOLDER else TestMediaGuard.FOLDER, System.currentTimeMillis(), bytes)
+        return Inserted(volume, id)
+    }
+
+    /**
+     * Makes a small JPEG photo (a plain colour, [PHOTO_WIDTH] x [PHOTO_HEIGHT]) in
+     * `Pictures/TakeTray Test/`, in the Images collection, with DATE_TAKEN
+     * [takenAtMs], published as [insertVideo] publishes a video. Returns the
+     * row's id; [photoUri] is its address. A failure on the way deletes the
+     * half-made row and goes on.
+     */
+    fun insertPhoto(takenAtMs: Long): Long {
+        val bitmap = Bitmap.createBitmap(PHOTO_WIDTH, PHOTO_HEIGHT, Bitmap.Config.ARGB_8888)
+        val bytes =
+            try {
+                bitmap.eraseColor(PHOTO_COLOR)
+                ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, PHOTO_JPEG_QUALITY, it) }.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+        return insertRow(photoCollection, "taketray-test-photo-$takenAtMs.jpg", PHOTO_MIME_TYPE, TestMediaGuard.PHOTO_FOLDER, takenAtMs, bytes)
+    }
+
+    /** The address of the photo [mediaStoreId] in the Images collection, as the app's picker clips hold one. */
+    fun photoUri(mediaStoreId: Long): String = ContentUris.withAppendedId(photoCollection, mediaStoreId).toString()
+
+    /**
+     * Makes a pending row in [into], writes [bytes], then publishes it (IS_PENDING 0). If anything fails on the
+     * way, the half-made row is deleted and the failure goes on.
+     */
+    private fun insertRow(
+        into: Uri,
+        displayName: String,
+        mimeType: String,
+        relativePath: String,
+        takenAtMs: Long,
+        bytes: ByteArray,
+    ): Long {
         val uri =
             resolver.insert(
-                collection,
+                into,
                 ContentValues().apply {
                     put(MediaColumns.DISPLAY_NAME, displayName)
-                    put(MediaColumns.MIME_TYPE, MIME_TYPE)
-                    put(MediaColumns.RELATIVE_PATH, if (inWhatsAppSent) TestMediaGuard.SENT_FOLDER else TestMediaGuard.FOLDER)
-                    put(MediaColumns.DATE_TAKEN, System.currentTimeMillis())
+                    put(MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaColumns.RELATIVE_PATH, relativePath)
+                    put(MediaColumns.DATE_TAKEN, takenAtMs)
                     put(MediaColumns.IS_PENDING, 1)
                 },
             ) ?: throw IOException("MediaStore made no row")
@@ -80,46 +125,58 @@ class TestMedia(
             val published = resolver.update(uri, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
             if (published != 1) throw IOException("the row was not published")
         } catch (e: Throwable) {
-            // Our own half-made row: removing it is exactly what deleteVideo does.
+            // Our own half-made row: removing it is exactly what a delete does.
             try {
-                deleteVideo(id)
+                deleteIn(into, id)
             } catch (ignored: Exception) {
                 // The first failure is the one to report.
             }
             throw e
         }
-        return Inserted(volume, id)
+        return id
     }
 
     /**
-     * Deletes the row [mediaStoreId] when [TestMediaGuard] accepts it. Returns
-     * true when a row was deleted and false when no such row exists (it was
-     * deleted already: deleting twice is fine). Throws [TestMediaRefused], and
-     * deletes nothing, when the row is not one of this app's test videos.
+     * Deletes the video row [mediaStoreId] when [TestMediaGuard] accepts it.
+     * Returns true when a row was deleted and false when no such row exists
+     * (it was deleted already: deleting twice is fine). Throws
+     * [TestMediaRefused], and deletes nothing, when the row is not one of this
+     * app's test videos.
      */
-    fun deleteVideo(mediaStoreId: Long): Boolean {
-        val row = findRow(mediaStoreId) ?: return false
+    fun deleteVideo(mediaStoreId: Long): Boolean = deleteIn(collection, mediaStoreId)
+
+    /** [deleteVideo] for a photo of the Images collection: only own rows of `Pictures/TakeTray Test/`. */
+    fun deletePhoto(mediaStoreId: Long): Boolean = deleteIn(photoCollection, mediaStoreId)
+
+    private fun deleteIn(
+        from: Uri,
+        mediaStoreId: Long,
+    ): Boolean {
+        val row = findRow(from, mediaStoreId) ?: return false
         if (!TestMediaGuard.allowsDelete(row.relativePath, row.ownerPackage, ownPackage)) {
             throw TestMediaRefused()
         }
-        return resolver.delete(ContentUris.withAppendedId(collection, mediaStoreId), null, null) > 0
+        return resolver.delete(ContentUris.withAppendedId(from, mediaStoreId), null, null) > 0
     }
 
     /**
-     * Deletes every row in the test folder and in its WhatsApp/Sent sub-folder
-     * that this app owns (what an earlier run that crashed left behind),
-     * pending rows included. Rows in those folders that someone else owns are
-     * counted in [Cleanup.refused] and left alone.
+     * Deletes every row of both collections in the test folders (the Movies
+     * folder, its WhatsApp/Sent sub-folder and the Pictures folder) that this
+     * app owns (what an earlier run that crashed left behind), pending rows
+     * included. Rows in those folders that someone else owns are counted in
+     * [Cleanup.refused] and left alone.
      */
     fun deleteLeftovers(): Cleanup {
         var deleted = 0
         var refused = 0
-        for (folder in listOf(TestMediaGuard.FOLDER, TestMediaGuard.SENT_FOLDER)) {
-            for (row in rowsIn(folder)) {
-                if (TestMediaGuard.allowsDelete(row.relativePath, row.ownerPackage, ownPackage)) {
-                    if (deleteVideo(row.id)) deleted++
-                } else {
-                    refused++
+        for (from in listOf(collection, photoCollection)) {
+            for (folder in listOf(TestMediaGuard.FOLDER, TestMediaGuard.SENT_FOLDER, TestMediaGuard.PHOTO_FOLDER)) {
+                for (row in rowsIn(from, folder)) {
+                    if (TestMediaGuard.allowsDelete(row.relativePath, row.ownerPackage, ownPackage)) {
+                        if (deleteIn(from, row.id)) deleted++
+                    } else {
+                        refused++
+                    }
                 }
             }
         }
@@ -132,13 +189,20 @@ class TestMedia(
         val ownerPackage: String?,
     )
 
-    private fun findRow(id: Long): Row? = query("${MediaColumns._ID} = ?", arrayOf(id.toString())).firstOrNull()
+    private fun findRow(
+        from: Uri,
+        id: Long,
+    ): Row? = query(from, "${MediaColumns._ID} = ?", arrayOf(id.toString())).firstOrNull()
 
     /** The folder's rows ignoring case (as the app's own folder query does). */
-    private fun rowsIn(folder: String): List<Row> = query("${MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE", arrayOf(folder))
+    private fun rowsIn(
+        from: Uri,
+        folder: String,
+    ): List<Row> = query(from, "${MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE", arrayOf(folder))
 
     /** Pending and trashed rows included: a leftover is often one of those. */
     private fun query(
+        from: Uri,
         selection: String,
         args: Array<String>,
     ): List<Row> {
@@ -150,7 +214,7 @@ class TestMedia(
                 putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
             }
         val projection = arrayOf(MediaColumns._ID, MediaColumns.RELATIVE_PATH, MediaColumns.OWNER_PACKAGE_NAME)
-        val cursor = resolver.query(collection, projection, queryArgs, null) ?: throw IOException("MediaStore gave no cursor")
+        val cursor = resolver.query(from, projection, queryArgs, null) ?: throw IOException("MediaStore gave no cursor")
         return cursor.use { c ->
             val idColumn = c.getColumnIndexOrThrow(MediaColumns._ID)
             val pathColumn = c.getColumnIndexOrThrow(MediaColumns.RELATIVE_PATH)
@@ -171,6 +235,13 @@ class TestMedia(
 
     private companion object {
         const val MIME_TYPE = "video/mp4"
+        const val PHOTO_MIME_TYPE = "image/jpeg"
+
+        /** A small portrait JPEG, in a dark plain colour (the tile's scrim text stays readable over it). */
+        const val PHOTO_WIDTH = 96
+        const val PHOTO_HEIGHT = 128
+        const val PHOTO_JPEG_QUALITY = 90
+        val PHOTO_COLOR: Int = Color.rgb(0x2E, 0x4A, 0x6B)
     }
 }
 
@@ -188,8 +259,11 @@ object TestMediaGuard {
      */
     const val SENT_FOLDER = "Movies/TakeTray Test/WhatsApp/Sent/"
 
+    /** The photos' test folder, in the Images collection (D-209): stored like [FOLDER], under Pictures. */
+    const val PHOTO_FOLDER = "Pictures/TakeTray Test/"
+
     /**
-     * True only for a row whose folder is [FOLDER] or [SENT_FOLDER], ignoring
+     * True only for a row whose folder is [FOLDER], [SENT_FOLDER] or [PHOTO_FOLDER], ignoring
      * case (no other sub-folder, the trailing '/' and every other character as
      * written: the media provider keeps the case of a folder that already
      * exists, and its own folder query ignores case too) and whose owner is exactly
@@ -204,11 +278,15 @@ object TestMediaGuard {
         ownPackage: String,
     ): Boolean =
         relativePath != null &&
-            (relativePath.equals(FOLDER, ignoreCase = true) || relativePath.equals(SENT_FOLDER, ignoreCase = true)) &&
+            (
+                relativePath.equals(FOLDER, ignoreCase = true) ||
+                    relativePath.equals(SENT_FOLDER, ignoreCase = true) ||
+                    relativePath.equals(PHOTO_FOLDER, ignoreCase = true)
+            ) &&
             ownerPackage != null &&
             ownPackage.isNotEmpty() &&
             ownerPackage == ownPackage
 }
 
-/** [TestMedia.deleteVideo] was asked for a row that is not one of this app's test videos. */
+/** [TestMedia.deleteVideo] or [TestMedia.deletePhoto] was asked for a row that is not one of this app's test media. */
 class TestMediaRefused : SecurityException("not a TakeTray test video")

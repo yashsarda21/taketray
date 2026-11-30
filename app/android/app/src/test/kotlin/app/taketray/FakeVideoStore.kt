@@ -16,8 +16,11 @@ import java.io.FileNotFoundException
 import org.robolectric.Robolectric
 
 /**
- * A small in-memory video table standing in for Android's media provider in the
- * [TestMedia] tests. It answers only the selections TestMedia makes
+ * A small in-memory media table standing in for Android's media provider in the
+ * [TestMedia] tests. A row belongs to one collection, `video` or `images` (the
+ * second segment of the address it was made at, as the real provider's tables
+ * are); a query, an update or a delete sees only its own collection's rows.
+ * It answers only the selections TestMedia makes
  * (`_id = ?`, `relative_path = ?` and `relative_path = ? COLLATE NOCASE`) and fails the test on any other; like the
  * real provider it hides IS_PENDING rows unless the query asks to include them,
  * and it records the owner of an inserted row as [callerPackage] (the real one
@@ -31,6 +34,7 @@ class FakeVideoStore : ContentProvider() {
         val values: ContentValues,
         val owner: String?,
         val file: File,
+        val collection: String = VIDEO,
     ) {
         val path: String? get() = values.getAsString(MediaColumns.RELATIVE_PATH)
         val pending: Boolean get() = values.getAsInteger(MediaColumns.IS_PENDING) == 1
@@ -45,7 +49,7 @@ class FakeVideoStore : ContentProvider() {
         events += "insert"
         insertError?.let { throw it }
         if (insertReturnsNull) return null
-        return ContentUris.withAppendedId(uri, add(values!!, callerPackage).id)
+        return ContentUris.withAppendedId(uri, add(values!!, callerPackage, collectionOf(uri)).id)
     }
 
     override fun openFile(
@@ -69,7 +73,7 @@ class FakeVideoStore : ContentProvider() {
         selectionArgs: Array<out String>?,
     ): Int {
         events += "update"
-        val row = rows[ContentUris.parseId(uri)] ?: return 0
+        val row = rows[ContentUris.parseId(uri)]?.takeIf { it.collection == collectionOf(uri) } ?: return 0
         row.values.putAll(values!!)
         return 1
     }
@@ -80,7 +84,9 @@ class FakeVideoStore : ContentProvider() {
         selectionArgs: Array<out String>?,
     ): Int {
         events += "delete"
-        return if (rows.remove(ContentUris.parseId(uri)) != null) 1 else 0
+        val id = ContentUris.parseId(uri)
+        if (rows[id]?.collection != collectionOf(uri)) return 0
+        return if (rows.remove(id) != null) 1 else 0
     }
 
     override fun query(
@@ -101,11 +107,12 @@ class FakeVideoStore : ContentProvider() {
         val selection = queryArgs!!.getString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION)
         val value = queryArgs.getStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS)!!.single()
         val includePending = queryArgs.getInt(MediaStore.QUERY_ARG_MATCH_PENDING) == MediaStore.MATCH_INCLUDE
+        val ofCollection = rows.values.filter { it.collection == collectionOf(uri) }
         val matching =
             when (selection) {
-                "${MediaColumns._ID} = ?" -> rows.values.filter { it.id.toString() == value }
-                "${MediaColumns.RELATIVE_PATH} = ?" -> rows.values.filter { it.path == value }
-                "${MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE" -> rows.values.filter { it.path.equals(value, ignoreCase = true) }
+                "${MediaColumns._ID} = ?" -> ofCollection.filter { it.id.toString() == value }
+                "${MediaColumns.RELATIVE_PATH} = ?" -> ofCollection.filter { it.path == value }
+                "${MediaColumns.RELATIVE_PATH} = ? COLLATE NOCASE" -> ofCollection.filter { it.path.equals(value, ignoreCase = true) }
                 else -> throw AssertionError("unexpected selection: $selection")
             }.filter { includePending || !it.pending }
         val columns = projection!!.toList()
@@ -128,7 +135,13 @@ class FakeVideoStore : ContentProvider() {
 
     override fun getType(uri: Uri): String? = null
 
+    /** `video` or `images`: the second segment of `content://media/<volume>/<collection>/media`. */
+    private fun collectionOf(uri: Uri): String = uri.pathSegments[1]
+
     companion object {
+        const val VIDEO = "video"
+        const val IMAGES = "images"
+
         /** The package the provider records as the owner of an inserted row. */
         var callerPackage = "app.taketray.dev"
 
@@ -152,14 +165,15 @@ class FakeVideoStore : ContentProvider() {
 
         private var nextId = 100L
 
-        /** Adds a row as if [owner] had made it. */
+        /** Adds a row as if [owner] had made it, to [collection] ([VIDEO] or [IMAGES]). */
         fun add(
             values: ContentValues,
             owner: String?,
+            collection: String = VIDEO,
         ): Row {
             val id = nextId++
-            val file = File.createTempFile("fake-video-$id", ".mp4").apply { deleteOnExit() }
-            return Row(id, ContentValues(values), owner, file).also { rows[id] = it }
+            val file = File.createTempFile("fake-media-$id", ".bin").apply { deleteOnExit() }
+            return Row(id, ContentValues(values), owner, file, collection).also { rows[id] = it }
         }
 
         /** Registers a fresh provider for the media authority and clears the table and the recordings. */

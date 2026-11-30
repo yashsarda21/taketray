@@ -6,8 +6,9 @@ import org.junit.Test
 
 /**
  * The delete rule (D-77) as a pure function: a row may be deleted only when it
- * is in exactly `Movies/TakeTray Test/` or its one sub-folder `WhatsApp/Sent/`
- * (Phase 7's hidden-folder test) and owned by this very app.
+ * is in exactly `Movies/TakeTray Test/`, its one sub-folder `WhatsApp/Sent/`
+ * (Phase 7's hidden-folder test) or the photos' own `Pictures/TakeTray Test/`
+ * (D-209), and owned by this very app.
  */
 class TestMediaGuardTest {
     private val own = "app.taketray.dev"
@@ -135,5 +136,55 @@ class TestMediaGuardTest {
         // No leading slash, one trailing slash: how RELATIVE_PATH is stored and
         // how the Dart tests name it (Movies/TakeTray Test).
         assertTrue(TestMediaGuard.FOLDER == "Movies/TakeTray Test/")
+    }
+
+    // ---- the photos' folder (D-209) ----
+
+    private val photoFolder = "Pictures/TakeTray Test/"
+
+    @Test
+    fun `PHOTO_FOLDER accepts Pictures slash TakeTray Test in any case and nothing else`() {
+        assertTrue(TestMediaGuard.allowsDelete(photoFolder, own, own))
+        assertTrue(TestMediaGuard.allowsDelete("pictures/taketray test/", own, own))
+        assertTrue(TestMediaGuard.allowsDelete("PICTURES/TAKETRAY TEST/", own, own))
+        assertTrue(TestMediaGuard.allowsDelete("Pictures/Taketray Test/", own, own))
+        for (other in listOf(
+            "Pictures/TakeTray Test",
+            "Pictures/TakeTray Test//",
+            " Pictures/TakeTray Test/",
+            "/Pictures/TakeTray Test/",
+            "Pictures/TakeTray Test/sub/",
+            "Pictures/TakeTray Test/WhatsApp/Sent/",
+            "Pictures/TakeTray Test2/",
+            "Pictures/TakeTray Tests/",
+            "Pictures/",
+            "Pictures/Movies/TakeTray Test/",
+            "DCIM/TakeTray Test/",
+            "Pictures/TakeTray Test/../Camera/",
+        )) {
+            assertFalse("folder '$other'", TestMediaGuard.allowsDelete(other, own, own))
+        }
+    }
+
+    @Test
+    fun `Pictures slash TakeTray is refused (it is TakeTray Dev's real copy folder, not the test folder)`() {
+        assertFalse(TestMediaGuard.allowsDelete("Pictures/TakeTray/", own, own))
+        assertFalse(TestMediaGuard.allowsDelete("pictures/taketray/", own, own))
+        assertFalse(TestMediaGuard.allowsDelete("Pictures/TakeTray/Goa/", own, own))
+        assertFalse(TestMediaGuard.allowsDelete("Movies/TakeTray/", own, own))
+    }
+
+    @Test
+    fun `the photos' folder is refused for another owner, the release app or none`() {
+        assertFalse(TestMediaGuard.allowsDelete(photoFolder, "com.sec.android.gallery3d", own))
+        assertFalse(TestMediaGuard.allowsDelete(photoFolder, "app.taketray", own))
+        assertFalse(TestMediaGuard.allowsDelete(photoFolder, null, own))
+        assertFalse(TestMediaGuard.allowsDelete("PICTURES/TAKETRAY TEST/", "app.taketray", own))
+        assertFalse(TestMediaGuard.allowsDelete(photoFolder, "", ""))
+    }
+
+    @Test
+    fun `the photo folder constant is the one MediaStore stores`() {
+        assertTrue(TestMediaGuard.PHOTO_FOLDER == "Pictures/TakeTray Test/")
     }
 }
