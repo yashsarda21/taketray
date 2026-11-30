@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:taketray_ui/src/components/badges.dart';
+import 'package:taketray_ui/src/components/coach_overlay.dart';
 import 'package:taketray_ui/src/components/glass.dart';
 import 'package:taketray_ui/src/theme/tt_metrics.dart';
 import 'package:taketray_ui/src/theme/tt_theme_data.dart';
@@ -12,6 +13,7 @@ class TtNavItem {
     required this.label,
     this.badgeCount = 0,
     this.badgeSemanticLabel,
+    this.coachId,
   });
 
   /// The glyph; the pill draws it filled while the item is selected.
@@ -28,6 +30,18 @@ class TtNavItem {
   /// (the package composes no words, D-81) and it must begin with the tab's
   /// name, because it replaces it; null to say [label].
   final String? badgeSemanticLabel;
+
+  /// With an id, this destination is a [TtCoachTarget] of that id for the
+  /// practice guide, read as its label (with the badge's, when shown) and
+  /// selected by a double-tap. Null builds it as it always was.
+  final String? coachId;
+
+  /// What a screen reader says for it: [badgeSemanticLabel] while the badge
+  /// shows, else [label].
+  String get semanticLabel {
+    final badgeLabel = badgeSemanticLabel;
+    return badgeCount > 0 && badgeLabel != null ? badgeLabel : label;
+  }
 }
 
 /// The floating glass navigation pill of the main tabs.
@@ -108,19 +122,34 @@ class TtNavPill extends StatelessWidget {
                 spacing: tt.spacing.xxs,
                 children: [
                   for (var i = 0; i < items.length; i++)
-                    Expanded(
-                      child: _NavItemView(
-                        item: items[i],
-                        selected: i == currentIndex,
-                        onTap: () => onSelected(i),
-                      ),
-                    ),
+                    Expanded(child: _coached(i)),
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// Item [i], as the practice guide's target when it has a coach id.
+  Widget _coached(int i) {
+    final item = items[i];
+    final view = _NavItemView(
+      item: item,
+      selected: i == currentIndex,
+      onTap: () => onSelected(i),
+    );
+    final id = item.coachId;
+    if (id == null) return view;
+    return TtCoachTarget(
+      id: id,
+      radius: TtMetrics.navItemRadius,
+      proxy: TtCoachProxy(
+        label: item.semanticLabel,
+        onActivate: () => onSelected(i),
+      ),
+      child: view,
     );
   }
 }
@@ -140,10 +169,7 @@ class _NavItemView extends StatelessWidget {
         ? scheme.onPrimaryContainer
         : scheme.onSurfaceVariant;
     final radius = BorderRadius.circular(TtMetrics.navItemRadius);
-    final badgeLabel = item.badgeSemanticLabel;
-    final label = item.badgeCount > 0 && badgeLabel != null
-        ? badgeLabel
-        : item.label;
+    final label = item.semanticLabel;
 
     return Semantics(
       container: true,

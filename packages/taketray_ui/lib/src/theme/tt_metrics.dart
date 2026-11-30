@@ -2735,4 +2735,62 @@ abstract final class TtMetrics {
   /// The still outer ring's opacity at reduced motion.
   // guide.css: .gd.rm .gd-hole { 0 0 0 3px glow, 0 0 0 7px glow 38% }
   static const double coachStillRingOpacity = 0.38;
+
+  // ---- The practice guide's overlay (D-216, `guide.css`, the handoff) ----
+
+  /// The dim's opacity in the light theme.
+  // guide.css: .gd { --gd-scrim: rgba(0, 0, 0, .62) }
+  static const double coachScrimLight = 0.62;
+
+  /// The dim's opacity in the dark theme.
+  // guide.css: .rh-dark .gd { --gd-scrim: rgba(0, 0, 0, .70) }
+  static const double coachScrimDark = 0.70;
+
+  /// The dim's opacity in the tag player and on All done, so the clip stays
+  /// watchable.
+  // guide.css: .gd.light { --gd-scrim: rgba(0, 0, 0, .38) }
+  static const double coachScrimVideo = 0.38;
+
+  /// How far out the ring starts when the hole pops onto a new control.
+  // guide.css: @keyframes gdPop { from { box-shadow: 0 0 0 10px … 0% … } }
+  static const double coachPopSpread = 10;
+
+  /// The note's scale at the top of a nudge.
+  // guide.css: @keyframes gdNudge { 40% { transform: scale(1.03); } }
+  static const double coachNudgeScale = 1.03;
+
+  /// Where in the nudge the note is largest.
+  // guide.css: @keyframes gdNudge { 40% { transform: scale(1.03); } }
+  static const double coachNudgeScalePeakAt = 0.4;
+
+  /// The length of the nudge's scale, in milliseconds.
+  // guide.css: .gd-note.nudge { animation: gdNudge 240ms … }
+  static const double coachNudgeMillis = 240;
+
+  /// How long the nudge's outline stays (and the halo's flash lasts), in
+  /// milliseconds.
+  // practice-guide.md Motion: "a 3 dp marigold outline for 600 ms";
+  // guide.css: .gd.nudging .gd-hole::after { animation: gdFlash 600ms }
+  static const double coachNudgeOutlineMillis = 600;
+
+  /// How far past the ring the halo flashes on a nudge.
+  // guide.css: @keyframes gdFlash { 35% { 0 0 0 8px … 70% … } }
+  static const double coachFlashSpread = 8;
+
+  /// The flash's opacity at its widest.
+  // guide.css: @keyframes gdFlash { 35% { 0 0 0 8px … 70% … } }
+  static const double coachFlashOpacity = 0.7;
+
+  /// Where in the flash it is widest.
+  // guide.css: @keyframes gdFlash { 35% { … } }
+  static const double coachFlashPeakAt = 0.35;
+
+  /// How far the note moves as it comes in.
+  // guide.css: @keyframes gdIn { from { transform: translateY(-8px) } };
+  // practice-guide.md Motion: "moves 8 dp toward the control"
+  static const double coachNoteEnterOffset = 8;
+
+  /// The note's fade at reduced motion, in milliseconds.
+  // practice-guide.md Motion: "Notes: fade only, 150 ms"
+  static const double coachReducedFadeMillis = 150;
 }

@@ -116,6 +116,12 @@ const Map<String, String> _notInCatalogue = {
   'TtClipMark': 'data for TtClipTile.mark; shown in the TtClipTile use cases',
   'TtCoachPlacement':
       'result of placeCoachNote (where the note goes), not a widget',
+  'TtCoachProxy':
+      'data for TtCoachTarget.proxy (what TalkBack hears for a lit control); '
+      'shown in the TtCoachOverlay use cases',
+  'TtCoachTargets':
+      'the registry TtCoachScope gives its targets, not a widget; shown in '
+      'the TtCoachOverlay use cases',
   'TtDateRangeCalendarLabels':
       'words for TtDateRangeCalendar; set in its use cases',
   'TtDateRangeCalendarController':

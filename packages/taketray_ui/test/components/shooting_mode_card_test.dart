@@ -1174,4 +1174,73 @@ void main() {
       await expectTtAccessible(tester);
     });
   }
+
+  group('TtShootingModeCard, the practice guide', () {
+    Widget coached({
+      required bool on,
+      required ValueChanged<bool> onChanged,
+      TtCoachTargets? targets,
+      String? coachId = 'guide.switch',
+    }) {
+      final card = Center(
+        child: SizedBox(
+          width: 328,
+          child: TtShootingModeCard(
+            on: on,
+            title: 'Shooting mode',
+            subtitle: 'Since 9:41 AM',
+            semanticLabel: on ? 'Shooting mode, on' : 'Shooting mode, off',
+            switchSemanticLabel: 'Shooting mode',
+            onChanged: onChanged,
+            switchCoachId: coachId,
+          ),
+        ),
+      );
+      return targets == null
+          ? card
+          : TtCoachScope(targets: targets, child: card);
+    }
+
+    testWidgets('switchCoachId registers the switch, proxy "Shooting mode", '
+        'toggled', (tester) async {
+      final targets = TtCoachTargets();
+      addTearDown(targets.dispose);
+      final changes = <bool>[];
+      for (final on in [false, true]) {
+        await tester.pumpWidget(
+          ttTestApp(
+            coached(on: on, onChanged: changes.add, targets: targets),
+            disableAnimations: true,
+          ),
+        );
+        final root = tester.renderObject<RenderBox>(find.byType(Scaffold));
+        final found = targets.find('guide.switch', root);
+        expect(found, isNotNull);
+        expect(found!.rect, tester.getRect(find.byType(TtSwitch)));
+        // The switch's 48 dp target is a stadium.
+        expect(found.radius, 24);
+        expect(found.proxy?.label, 'Shooting mode');
+        expect(found.proxy?.toggled, on);
+        expect(found.proxy?.enabled, isTrue);
+        found.proxy!.onActivate!();
+        expect(changes.last, !on);
+      }
+    });
+
+    testWidgets('no coach id: unchanged (characterization)', (tester) async {
+      // Recorded green before switchCoachId existed: the switch sits straight
+      // in the card's first row, with nothing between them.
+      for (final on in [false, true]) {
+        await tester.pumpWidget(
+          ttTestApp(_card(on: on), disableAnimations: true),
+        );
+        Widget? parent;
+        tester.element(find.byType(TtSwitch)).visitAncestorElements((e) {
+          parent = e.widget;
+          return false;
+        });
+        expect(parent, isA<Row>(), reason: 'on: $on');
+      }
+    });
+  });
 }

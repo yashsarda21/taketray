@@ -40,6 +40,7 @@ class TtColors {
     required this.shootingTint,
     required this.coachGlow,
     required this.coachStepInk,
+    required this.coachScrim,
   });
 
   /// The TakeTray colours for [scheme] (light or dark by its brightness).
@@ -113,6 +114,9 @@ class TtColors {
       // guide.css: .gd { --gd-ink: #825500 }, and .rh-dark .gd-dots i.on the
       // same: the light scheme's tertiary in both themes.
       coachStepInk: ttLightScheme.tertiary,
+      // guide.css: .gd { --gd-scrim: rgba(0, 0, 0, …) }: black; the overlay
+      // gives it its opacity (TtMetrics.coachScrimLight and the others).
+      coachScrim: const Color(0xFF000000),
     );
   }
 
@@ -218,6 +222,10 @@ class TtColors {
   /// The practice guide's current-step dot on a note: #825500 in both themes.
   final Color coachStepInk;
 
+  /// The base colour of the practice guide's dim: black. The overlay gives it
+  /// its opacity.
+  final Color coachScrim;
+
   /// Linearly interpolates every colour between this and [other].
   TtColors lerp(TtColors other, double t) {
     final a = this;
@@ -256,6 +264,7 @@ class TtColors {
       shootingTint: mix(a.shootingTint, b.shootingTint),
       coachGlow: mix(a.coachGlow, b.coachGlow),
       coachStepInk: mix(a.coachStepInk, b.coachStepInk),
+      coachScrim: mix(a.coachScrim, b.coachScrim),
     );
   }
 }

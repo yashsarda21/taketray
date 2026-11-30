@@ -15,6 +15,7 @@ export 'src/components/brand_mark.dart';
 export 'src/components/buttons.dart';
 export 'src/components/clip_tile.dart';
 export 'src/components/coach_note.dart';
+export 'src/components/coach_overlay.dart';
 export 'src/components/date_range_calendar.dart';
 export 'src/components/date_range_picker.dart';
 export 'src/components/dialog.dart';

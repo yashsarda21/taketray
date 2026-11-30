@@ -299,4 +299,64 @@ void main() {
       });
     }
   });
+
+  testWidgets('primaryCoachId registers the primary button', (tester) async {
+    final targets = TtCoachTargets();
+    addTearDown(targets.dispose);
+    var primary = 0;
+    await tester.pumpWidget(
+      ttTestApp(
+        TtCoachScope(
+          targets: targets,
+          child: TtTagDone(
+            title: 'All done!',
+            body: '5 clips sorted. Nice work.',
+            rows: _rows,
+            primaryLabel: 'See your reels',
+            onPrimary: () => primary++,
+            secondaryLabel: 'Back to To tag',
+            onSecondary: () {},
+            primaryCoachId: 'guide.seeReels',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final root = tester.renderObject<RenderBox>(find.byType(Scaffold));
+    final found = targets.find('guide.seeReels', root);
+    expect(found, isNotNull);
+    final button = find.ancestor(
+      of: find.text('See your reels'),
+      matching: find.byType(TtButton),
+    );
+    expect(found!.rect, tester.getRect(button));
+    // A stadium: half the large button's height.
+    expect(found.radius, TtMetrics.buttonMinHeightLarge / 2);
+    expect(found.proxy?.label, 'See your reels');
+    expect(found.proxy?.toggled, isNull);
+    found.proxy!.onActivate!();
+    expect(primary, 1);
+  });
+
+  testWidgets('no primaryCoachId: unchanged (characterization)', (
+    tester,
+  ) async {
+    // Recorded green before primaryCoachId existed: the primary button sits
+    // straight in the content's column.
+    await tester.pumpWidget(ttTestApp(_done()));
+    await tester.pumpAndSettle();
+    Widget? parent;
+    tester
+        .element(
+          find.ancestor(
+            of: find.text('See your reels'),
+            matching: find.byType(TtButton),
+          ),
+        )
+        .visitAncestorElements((e) {
+          parent = e.widget;
+          return false;
+        });
+    expect(parent, isA<Column>());
+  });
 }
