@@ -2,17 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
-import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/editors/view_models/copy_job_controller.dart';
+import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
-import 'package:taketray/features/editors/views/mark_status_dialog.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
@@ -22,11 +22,6 @@ import 'package:taketray_ui/taketray_ui.dart';
 // Ids, the editor's enum name and error types only, never a reel or folder
 // name (D-10).
 final Logger _log = Logger('doneEditing');
-
-/// How long after Done editing "Mark {name} as Published?" is offered
-/// (`app.js`: `confirmDoneEditing`, 900 ms): the snack is read first.
-// style-check: allow a wait before a question, not motion
-const Duration publishedOfferDelay = Duration(milliseconds: 900);
 
 /// The reels whose Done editing is being asked or run, per app (container):
 /// a second call while one runs (a double tap, the reminder's tap while the
@@ -52,11 +47,15 @@ final Expando<Set<int>> _asking = Expando('doneEditing');
 ///   Nothing is deleted.", **Not yet** and **Done editing**. Done: "Done
 ///   editing {name}".
 ///
-/// Then, after [publishedOfferDelay], "Mark {name} as Published?" unless
-/// [suggestPublished] is false (the storage screen, Task 13) or the reel is
-/// Published already (`showMarkStatusDialogIn` checks when it is due). The
-/// wait and the question outlive the page: they use the root navigator and
-/// the container, never [ref] (D-126).
+/// Then "Mark {name} as Published?" is armed (`StatusOffers.offerPublished`,
+/// with the location where Done editing ended) unless [suggestPublished] is
+/// false (the storage screen, Task 13). It is asked after
+/// [publishedOfferDelay] if the person is still at that location with
+/// nothing open, and the reel is not Published already
+/// (`showMarkStatusDialogIn` checks when it is due); anything that moves
+/// first drops it (D-212, D-213). The wait and the question outlive the
+/// page: they use the router, the root navigator and the container, never
+/// [ref] (D-126).
 ///
 /// **Any** error of `EditSessionService.doneEditing` (copies it could not
 /// delete, a copy job not cleared yet, the bridge) says "Couldn't delete the
@@ -76,6 +75,8 @@ Future<void> showDoneEditingDialog(
   bool sayWhenCopying = false,
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
+  // Looked up now: the page that asked may be gone when Done editing ends.
+  final router = suggestPublished ? GoRouter.of(context) : null;
   final asking = _asking[container] ??= <int>{};
   if (!asking.add(reelId)) return;
   final NavigatorState? navigator;
@@ -84,19 +85,11 @@ Future<void> showDoneEditingDialog(
   } finally {
     asking.remove(reelId);
   }
-  if (navigator == null || !suggestPublished) return;
-  await Future<void>.delayed(publishedOfferDelay);
+  if (navigator == null || router == null) return;
   try {
-    // The navigator's own context has no navigator above it; the overlay is
-    // below it.
-    final overlay = navigator.overlay;
-    if (!navigator.mounted || overlay == null) return;
-    await showMarkStatusDialogIn(
-      overlay.context,
-      container,
-      reelId,
-      ReelStatus.published,
-    );
+    container
+        .read(statusOffersProvider)
+        .offerPublished(reelId, router: router, navigator: navigator);
   } on Object catch (error) {
     _log.warning('The Published offer failed: ${error.runtimeType}');
   }

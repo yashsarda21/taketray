@@ -13,12 +13,15 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/editors/view_models/editor_choices.dart';
+import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/editor_missing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_sheet.dart';
 import 'package:taketray/platform/editors_bridge.dart';
+import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../support/accessibility.dart';
+import '../../support/lifecycle_steps.dart';
 import '../../support/pump_screen.dart';
 import '../../support/reel_videos.dart';
 import '../../support/test_app.dart';
@@ -82,8 +85,9 @@ void main() {
   setUp(() => outcomes = []);
 
   /// Opens the editor sheet for [ids] from a plain host page (a button that
-  /// calls `showEditorSheet`, as the reel page does). With [allClips] the
-  /// sheet is the whole reel's.
+  /// calls `showEditorSheet`, as the reel page does), at the reel's own
+  /// location (`/reels/<id>`), where the Ready question is asked (D-213).
+  /// With [allClips] the sheet is the whole reel's.
   Future<void> openSheet(
     WidgetTester tester,
     Reel reel,
@@ -122,6 +126,7 @@ void main() {
       textScale: textScale,
       brightness: brightness,
       settle: false,
+      location: Routes.reel(reel.id),
     );
     await settleApp(tester);
     await tester.tap(find.text('Open the sheet'));
@@ -160,10 +165,24 @@ void main() {
     await settleApp(tester);
   }
 
-  /// Lets the offer of "Mark as Ready to edit" (1.3 s after a send) run its
-  /// course, so no timer is left pending when a test ends.
+  /// Lets the Ready to edit question's window close (no editor came to the
+  /// front within `editorFrontWindow`, D-213), so no timer is left pending
+  /// when a test ends.
   Future<void> flushOffer(WidgetTester tester) async {
-    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(editorFrontWindow + const Duration(milliseconds: 100));
+    await settleApp(tester);
+  }
+
+  /// The question waiting in the app's container, or null.
+  PendingStatusOffer? pendingOffer(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.text(_hostMarker, skipOffstage: false)),
+        listen: false,
+      ).read(statusOffersProvider).pending;
+
+  /// The editor takes the front and TakeTray comes back to the host page.
+  Future<void> backFromEditor(WidgetTester tester) async {
+    await roundTripToEditor(tester);
     await settleApp(tester);
   }
 
@@ -506,8 +525,8 @@ void main() {
         expect(await real(tester, () => sessions().sessionOf(goa.id)), isNull);
         // The habit from before is untouched.
         expect(await storedLastEditor(tester), EditorPick.vn);
-        await tester.pump(const Duration(milliseconds: 1500));
-        await settleApp(tester);
+        expect(pendingOffer(tester), isNull);
+        await backFromEditor(tester);
         expect(find.textContaining('Mark Goa'), findsNothing);
       });
 
@@ -1377,9 +1396,12 @@ void main() {
     });
 
     group('the Ready to edit offer', () {
-      testApp('a Collecting reel: 1.3 s after the send, not before', (
-        tester,
-      ) async {
+      // Asked on the return from the editor (D-212, D-213); until D-213 it
+      // came 1.3 s after the send by a timer. These tests were rewritten
+      // from that timer to `roundTripToEditor` (a characterization change,
+      // recorded in D-213).
+      testApp('a Collecting reel: asked on the return from the editor, not '
+          'before', (tester) async {
         final (goa, ids) = await twoClips(tester);
         await openSheet(tester, goa, ids);
 
@@ -1389,19 +1411,20 @@ void main() {
         await tester.runAsync(settle);
         await tester.pump();
         expect(find.text(_hostMarker), findsOneWidget);
+        final pending = pendingOffer(tester);
+        expect(pending?.reelId, goa.id);
+        expect(pending?.status, ReelStatus.ready);
+        // CapCut with videos only starts no photo copy.
+        expect(pending?.copyJobId, isNull);
 
-        Future<void> waitMs(int ms) async {
-          for (var gone = 0; gone < ms; gone += 100) {
-            await tester.pump(const Duration(milliseconds: 100));
-            await tester.runAsync(settle);
-          }
+        // The old timer's 1.3 s go by with TakeTray in front: nothing.
+        for (var gone = 0; gone < 1500; gone += 100) {
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.runAsync(settle);
         }
-
-        await waitMs(1100);
         expect(find.textContaining('Mark Goa'), findsNothing);
 
-        await waitMs(400);
-        await settleApp(tester);
+        await backFromEditor(tester);
         expect(find.text('Mark Goa as Ready to edit?'), findsOneWidget);
         expect(
           find.text(
@@ -1417,12 +1440,11 @@ void main() {
           final (goa, ids) = await twoClips(tester, status: status);
           await openSheet(tester, goa, ids);
           await tapRow(tester, 'Instagram Edits');
+          expect(find.text('Sent 2 clips to Instagram Edits'), findsOneWidget);
 
-          await tester.pump(const Duration(milliseconds: 1500));
-          await settleApp(tester);
+          await backFromEditor(tester);
 
           expect(find.textContaining('Mark Goa'), findsNothing);
-          expect(find.text('Sent 2 clips to Instagram Edits'), findsOneWidget);
         });
       }
 
@@ -1432,8 +1454,7 @@ void main() {
         final (goa, ids) = await twoClips(tester);
         await openSheet(tester, goa, ids);
         await tapRow(tester, 'CapCut');
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         await tester.tap(find.text('Mark as Ready to edit'));
         await settleApp(tester);
@@ -1450,8 +1471,7 @@ void main() {
         final (goa, ids) = await twoClips(tester);
         await openSheet(tester, goa, ids);
         await tapRow(tester, 'CapCut');
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         await tester.tap(find.text('Not now'));
         await settleApp(tester);
@@ -1464,7 +1484,7 @@ void main() {
         expect(find.text('Marked as Ready to edit'), findsNothing);
       });
 
-      testApp('a reel whose status changed during the wait gets no offer', (
+      testApp('a reel whose status changed while away gets no offer', (
         tester,
       ) async {
         final (goa, ids) = await twoClips(tester);
@@ -1472,13 +1492,12 @@ void main() {
         await tapRow(tester, 'CapCut');
 
         await real(tester, () => reels.setStatus(goa.id, ReelStatus.ready));
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         expect(find.textContaining('Mark Goa'), findsNothing);
       });
 
-      testApp('a reel deleted during the wait gets no offer and no error', (
+      testApp('a reel deleted while away gets no offer and no error', (
         tester,
       ) async {
         final (goa, ids) = await twoClips(tester);
@@ -1486,11 +1505,46 @@ void main() {
         await tapRow(tester, 'CapCut');
 
         await real(tester, () => reels.delete(goa.id));
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         expect(find.textContaining('Mark '), findsNothing);
         expect(tester.takeException(), isNull);
+      });
+
+      testApp('the editor never came to the front: no offer', (tester) async {
+        final (goa, ids) = await twoClips(tester);
+        await openSheet(tester, goa, ids);
+        await tapRow(tester, 'Instagram Edits');
+
+        await flushOffer(tester);
+        expect(pendingOffer(tester), isNull);
+        await backFromEditor(tester);
+
+        expect(find.textContaining('Mark Goa'), findsNothing);
+      });
+
+      testApp('VN and Other app… never arm a question', (tester) async {
+        h.editors.allow({'shareWithChooser'});
+        final (goa, ids) = await twoClips(tester);
+
+        await openSheet(tester, goa, ids);
+        await tapRow(tester, 'VN');
+        expect(outcomes, [EditorSheetOutcome.openedVn]);
+        expect(pendingOffer(tester), isNull);
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await settleApp(tester);
+
+        await tester.tap(find.text('Open the sheet'));
+        await settleApp(tester);
+        await tapRow(tester, 'Other app…');
+        expect(outcomes, [
+          EditorSheetOutcome.openedVn,
+          EditorSheetOutcome.shared,
+        ]);
+        expect(pendingOffer(tester), isNull);
+
+        await backFromEditor(tester);
+        expect(find.textContaining('Mark Goa'), findsNothing);
       });
     });
 
@@ -1774,8 +1828,8 @@ void main() {
       // The sheet is closed; the host page stays; no status question.
       expect(find.byType(TtSheet), findsNothing);
       expect(find.text(_hostMarker), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1500));
-      await settleApp(tester);
+      expect(pendingOffer(tester), isNull);
+      await backFromEditor(tester);
       expect(find.textContaining('Mark Goa'), findsNothing);
       expect(find.byType(TtSnack), findsNothing);
     });

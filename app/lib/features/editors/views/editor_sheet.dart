@@ -6,15 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
-import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
-import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/editor_choices.dart';
+import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/editor_missing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
-import 'package:taketray/features/editors/views/mark_status_dialog.dart';
 import 'package:taketray/features/editors/views/open_share.dart';
 import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
 import 'package:taketray/features/reels/views/sheet_failure.dart';
@@ -28,12 +26,6 @@ import 'package:taketray_ui/taketray_ui.dart';
 
 // Ids, counts, the editor's enum name and error types only (D-10).
 final Logger _log = Logger('editorSheet');
-
-/// How long after a send the "Mark as Ready to edit" offer waits
-/// (`app.js`: `pickEditor`, 1300 ms): the user is in the editor by then, and
-/// sees the question when they come back.
-// style-check: allow a wait before a question, not motion
-const Duration _readyOfferDelay = Duration(milliseconds: 1300);
 
 /// What a row of the sheet decided.
 sealed class _Chosen {
@@ -86,8 +78,8 @@ enum EditorSheetOutcome {
   /// Dragged away, tapped away or Back: nothing happened.
   dismissed,
 
-  /// CapCut or Instagram Edits got the originals; the snack and the Ready to
-  /// edit offer are already on their way.
+  /// CapCut or Instagram Edits got the originals; the snack is on its way
+  /// and the Ready to edit question waits for the return (D-213).
   sent,
 
   /// VN: the space check was pushed.
@@ -139,12 +131,15 @@ extension EditorSheetOutcomePicked on EditorSheetOutcome {
 ///   copies in the session's folder, in the same tap (D-207): "Sent 8 clips
 ///   to CapCut. Add the 2 photos from Pictures › TakeTray", or "Couldn't
 ///   copy the photos…" when the copy cannot start. **Sent**: the sheet
-///   closes, the reel's page shows "Sent {n} clips to {editor}", and 1.3 s
-///   later "Mark {name} as Ready to edit?" is offered, only when the reel is
-///   still Collecting. No route is popped: the page that opened the sheet
-///   decides where to go. **Not installed**: the "isn't installed" dialog, the
-///   sheet stays and asks the phone again. **Failed** (or a share that
-///   throws): "Couldn't open {editor}. Try again." in the sheet, which stays.
+///   closes, the reel's page shows "Sent {n} clips to {editor}", and "Mark
+///   {name} as Ready to edit?" is armed (`StatusOffers.offerReadyOnReturn`,
+///   with the photo copy job if one started): it is asked when the person
+///   comes back from the editor to the reel's page, only when the reel is
+///   still Collecting (D-212, D-213). No route is popped: the page that
+///   opened the sheet decides where to go. **Not installed**: the "isn't
+///   installed" dialog, the sheet stays and asks the phone again.
+///   **Failed** (or a share that throws): "Couldn't open {editor}. Try
+///   again." in the sheet, which stays.
 /// - **VN** closes the sheet and pushes the space check
 ///   (`Routes.copySpaceOf`); nothing is written yet.
 /// - **Other app…** closes the sheet and opens Android's share menu
@@ -234,7 +229,16 @@ Future<EditorSheetOutcome> showEditorSheet(
                 milliseconds: TtMetrics.snackDurationWithActionMillis.round(),
               ),
       );
-      unawaited(_offerReady(navigator, container, reelId));
+      // The question belongs to the send, not to the page that opened the
+      // sheet (the selection dock is gone by the return).
+      container
+          .read(statusOffersProvider)
+          .offerReadyOnReturn(
+            reelId,
+            router: router,
+            navigator: navigator,
+            copyJobId: outcome.photoCopyJobId,
+          );
       return EditorSheetOutcome.sent;
   }
 }
@@ -293,33 +297,6 @@ Future<void> _rememberPick(ProviderContainer container, EditorPick pick) async {
     await container.read(phoneStateRepositoryProvider).recordLastEditor(pick);
   } on Object catch (error) {
     _log.warning('Storing the last editor failed: ${error.runtimeType}');
-  }
-}
-
-/// After [_readyOfferDelay], offers "Mark {name} as Ready to edit?" when the
-/// reel is still Collecting. It never throws: the app may be gone by then.
-Future<void> _offerReady(
-  NavigatorState navigator,
-  ProviderContainer container,
-  int reelId,
-) async {
-  await Future<void>.delayed(_readyOfferDelay);
-  try {
-    if (!navigator.mounted) return;
-    final reel = await container.read(reelsRepositoryProvider).getById(reelId);
-    if (reel == null || reel.status != ReelStatus.collecting) return;
-    // The navigator's own context has no navigator above it; the overlay is
-    // below it.
-    final overlay = navigator.overlay;
-    if (!navigator.mounted || overlay == null) return;
-    await showMarkStatusDialogIn(
-      overlay.context,
-      container,
-      reelId,
-      ReelStatus.ready,
-    );
-  } on Object catch (error) {
-    _log.warning('The Ready to edit offer failed: ${error.runtimeType}');
   }
 }
 

@@ -119,6 +119,11 @@ GoRouter routerOf(WidgetTester tester) =>
 /// is in the app; the To tag tab (with its play and skipped routes) shows
 /// [toTagRouteMarker] and the Settings tab [settingsRouteMarker].
 ///
+/// With [location], [screen] is shown at that location instead of `/`, and
+/// the app starts there: a reel's page at `Routes.reel(id)`, as in the app,
+/// for code that looks at where the person is (the status questions,
+/// D-213). [location] is a plain path that no other route here takes first.
+///
 /// [textScale] and [brightness] are applied to the whole app; [size] is the
 /// logical size, at [devicePixelRatio] (1 unless a test is about pixels). The
 /// phone's "remove animations" is on
@@ -148,6 +153,7 @@ Future<ProviderContainer> pumpScreen(
   bool addVideos = false,
   bool copyScreens = false,
   bool inShell = false,
+  String? location,
 }) async {
   tester.view.physicalSize = size * devicePixelRatio;
   tester.view.devicePixelRatio = devicePixelRatio;
@@ -184,6 +190,7 @@ Future<ProviderContainer> pumpScreen(
     ],
   );
   final router = GoRouter(
+    initialLocation: location ?? '/',
     // Sheets and dialogs are seen, as in the app (D-107).
     observers: [
       container.read(popupRouteTrackerProvider).observerForNavigator(),
@@ -194,7 +201,12 @@ Future<ProviderContainer> pumpScreen(
           builder: (context, state, shell) => AppShell(navigationShell: shell),
           branches: [
             StatefulShellBranch(
-              routes: [GoRoute(path: '/', builder: (context, state) => screen)],
+              routes: [
+                GoRoute(
+                  path: location ?? '/',
+                  builder: (context, state) => screen,
+                ),
+              ],
             ),
             StatefulShellBranch(routes: [toTagRoute]),
             StatefulShellBranch(
@@ -209,7 +221,7 @@ Future<ProviderContainer> pumpScreen(
           ],
         )
       else
-        GoRoute(path: '/', builder: (context, state) => screen),
+        GoRoute(path: location ?? '/', builder: (context, state) => screen),
       GoRoute(
         path: Routes.reels,
         builder: (context, state) =>

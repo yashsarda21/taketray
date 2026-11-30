@@ -224,6 +224,50 @@ void main() {
     expect(service.applied, [held]);
   });
 
+  test('two onResume calls at once share one engine read, so both see the '
+      'same answer at the same time; a later call reads again (D-213, '
+      'R14-7)', () async {
+    read();
+    await settle();
+    final before = h.copy.calls.where((c) => c == 'current').length;
+    final held = job('1-2000');
+    h.copy.job = held;
+    final gate = h.copy.gate('current');
+
+    var first = false;
+    var second = false;
+    final a = notifier().onResume().then((_) => first = true);
+    final b = notifier().onResume().then((_) => second = true);
+    await settle();
+    // Both wait for the one read that is out.
+    expect(first, isFalse);
+    expect(second, isFalse);
+    expect(h.copy.calls.where((c) => c == 'current').length, before + 1);
+
+    gate.complete();
+    await Future.wait([a, b]);
+    expect(first && second, isTrue);
+    expect(read(), held);
+
+    await notifier().onResume();
+    expect(h.copy.calls.where((c) => c == 'current').length, before + 2);
+  });
+
+  test('a shared onResume read that fails lets the next one read '
+      'again', () async {
+    read();
+    await settle();
+    final before = h.copy.calls.where((c) => c == 'current').length;
+    h.copy.failNext('current');
+
+    await Future.wait([notifier().onResume(), notifier().onResume()]);
+    expect(h.copy.calls.where((c) => c == 'current').length, before + 1);
+    h.copy.job = job('1-2000');
+    await notifier().onResume();
+
+    expect(read(), h.copy.job);
+  });
+
   test('takeUnseenResult is true once per job id, only for a job that is '
       'not running', () async {
     read();

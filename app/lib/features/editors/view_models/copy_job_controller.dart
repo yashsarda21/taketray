@@ -65,9 +65,19 @@ class CopyJobController extends _$CopyJobController {
     return last;
   }
 
+  /// The [onResume] read that is out, if any.
+  Future<void>? _resumeRead;
+
   /// Reads the engine's job again (the app came back to the front) and
   /// records what it holds.
-  Future<void> onResume() => _readEngine();
+  ///
+  /// Calls made while such a read is out share it (D-213, R14-7): the copy
+  /// result opener and the Ready to edit question both read on the same
+  /// return, and both must see the engine's answer at the same moment, so
+  /// which of them hears the return first decides nothing. A call after the
+  /// read ended reads again.
+  Future<void> onResume() =>
+      _resumeRead ??= _readEngine().whenComplete(() => _resumeRead = null);
 
   /// True once for each stop of a job that is not running: the result the
   /// app opens the copy screen for (on start or resume).

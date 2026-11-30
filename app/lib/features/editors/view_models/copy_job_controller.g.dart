@@ -107,7 +107,7 @@ final class CopyJobControllerProvider
   }
 }
 
-String _$copyJobControllerHash() => r'7bb0cd5dfc6fd2d32828e83391c0ed2fe164baab';
+String _$copyJobControllerHash() => r'ddb2e4726e90dcc805faa4743655341b212e4ad6';
 
 /// The copy job the copy screens follow (D-123): the engine's job, or the
 /// one `EditSessionService` built itself (the interrupted job a restart
