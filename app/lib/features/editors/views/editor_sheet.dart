@@ -211,6 +211,7 @@ Future<EditorSheetOutcome> showEditorSheet(
         l10n,
         container.read(editSessionServiceProvider),
         clipIds,
+        photoCount: photoCount,
       );
       return EditorSheetOutcome.shared;
     case _Sent(:final editor, :final outcome):
@@ -233,8 +234,9 @@ Future<EditorSheetOutcome> showEditorSheet(
 /// The Sent snack's words for [outcome] (D-206, D-207): "Sent 2 clips to
 /// CapCut", "Sent 2 clips and 1 photo to Instagram Edits", or for CapCut's
 /// photos as copies "Sent 8 clips to CapCut. Add the 2 photos from Pictures ›
-/// TakeTray"; a photo copy that did not start says so, and an edit from
-/// before the update says its photos cannot join it (R13-15).
+/// TakeTray"; a photo copy that did not start, or an edit from before the
+/// update whose photos cannot join it (R13-15), keeps "Sent 8 clips to
+/// CapCut." and adds its own sentence.
 String _sentText(AppLocalizations l10n, EditorApp editor, SendOutcome outcome) {
   final name = editorName(l10n, editor);
   final count = outcome.sentCount;
@@ -244,11 +246,18 @@ String _sentText(AppLocalizations l10n, EditorApp editor, SendOutcome outcome) {
       l10n.reelCardClips(count),
       name,
       l10n.photoCount(outcome.photoCopyCount),
-      (outcome.photoCopyRoot ?? newCopyRoot).dir,
+      // The service always names the root of copies it made or found.
+      outcome.photoCopyRoot!.dir,
     ),
-    PhotoCopies.notCopied => l10n.editorPhotosNotCopied,
-    PhotoCopies.leftOut => l10n.copyPhotosOnlyLeftOutBody(
-      outcome.photoCopyCount,
+    PhotoCopies.notCopied => l10n.editorSentThenNote(
+      l10n.reelCardClips(count),
+      name,
+      l10n.editorPhotosNotCopied,
+    ),
+    PhotoCopies.leftOut => l10n.editorSentThenNote(
+      l10n.reelCardClips(count),
+      name,
+      l10n.copyPhotosOnlyLeftOutBody(outcome.photoCopyCount),
     ),
     PhotoCopies.none when photos == 0 => l10n.editorSentSnack(count, name),
     PhotoCopies.none => l10n.editorSentSnackWith(

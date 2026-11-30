@@ -72,12 +72,13 @@ object ShareIntents {
 
     /**
      * ACTION_SEND for one address, ACTION_SEND_MULTIPLE for several, to
-     * [packageName] (none for the chooser), of [type] (what [typeOf] said).
+     * [packageName] (none for the chooser), of [type] (what [typeOf] said; there
+     * is no default, so a caller cannot forget it and send photos with the video type).
      */
     fun sendIntent(
         packageName: String?,
         uris: List<Uri>,
-        type: String = TYPE,
+        type: String,
     ): Intent {
         require(uris.isNotEmpty()) { "nothing to share" }
         val intent =
@@ -102,7 +103,7 @@ object ShareIntents {
     fun chooserIntent(
         uris: List<Uri>,
         title: String,
-        type: String = TYPE,
+        type: String,
     ): Intent = Intent.createChooser(sendIntent(null, uris, type), title)
 
     /** Shares [clips] with [packageName] alone. */
@@ -214,6 +215,8 @@ object ShareIntents {
         usable: Int,
         photos: Int,
     ) {
-        if (usable < asked) Log.w(TAG, "${asked - usable} of $asked clips have no address and are left out ($photos photos)")
+        if (usable >= asked) return
+        val photoPart = if (photos > 0) " ($photos photos)" else ""
+        Log.w(TAG, "${asked - usable} of $asked clips have no address and are left out$photoPart")
     }
 }

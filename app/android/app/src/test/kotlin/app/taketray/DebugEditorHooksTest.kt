@@ -212,7 +212,7 @@ class DebugEditorHooksTest {
     @Test
     fun `a URI that is not a MediaStore video is picker`() {
         val recorder = IntentRecorder()
-        recorder.start(ShareIntents.sendIntent(capcut, listOf(ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri("external"), 3))))
+        recorder.start(ShareIntents.sendIntent(capcut, listOf(ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri("external"), 3)), ShareIntents.PHOTO_TYPE))
         assertEquals(listOf("picker"), recorder.take().single()["uris"])
     }
 

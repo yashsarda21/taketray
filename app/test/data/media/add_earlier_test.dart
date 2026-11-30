@@ -117,6 +117,26 @@ void main() {
       expect(await h.scanner.countEarlier(), 2);
     });
 
+    test('every stored watched folder is a copy folder: the phone is asked '
+        'about none, so nothing is counted or added (the empty list matches '
+        'nothing)', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: ['Movies/TakeTray/Goa', 'Pictures/TakeTray'],
+        ),
+      );
+      bridge.put([inMovies, inPictures]);
+
+      expect(await h.scanner.countEarlier(), 0);
+      await h.scanner.addEarlier(today);
+
+      expect(await toTagIds(), isEmpty);
+      expect((await h.settings.load()).watchedFolders, [
+        'Movies/TakeTray/Goa',
+        'Pictures/TakeTray',
+      ]);
+    });
+
     test('addEarlier adds none of its videos, and Settings keeps the '
         'folders', () async {
       await watchOwnFolders();

@@ -231,7 +231,7 @@ class _ClipViewerScreenState extends ConsumerState<ClipViewerScreen> {
             TtViewerAction(
               icon: Symbols.share_rounded,
               label: l10n.viewerShare,
-              onPressed: () => unawaited(_share(current.clip.id)),
+              onPressed: () => unawaited(_share(current.clip)),
             ),
           ],
         ),
@@ -483,11 +483,13 @@ class _ClipViewerScreenState extends ConsumerState<ClipViewerScreen> {
   /// fast the taps (D-126). The pager holds only clips that are on the phone;
   /// one that went missing a moment ago is left out by the share, which then
   /// says the clips are missing.
-  Future<void> _share(int clipId) async {
+  Future<void> _share(Clip clip) async {
     if (_sharing) return;
     _sharing = true;
     try {
-      await openShare(context, ref, [clipId]);
+      await openShare(context, ref, [
+        clip.id,
+      ], photoCount: clip.isPhoto ? 1 : 0);
     } finally {
       _sharing = false;
     }

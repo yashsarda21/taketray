@@ -761,6 +761,54 @@ void main() {
       expect(movies, findsOneWidget);
     });
 
+    testApp('two folders with one name in both roots: each Delete is read '
+        'with its root; a name found once keeps the plain label', (
+      tester,
+    ) async {
+      h.editors.files = [
+        file(800, 'Old trip', 100 * _mb),
+        const CopyFolderFile(
+          mediaStoreId: 801,
+          folderName: 'Old trip',
+          fileName: 'file_801.jpg',
+          sizeBytes: 250 * _mb,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+        file(802, 'Beach', 50 * _mb),
+        // The same name in another case is the same folder name on the phone.
+        const CopyFolderFile(
+          mediaStoreId: 803,
+          folderName: 'BEACH',
+          fileName: 'file_803.jpg',
+          sizeBytes: 60 * _mb,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 804,
+          folderName: 'Alone',
+          fileName: 'file_804.jpg',
+          sizeBytes: 60 * _mb,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+      ];
+      await open(tester);
+
+      final labels = [
+        for (final b in tester.widgetList<TtButton>(find.byType(TtButton)))
+          b.semanticLabel,
+      ];
+      expect(labels, [
+        'Delete the files in Alone',
+        'Delete the files in Beach, in Movies › TakeTray',
+        'Delete the files in BEACH, in Pictures › TakeTray',
+        'Delete the files in Old trip, in Movies › TakeTray',
+        'Delete the files in Old trip, in Pictures › TakeTray',
+      ]);
+    });
+
     testApp("Delete asks Android for that folder's files; allowed: the "
         'snack names what it freed and the folder leaves', (tester) async {
       h.editors.files = [

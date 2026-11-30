@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Size
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -52,14 +53,19 @@ object PhotoStills {
      * (SecurityException). Any other exception goes to the caller, and so to
      * Dart as an error. [maxSide] must be above 0.
      *
-     * [decodeBitmap] decodes an address, asking the function it is given for
-     * the size to decode at from the picture's own (oriented) size; it
-     * defaults to [imageDecoder]. Tests pass a recording one.
+     * Null too when the JPEG encode fails (`Bitmap.compress` answers false):
+     * no still, never an empty array that Dart would fail to draw.
+     *
+     * [encode] writes the bitmap as JPEG and says whether it worked; it
+     * defaults to [jpeg]. [decodeBitmap] decodes an address, asking the
+     * function it is given for the size to decode at from the picture's own
+     * (oriented) size; it defaults to [imageDecoder]. Tests pass their own.
      */
     fun decode(
         resolver: ContentResolver,
         uri: String,
         maxSide: Int,
+        encode: (Bitmap, OutputStream) -> Boolean = ::jpeg,
         decodeBitmap: (Uri, (Size) -> Size) -> Bitmap = imageDecoder(resolver),
     ): ByteArray? {
         require(maxSide > 0) { "still size must be positive" }
@@ -68,12 +74,17 @@ object PhotoStills {
         val bitmap = decodeOrNull(parsed, maxSide, decodeBitmap) ?: return null
         try {
             val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, STILL_JPEG_QUALITY, out)
-            return out.toByteArray()
+            return if (encode(bitmap, out)) out.toByteArray() else null
         } finally {
             bitmap.recycle()
         }
     }
+
+    /** [bitmap] as JPEG at [STILL_JPEG_QUALITY] into [out]; false when the encode failed. */
+    private fun jpeg(
+        bitmap: Bitmap,
+        out: OutputStream,
+    ): Boolean = bitmap.compress(Bitmap.CompressFormat.JPEG, STILL_JPEG_QUALITY, out)
 
     /** [decodeBitmap]'s bitmap at the target size; null for a gone, unreadable or refused photo. */
     private fun decodeOrNull(

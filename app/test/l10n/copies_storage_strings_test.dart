@@ -86,6 +86,11 @@ void main() {
       l10n.copiesStorageOrphanDeleteSemantics('Old trip'),
       'Delete the files in Old trip',
     );
+    // Two folders of one name in both roots: the label names the root.
+    expect(
+      l10n.copiesStorageOrphanDeleteSemanticsIn('Old trip', 'Pictures'),
+      'Delete the files in Old trip, in Pictures › TakeTray',
+    );
     expect(
       l10n.copiesStorageNeedsAccess,
       'With full video access, TakeTray can also find copies left from an '

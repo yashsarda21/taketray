@@ -155,10 +155,10 @@ class _ShareSpy extends FakeEditorsBridge {
   }
 }
 
-/// A service that notes each time CapCut is given videos and photos together:
-/// the seam Task 10 fills (D-206).
-class _CapCutMixedSpy extends EditSessionService {
-  _CapCutMixedSpy(this.hits)
+/// The service under test with the harness's parts, for the fakes that
+/// override one seam.
+abstract class _SeamedService extends EditSessionService {
+  _SeamedService()
     : super(
         sessions,
         h.media.clips,
@@ -169,6 +169,12 @@ class _CapCutMixedSpy extends EditSessionService {
         ClipTimeService(h.bridge),
         h.media.clock,
       );
+}
+
+/// A service that notes each time CapCut is given videos and photos together:
+/// the seam Task 10 fills (D-206).
+class _CapCutMixedSpy extends _SeamedService {
+  _CapCutMixedSpy(this.hits);
 
   final List<List<ClipRef>> hits;
 
@@ -180,19 +186,7 @@ class _CapCutMixedSpy extends EditSessionService {
 }
 
 /// A service whose CapCut seam throws, as a bug in it would.
-class _ThrowingCapCutSeam extends EditSessionService {
-  _ThrowingCapCutSeam()
-    : super(
-        sessions,
-        h.media.clips,
-        reels,
-        h.media.phoneState,
-        editors,
-        copy,
-        ClipTimeService(h.bridge),
-        h.media.clock,
-      );
-
+class _ThrowingCapCutSeam extends _SeamedService {
   int calls = 0;
 
   @override

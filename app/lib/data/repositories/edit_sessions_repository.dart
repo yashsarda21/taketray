@@ -43,8 +43,9 @@ class EditSessionsRepository {
   /// The name is trimmed, and made unique with `uniqueFolderName` against the
   /// folders of every other session (whatever its editor and root) and
   /// [alsoTaken] (the folders already in `Movies/TakeTray/` and
-  /// `Pictures/TakeTray/`, R13-6): "Goa", then "Goa (2)", ignoring case. A blank [baseFolderName] throws [ArgumentError]. Throws
-  /// [StateError], saving nothing, when there is no reel [reelId] or it
+  /// `Pictures/TakeTray/`, R13-6): "Goa", then "Goa (2)", ignoring case. A
+  /// blank [baseFolderName] throws [ArgumentError]. Throws [StateError],
+  /// saving nothing, when there is no reel [reelId] or it
   /// already has a session.
   Future<EditSession> startSession(
     int reelId,

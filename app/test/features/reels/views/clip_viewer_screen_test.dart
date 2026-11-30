@@ -867,6 +867,19 @@ void main() {
       expect(h.editors.sent, isEmpty);
     });
 
+    testApp('Share on a photo page: the chooser says "Share 1 photo" '
+        '(R13-16)', (tester) async {
+      h.editors.allow({'shareWithChooser'});
+      final (reelId, ids) = await mixedReel(tester);
+      h.bridge.stills[_photoUri(2)] = _onePixel;
+      await open(tester, reelId, ids[1]);
+
+      await tester.tap(find.text('Share'));
+      await settleApp(tester);
+
+      expect(h.editors.chooserShares.single.$2, 'Share 1 photo');
+    });
+
     testApp('a photo page: the still fitted whole, read "Photo 2 of 3", no '
         'play, no mute, no scrubber', (tester) async {
       final (reelId, ids) = await mixedReel(tester);

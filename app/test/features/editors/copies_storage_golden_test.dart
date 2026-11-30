@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
@@ -204,6 +205,52 @@ void main() {
         access: MediaAccessLevel.limited,
       );
       await golden(tester, 'copies_storage_orphans_$suffix');
+    }, skip: !_goldens);
+
+    testApp('with files in both phone folders, one name in both ($suffix)', (
+      tester,
+    ) async {
+      await reelsWithCopies(tester);
+      h.editors.files = [
+        const CopyFolderFile(
+          mediaStoreId: 900,
+          folderName: 'Old Goa trip',
+          fileName: 'a.mp4',
+          sizeBytes: 420 * _mb,
+          ownedByTakeTray: false,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 910,
+          folderName: 'Old Goa trip',
+          fileName: 'a.jpg',
+          sizeBytes: 8 * _mb,
+          ownedByTakeTray: false,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 911,
+          folderName: 'Old Goa trip',
+          fileName: 'b.jpg',
+          sizeBytes: 6 * _mb,
+          ownedByTakeTray: false,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 912,
+          folderName: 'Beach photos',
+          fileName: 'c.jpg',
+          sizeBytes: 12 * _mb,
+          ownedByTakeTray: false,
+          root: CopyRoot.pictures,
+        ),
+      ];
+      await start(
+        tester,
+        scale: scale,
+        brightness: brightness,
+        access: MediaAccessLevel.limited,
+      );
+      await golden(tester, 'copies_storage_both_roots_$suffix');
     }, skip: !_goldens);
 
     testApp('empty ($suffix)', (tester) async {

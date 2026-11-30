@@ -383,8 +383,9 @@ class UndoWriter {
           );
       for (final copy in record.editCopies) {
         // Every copy row comes back (D-54): it is the app's only record of a
-        // file in the session's `<root>/TakeTray/` and may outlive its clip. A swept clip
-        // that came back under another id takes that id; one that could not
+        // file in the session's `<root>/TakeTray/` and may outlive its clip.
+        // A swept clip that came back under another id takes that id; one
+        // that could not
         // come back keeps its old id, which no clip will ever hold again
         // (ids are AUTOINCREMENT, never reused).
         final clipId = ids[copy.clipId] ?? copy.clipId;

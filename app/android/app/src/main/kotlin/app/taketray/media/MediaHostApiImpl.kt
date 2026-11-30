@@ -319,7 +319,7 @@ class MediaHostApiImpl(
         maxSidePx: Long,
     ): ByteArray? =
         io("photoStill") {
-            PhotoStills.decode(resolver, uri, maxSidePx.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), stillDecoder)
+            PhotoStills.decode(resolver, uri, maxSidePx.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), decodeBitmap = stillDecoder)
         }
 
     override suspend fun readableUris(uris: List<String>): List<String> = io("readableUris") { PickedVideos.readable(resolver, uris) }

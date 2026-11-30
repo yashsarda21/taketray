@@ -38,7 +38,10 @@ void main() {
       expect(photoMimeTypeOf('application/octet-stream'), 'image/*');
       expect(photoMimeTypeOf('video/mp4'), 'image/*');
       expect(photoMimeTypeOf('image/heic'), 'image/heic');
-      expect(photoMimeTypeOf('IMAGE/PNG'), 'IMAGE/PNG');
+      // An image type is stored in lower case, so no reader compares case.
+      expect(photoMimeTypeOf('IMAGE/PNG'), 'image/png');
+      expect(photoMimeTypeOf('Image/HEIC'), 'image/heic');
+      expect(photoMimeTypeOf('image/jpeg'), 'image/jpeg');
     });
   });
 

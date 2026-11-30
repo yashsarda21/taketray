@@ -129,6 +129,22 @@ void main() {
       expect((await h.settings.load()).watchedFolders, hasLength(4));
     });
 
+    test('every stored watched folder is a copy folder: the empty list is '
+        'written (the phone counts nothing), the settings keep them '
+        '(R13-8)', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: ['Movies/TakeTray/Goa', 'Pictures/TakeTray'],
+        ),
+      );
+
+      sync.start();
+      await settle();
+
+      expect(native.state!.watchedFolders, isEmpty);
+      expect((await h.settings.load()).watchedFolders, hasLength(2));
+    });
+
     test('off is written with no session and no baselines', () async {
       sync.start();
       await settle();

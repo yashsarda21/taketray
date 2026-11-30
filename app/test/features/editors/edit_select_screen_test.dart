@@ -679,6 +679,35 @@ void main() {
       );
     });
 
+    testApp('a day with photos counts "{v} clips · {p} photos", photos only '
+        '"{p} photos" (R13-1)', (tester) async {
+      final (goa, _) = await editing(tester);
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(30, shot: DateTime.utc(2026, 10, 25, 11)),
+          reelPhoto(31, shot: DateTime.utc(2026, 10, 27, 9)),
+          reelPhoto(32, shot: DateTime.utc(2026, 10, 27, 10)),
+        ]),
+      );
+
+      await open(tester, goa.id);
+
+      expect(
+        [
+          for (final d in tester.widgetList<TtDayHeader>(
+            find.byType(TtDayHeader),
+          ))
+            (d.title.replaceAll(RegExp('[\u202f\u00a0]'), ' '), d.trailing),
+        ],
+        [
+          ('Day 1 · Sun, Oct 25', '2 clips · 1 photo'),
+          ('Day 3 · Tue, Oct 27', '2 photos'),
+          ('Day 4 · Wed, Oct 28', '1 clip'),
+        ],
+      );
+    });
+
     testApp('a clip that goes missing meanwhile leaves the screen, the '
         'selection and the bar', (tester) async {
       final (goa, ids) = await editing(tester);

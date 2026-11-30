@@ -212,6 +212,9 @@ void main() {
         tester,
         Routes.copySpaceOf(reel.id, EditorApp.vn, [...ids, ...photos]),
       );
+      // At 2x the note sits below the fold: bring it into the image.
+      await tester.ensureVisible(find.text("Photos can't join this edit"));
+      await settleApp(tester);
       await golden(tester, 'copy_space_photos_left_out_$suffix');
     }, skip: !_goldens);
 

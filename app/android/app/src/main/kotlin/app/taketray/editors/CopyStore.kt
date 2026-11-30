@@ -160,12 +160,16 @@ class MediaStoreCopyStore(
 
     /** IS_PENDING 0, then the name MediaStore really gave the file. */
     override fun publish(rowId: Long): Published {
-        val collection = collectionOf(rowId)
-        val updated = resolver.update(rowUri(rowId), ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
-        if (updated != 1) throw IOException("the row was not published")
-        val row = query(collection, "${MediaColumns._ID} = ?", rowId.toString()).firstOrNull() ?: throw IOException("the row is gone")
-        pendingCollections.remove(rowId)
-        return Published(row.id, row.name ?: throw IOException("the row has no name"))
+        try {
+            val collection = collectionOf(rowId)
+            val updated = resolver.update(rowUri(rowId), ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
+            if (updated != 1) throw IOException("the row was not published")
+            val row = query(collection, "${MediaColumns._ID} = ?", rowId.toString()).firstOrNull() ?: throw IOException("the row is gone")
+            return Published(row.id, row.name ?: throw IOException("the row has no name"))
+        } finally {
+            // Whatever came of it, the copy loop is done with this row.
+            pendingCollections.remove(rowId)
+        }
     }
 
     /**
@@ -182,16 +186,23 @@ class MediaStoreCopyStore(
         folder: String,
         fileName: String?,
     ): Boolean {
-        val row =
-            CopyCollections.of(root, primary).firstNotNullOfOrNull { collection ->
-                query(collection, "${MediaColumns._ID} = ?", rowId.toString()).firstOrNull()
-            } ?: return true
-        if (!isOurs(row, root, folder)) return false
-        if (fileName != null && row.name != fileName) return false
-        val deleted = resolver.delete(row.uri, pendingIncluded()) > 0
-        if (deleted) pendingCollections.remove(rowId)
-        return deleted
+        try {
+            val row =
+                CopyCollections.of(root, primary).firstNotNullOfOrNull { collection ->
+                    query(collection, "${MediaColumns._ID} = ?", rowId.toString()).firstOrNull()
+                } ?: return true
+            if (!isOurs(row, root, folder)) return false
+            if (fileName != null && row.name != fileName) return false
+            return resolver.delete(row.uri, pendingIncluded()) > 0
+        } finally {
+            // On every way out: a row that is gone, refused or failed is not
+            // one the copy loop will use again.
+            pendingCollections.remove(rowId)
+        }
     }
+
+    /** How many rows are remembered as pending; for tests. */
+    internal fun pendingCollectionCount(): Int = pendingCollections.size
 
     /** Of the Video and, under Pictures, the Images collection, in id order. */
     override fun ownRowsIn(

@@ -1689,6 +1689,37 @@ void main() {
       expect(header(tester).metaText, '8 clips · 2:10');
     });
 
+    testApp('day headers count like the page header: "{v} clips · {p} '
+        'photos", photos only "{p} photos", no photos unchanged (R13-1)', (
+      tester,
+    ) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(
+        tester,
+        () => putInReel(h, goa.id, [
+          reelVideo(1, shot: DateTime.utc(2026, 10, 25, 9)),
+          reelVideo(2, shot: DateTime.utc(2026, 10, 25, 10)),
+          reelVideo(3, shot: DateTime.utc(2026, 10, 27, 9)),
+        ]),
+      );
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(4, shot: DateTime.utc(2026, 10, 25, 11)),
+          reelPhoto(5, shot: DateTime.utc(2026, 10, 26, 9)),
+          reelPhoto(6, shot: DateTime.utc(2026, 10, 26, 10)),
+        ]),
+      );
+
+      await open(tester, goa.id);
+
+      expect(dayHeaders(tester), [
+        ('Day 1 · Sun, Oct 25', '2 clips · 1 photo'),
+        ('Day 2 · Mon, Oct 26', '2 photos'),
+        ('Day 3 · Tue, Oct 27', '1 clip'),
+      ]);
+    });
+
     testApp('a missing photo still counts in the header; the missing note '
         'says so', (tester) async {
       final goa = await newReel(tester, 'Goa');
@@ -1745,7 +1776,7 @@ void main() {
       await open(tester, goa.id);
 
       expect(dayHeaders(tester), [
-        ('Day 1 · Tue, Oct 20', '1 clip'),
+        ('Day 1 · Tue, Oct 20', '1 photo'),
         ('Day 9 · Wed, Oct 28', '1 clip'),
       ]);
       expect((tiles(tester).first.key! as ValueKey<int>).value, old);

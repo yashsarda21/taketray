@@ -12,14 +12,16 @@ const String defaultPhotoMimeType = 'image/*';
 bool isPhotoMimeType(String mimeType) =>
     mimeType.toLowerCase().startsWith('image/');
 
-/// The type to store for a picked photo: [reported] when it is an image type,
-/// else [defaultPhotoMimeType] (R13-3).
+/// The type to store for a picked photo: [reported] in lower case when it is
+/// an image type, else [defaultPhotoMimeType] (R13-3).
 ///
 /// A null, empty or non-image type (`application/octet-stream`, `video/mp4`)
-/// becomes `image/*`, so a photo pick is always a photo.
+/// becomes `image/*`, so a photo pick is always a photo. An image type is
+/// kept in lower case (`IMAGE/PNG` is `image/png`), so nothing downstream has
+/// to compare it ignoring case.
 String photoMimeTypeOf(String? reported) =>
     reported != null && isPhotoMimeType(reported)
-    ? reported
+    ? reported.toLowerCase()
     : defaultPhotoMimeType;
 
 /// When the picked photo [p] was shot: the first plausible of its taken date

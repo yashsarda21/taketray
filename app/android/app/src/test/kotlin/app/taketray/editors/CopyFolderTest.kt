@@ -495,6 +495,27 @@ class CopyFolderTest {
     }
 
     @Test
+    fun `a video row in the Video collection under Pictures slash TakeTray Test is refused and untouched`() {
+        // Patrol's own folder for photos (global constraints): a video row there
+        // is not a copy folder either, whichever collection holds it.
+        own(1, path = "Pictures/TakeTray Test/", name = "2026-10-12_14-32-05.mp4")
+        own(2, path = "Pictures/TakeTray Test/Goa/", name = "2026-10-12_14-32-05.mp4")
+        own(3, path = "Pictures/TakeTray/Goa/sub/", name = "2026-10-12_14-32-05.mp4")
+        own(4, path = "Pictures/TakeTray/Goa/", name = "2026-10-12_14-32-05.mp4", owner = other)
+
+        val refs = (1L..4L).map { pictures(it, name = "2026-10-12_14-32-05.mp4") } + pictures(1, folderName = "TakeTray Test", name = "2026-10-12_14-32-05.mp4")
+        val report = folder.deleteCopies(refs)
+
+        assertEquals((1L..4L).toList(), report.refused)
+        assertEquals(emptyList<Long>(), report.deleted + report.gone + report.failed)
+        assertEquals((1L..4L).toList(), CopyFolderProvider.ids())
+        assertTrue("nothing was even tried", CopyFolderProvider.deletes.isEmpty())
+        assertEquals(emptySet<Long>(), folder.existingCopies(refs))
+        // Only the copy-folder row (someone else's, listed as it is) shows; the Test and sub folders never do.
+        assertEquals(listOf("Goa"), folder.filesInCopyFolders().map { it.folderName })
+    }
+
+    @Test
     fun `existingCopies finds a photo copy and a video copy in Pictures`() {
         photo(1)
         own(2, path = "Pictures/TakeTray/Goa/", name = "b.mp4")

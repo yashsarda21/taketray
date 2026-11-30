@@ -271,6 +271,102 @@ void main() {
     });
   });
 
+  group('photos in "In your edit" (R13-1)', () {
+    /// "Goa" (clips 1–5) plus two photos shot on 28 Oct; returns the photos.
+    Future<(Reel, List<int>, List<int>)> goaWithPhotos(
+      WidgetTester tester,
+    ) async {
+      final (goa, ids) = await goaReel(tester);
+      final photos = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(21, shot: DateTime.utc(2026, 10, 28, 12)),
+          reelPhoto(22, shot: DateTime.utc(2026, 10, 28, 13)),
+        ]),
+      );
+      return (goa, ids, photos);
+    }
+
+    testApp('VN: copied videos and photos read "{v} clips · {p} photos · in '
+        'the VN folder"', (tester) async {
+      final (goa, ids, photos) = await goaWithPhotos(tester);
+      await real(
+        tester,
+        () => startEditing(
+          h,
+          goa.id,
+          EditorApp.vn,
+          copied: [ids[0], ids[1], photos[0], photos[1]],
+        ),
+      );
+      await openReelPage(tester, h, goa.id, size: _tall);
+
+      expect(sections(tester).last, (
+        'In your edit',
+        '2 clips · 2 photos · in the VN folder',
+      ));
+    });
+
+    testApp('only photos in the folder: "1 photo · in the VN folder"', (
+      tester,
+    ) async {
+      final (goa, _, photos) = await goaWithPhotos(tester);
+      await real(
+        tester,
+        () => startEditing(h, goa.id, EditorApp.vn, copied: [photos[0]]),
+      );
+      await openReelPage(tester, h, goa.id, size: _tall);
+
+      expect(sections(tester).last, (
+        'In your edit',
+        '1 photo · in the VN folder',
+      ));
+    });
+
+    testApp('CapCut: videos sent and photos copied read "{v} clips · {p} '
+        'photos · sent to CapCut on {date}"', (tester) async {
+      final (goa, ids, photos) = await goaWithPhotos(tester);
+      await real(
+        tester,
+        () => startEditing(
+          h,
+          goa.id,
+          EditorApp.capcut,
+          sent: [ids[0], ids[1], ids[2]],
+          copied: [photos[0]],
+        ),
+      );
+      await openReelPage(tester, h, goa.id, size: _tall);
+
+      expect(sections(tester).last, (
+        'In your edit',
+        '3 clips · 1 photo · sent to CapCut on Oct 30',
+      ));
+    });
+
+    testApp(
+      'no photos: the old "3 clips · in the VN folder" (characterization)',
+      (tester) async {
+        final (goa, ids, _) = await goaWithPhotos(tester);
+        await real(
+          tester,
+          () => startEditing(
+            h,
+            goa.id,
+            EditorApp.vn,
+            copied: [ids[0], ids[1], ids[3]],
+          ),
+        );
+        await openReelPage(tester, h, goa.id, size: _tall);
+
+        expect(sections(tester).last, (
+          'In your edit',
+          '3 clips · in the VN folder',
+        ));
+      },
+    );
+  });
+
   group('CapCut and Edits', () {
     testApp('"New since…" has the section button; "In your edit" says when '
         'they were sent', (tester) async {

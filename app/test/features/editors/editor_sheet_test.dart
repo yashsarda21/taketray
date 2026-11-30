@@ -1121,20 +1121,23 @@ void main() {
         expect(h.editors.chooserShares, isEmpty);
       });
 
-      testApp('no room for the photos: "Couldn\'t copy the photos. Add them '
-          'from the reel later." and the videos stay sent', (tester) async {
+      testApp('no room for the photos: "Sent 2 clips to CapCut. Couldn\'t copy '
+          'the photos. Add them from the reel later."', (tester) async {
         h.editors.bytesFree = 1000;
         final (goa, ids) = await mixed(tester, videos: 2, photos: 1);
         await openSheet(tester, goa, ids, photoCount: 1);
 
         await tapRow(tester, 'CapCut');
 
+        // The Sent sentence stays; the photo sentence is added to it.
         expect(
-          find.text("Couldn't copy the photos. Add them from the reel later."),
+          find.text(
+            "Sent 2 clips to CapCut. Couldn't copy the photos. Add them from "
+            'the reel later.',
+          ),
           findsOneWidget,
         );
         expect(find.textContaining('Add the 1 photo'), findsNothing);
-        expect(find.textContaining('Sent'), findsNothing);
         // Words to read, not a Sent: no icon.
         final snack = find.ancestor(
           of: find.textContaining("Couldn't copy the photos"),
@@ -1165,9 +1168,9 @@ void main() {
 
         expect(
           find.text(
-            "This edit was started before the update, so its folder can't "
-            'take photos. To include the photos, tap Done editing and start '
-            'the edit again.',
+            'Sent 2 clips to CapCut. This edit was started before the '
+            "update, so its folder can't take photos. To include the photos, "
+            'tap Done editing and start the edit again.',
           ),
           findsOneWidget,
         );
@@ -1731,6 +1734,34 @@ void main() {
       await tapRow(tester, 'Other app…');
 
       expect(h.editors.chooserShares.single.$2, 'Share video');
+    });
+
+    testApp('with photos the title counts like R13-1 (R13-16)', (tester) async {
+      h.editors.allow({'shareWithChooser'});
+      final (goa, ids) = await twoClips(tester);
+      final [photo] = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(9)]),
+      );
+      await openSheet(tester, goa, [...ids, photo], photoCount: 1);
+
+      await tapRow(tester, 'Other app…');
+
+      expect(h.editors.chooserShares.single.$2, 'Share 2 clips and 1 photo');
+    });
+
+    testApp('photos only: "Share 1 photo"', (tester) async {
+      h.editors.allow({'shareWithChooser'});
+      final (goa, _) = await twoClips(tester);
+      final [photo] = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(9)]),
+      );
+      await openSheet(tester, goa, [photo], photoCount: 1);
+
+      await tapRow(tester, 'Other app…');
+
+      expect(h.editors.chooserShares.single.$2, 'Share 1 photo');
     });
 
     testApp('a double tap shares once', (tester) async {

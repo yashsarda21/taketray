@@ -300,6 +300,16 @@ class _CopiesStorageScreenState extends ConsumerState<CopiesStorageScreen> {
   /// The "Not linked to a reel" group.
   List<Widget> _orphanRows(AppLocalizations l10n, CopiesStorageState state) {
     final tt = context.tt;
+    // Folder names (lower case, as the phone compares them) found under both
+    // roots: their Delete buttons say which root, for a screen reader.
+    final rootsOf = <String, Set<CopyRoot>>{};
+    for (final folder in state.orphans) {
+      (rootsOf[folder.folderName.toLowerCase()] ??= {}).add(folder.root);
+    }
+    final sameName = {
+      for (final e in rootsOf.entries)
+        if (e.value.length > 1) e.key,
+    };
     return [
       TtGroupLabel(l10n.copiesStorageOrphansLabel),
       Padding(
@@ -337,9 +347,15 @@ class _CopiesStorageScreenState extends ConsumerState<CopiesStorageScreen> {
               stackTrailingAtLargeText: true,
               trailing: _DeleteButton(
                 label: l10n.copiesStorageDelete,
-                semanticLabel: l10n.copiesStorageOrphanDeleteSemantics(
-                  folder.folderName,
-                ),
+                semanticLabel:
+                    sameName.contains(folder.folderName.toLowerCase())
+                    ? l10n.copiesStorageOrphanDeleteSemanticsIn(
+                        folder.folderName,
+                        folder.root.dir,
+                      )
+                    : l10n.copiesStorageOrphanDeleteSemantics(
+                        folder.folderName,
+                      ),
                 onPressed: () => unawaited(_deleteFolder(folder)),
               ),
             ),

@@ -68,10 +68,35 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
 - **Sharing a photo from Gallery into TakeTray** (a non-goal of Phase 13, spec "Non-goals"). A photo gets into a reel only through **Add photos** in the reel's top bar. Sharing a photo from Gallery straight into TakeTray, as a link is shared in from Instagram, is for later, if people ask.
 - **Zoom in the photo viewer** (a non-goal of Phase 13, spec "Non-goals"). The viewer shows a photo whole on black, with no pinch or double-tap zoom and no editing. Add zoom only if people ask.
 - **Decisions left to the owner at the phone check** (each is one small change, named in the decision):
-  - Photos are counted in the reel picker's rows, the tag player's reel chips, the All reels sheet and the day headers as clips, not named apart (D-200 point 10).
+  - Photos are counted in the reel picker's rows, the tag player's reel chips and the All reels sheet as clips, not named apart (D-200 point 10; the day headers and "In your edit" name them since D-210).
   - A photo can be a reel card's cover on Home (D-200 point 6); it is one more condition in the cover query to turn that off.
-  - The share chooser's title still says "Share video" or "Share {n} videos" for a share that holds photos (D-206 point 6).
   - HEIC photos are copied and shared as they are. If an editor ever stops taking them, Task 11's conversion to JPEG (D-208) is the way back.
+- **Parked Minors of the Phase 13 step reviews** (Minors batch, D-210; each waits because it is polish, a hand check or an owner call):
+  - T1 `photo_clip.dart`: `pickedPhotoShotAt` restates `shotAtFrom`'s plausible-date bound. A shared `isPlausibleMs(ms, now)` in `clip_date.dart` would stop the two drifting; no behaviour changes.
+  - T1 `photo_clip_test.dart`: the `isPhotoMimeType` test loops over its cases in one `test`, so a failure stops at the first bad case. Split it if it ever fails.
+  - T2 `add_photos.dart` and `open_add_videos.dart` end in a near-identical snack block (`announce`). A shared `announceAdd` helper taking the two string builders would stop them drifting; the two close over different locals, so it is not a small safe change.
+  - T2 `add_photos.dart`: a reel deleted before the add gives "Couldn't add photos. Try again." though retrying cannot help (as the Manual-mode sheet does for videos). Show nothing for that `StateError`.
+  - T2 `ManifestTest.declaredPermissions()` keys a map by name, so two `uses-permission` entries of one name (one with `maxSdkVersion`, one without) collapse to the last. Collect pairs so the guard sees a second, unbounded `READ_EXTERNAL_STORAGE` from a merged library.
+  - T2: a photo whose add fails after the native grant was taken keeps its saved grant until the next app-start sweep (as videos do; bounded by the 512 limit and `PickedGrants`).
+  - T3 `reel_detail_screen.dart` and `reels_screen.dart`: the none / videos-only / photos-only / both count ladder is written twice (the page header says "videos", the card "clips"). A shared helper like `clipsAndPhotosText` would stop them drifting; the dock's nested ternaries for label and semantics could be a local `String`.
+  - T3 `clip_tile`: the 16 dp photo symbol does not scale with the text, so at 2x it looks small beside the 24 sp time. It matches the spec's one size and passes AA; judge it on the S24.
+  - T3 Home: a photos-only reel with no showable cover shows the film placeholder (a pre-existing component).
+  - T3 `reel_choosing_dock.dart`: the dock counts videos as `count - photos`, so a chosen id absent from `clips` would count as a video; `ReelSelection` prunes such ids, so it is theoretical.
+  - T4 `PhotoStills` / `clip_viewer_screen.dart`: a fast fling past many photos queues one native decode per page crossed (about 29 MB each at 3120x2340, bounded and released, and a Pigeon `@async` call cannot be cancelled). If the S24 shows it, add a one- or two-permit semaphore in Kotlin.
+  - T4 viewer text over a bright photo can miss AA at 2x (the fixture is dark); parity with bright videos today. Owner call: stronger media scrims, or accept; look at it on a sky or a white wall.
+  - T4 mutant 2 (`_openPlayer` for a photo address) is equivalent in every reachable state; a test that reads `clipPlayerProvider(photoUri)` before swiping would pin the guard (defence in depth only).
+  - T4 `_imageOf` calls `_evict()` from `build` (idempotent cache eviction, commented), and a window-size change that alters the ceil'd `maxSidePx` re-decodes and flashes the thumbnail. Both benign.
+  - T6: `CopyFolder` for Movies reads the Video collection only (accepted: Android refuses images under Movies); a Movies ref whose id was reused by a photo reads `gone`, not `refused`, and an image a user put by hand under `Movies/TakeTray/<x>/` is invisible to `copyFolderNames`.
+  - T7 `copy_progress_screen.dart`: the progress line is hidden until the session's root is read, so it pops in after the first frame (and never shows if `sessionOf` fails). Seed the root before the first build if the pop-in shows on the phone.
+  - T7 `edit_sessions_repository.dart`: `startSession`'s `root` defaults to Movies instead of being `required` (pre-flight F3). A forgotten argument would silently make an old-style session; a lint or a grep test for `startSession(` without `root:` would guard it.
+  - T7 `edit_select_screen.dart`: with a null root the add bar prints "into /TakeTray/<folder>" for a frame; unreachable in practice (the screen leaves with no session).
+  - T8 `vnCopyWhyBody`: "VN needs all the clips in one folder" still says clips when photos are among the copies (harmless, F9).
+  - T8: no test for a stored watched folder inside a copy root that is no longer on the phone (not in `videoFolders`) on the Watched folders screen, or for a backup import that brings one in (the scanner test covers the effect indirectly).
+  - T8 `copy_progress_screen.dart` `_photosIn`: a photo count of 0 also means "the count failed", which silently shows the old "N clips" wording (logged by class only).
+  - T9 `edit_session_service.dart` `_send`: Dart counts a photo with no `pickerUri` as sent while native leaves it out (R13-9). Every photo in the app is picked and so has an address, so it is unreachable; filter such photos before counting if that ever changes.
+  - T10 `sendMixedToCapCut(List<ClipRef>)` receives every ref and drops the photos itself, and its `assert` couples the split to CapCut. Pass the videos only, or rename it, when a second refusing editor appears.
+  - T10 `_offerReady` waits 1.3 s and then shows "Mark as Ready to edit?" whether or not the app is in front, so on return the copy screens can sit above it. It works and nothing is lost; skipping the offer when `photoCopyJobId != null` is the cheap hardening. Decide after the phone check.
+  - T12 `photos_test.dart` (Patrol, not run here): the first fling in the viewer flow does not `waitForStill` on the pager (add one before each fling); the clean-up "copy folders empty" check reads only the Pictures root (also read Movies); `TestMedia.deleteLeftovers` loops Video x Pictures and Images x Movies combinations that never hold test rows (pair them); `photo_flows_source_test.dart` is a typo and root check, not a behaviour test.
 
 ## Phase 10 (onboarding and settings)
 

@@ -285,6 +285,30 @@ void main() {
       ]);
     });
 
+    test('every stored watched folder is a copy folder: nothing is scanned, '
+        'not even a video in another folder (R13-8, D-205)', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: ['Movies/TakeTray/Goa', 'Pictures/TakeTray'],
+        ),
+      );
+      bridge.put([video(1, 10)]);
+      await h.turnOnNow();
+      bridge.put([
+        video(2, 11, folder: 'Movies/TakeTray/Goa/'),
+        video(3, 12, folder: 'Pictures/TakeTray/'),
+        video(4, 13),
+      ]);
+
+      expect(await h.scanner.scan(), scanDone(added: 0));
+
+      expect(await h.toTag(), isEmpty);
+      expect((await h.settings.load()).watchedFolders, [
+        'Movies/TakeTray/Goa',
+        'Pictures/TakeTray',
+      ]);
+    });
+
     test('a watched folder named like a copy folder but not inside one is '
         'still scanned', () async {
       await h.settings.save(

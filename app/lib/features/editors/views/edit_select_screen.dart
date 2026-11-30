@@ -11,6 +11,7 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel_clip.dart';
 import 'package:taketray/domain/rules/shooting_days.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail.dart';
+import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/edit_select_controller.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/reels/views/open_once.dart';
@@ -192,7 +193,7 @@ class _EditSelectScreenState extends ConsumerState<EditSelectScreen> {
                   day.number,
                   ttDayWeekdayText(context, day.date, today: today),
                 ),
-                trailing: l10n.reelDayClips(day.clips.length),
+                trailing: clipsDotPhotosOf(l10n, day.clips),
               ),
             ),
             SliverPadding(

@@ -927,6 +927,18 @@
       }
     }
   },
+  "clipsDotPhotos": "{clips} · {photos}",
+  "@clipsDotPhotos": {
+    "description": "After a shooting day's heading, and under \"In your edit\", when the day or the part holds videos and photos: the videos, then the photos, such as \"4 clips · 2 photos\" ({clips} counts the videos only).",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "photos": {
+        "type": "String"
+      }
+    }
+  },
   "clipTileSemanticsInReels": "Clip, {time}, {duration}, in {count} reels",
   "@clipTileSemanticsInReels": {
     "description": "Screen-reader label of a clip tile for a clip that is in two or more reels. {time} is the time of day it was shot, {duration} its length such as 0:32, {count} how many reels it is in.",
@@ -2554,6 +2566,21 @@
       }
     }
   },
+  "editorSentThenNote": "Sent {clips} to {editor}. {note}",
+  "@editorSentThenNote": {
+    "description": "Snack after CapCut got the videos by the share but its photos could not be copied (no room, another copy running, an error) or the edit is one from before the update that cannot take photos: the Sent sentence first (\"Sent 8 clips to CapCut.\"), then that photo sentence ({note}) (D-207, R13-15).",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      },
+      "note": {
+        "type": "String"
+      }
+    }
+  },
   "editorPhotosNotCopied": "Couldn't copy the photos. Add them from the reel later.",
   "@editorPhotosNotCopied": {
     "description": "Snack after CapCut got the videos by the share but the photos could not be copied into the edit's folder (no room, another copy running, an error). The videos stay sent; the photos show as new clips on the reel's page (D-207)."
@@ -2644,6 +2671,15 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "shareChooserTitleCounts": "Share {counts}",
+  "@shareChooserTitleCounts": {
+    "description": "Title of Android's share menu when the shared items include photos: \"Share 2 photos\" for photos only, \"Share 8 clips and 2 photos\" for both (the clips count the videos only).",
+    "placeholders": {
+      "counts": {
+        "type": "String"
       }
     }
   },
@@ -3342,6 +3378,33 @@
       }
     }
   },
+  "reelInEditFolderCounts": "{counts} · in the {editor} folder",
+  "@reelInEditFolderCounts": {
+    "description": "Line under \"In your edit\" for VN when the copies include photos: the counts (\"8 clips · 2 photos\"), then the folder.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "reelInEditSentCounts": "{counts} · sent to {editor} on {date}",
+  "@reelInEditSentCounts": {
+    "description": "Line under \"In your edit\" for CapCut or Edits when it includes photos: the counts (\"8 clips · 2 photos\"), the editor and the day they were first sent.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "reelCardSemanticsEditing": "{card}. {editing}",
   "@reelCardSemanticsEditing": {
     "description": "What a screen reader says for a reel card while the reel is being edited: the card's usual words, then \"Editing in {editor}\".",
@@ -3905,6 +3968,18 @@
     "description": "What a screen reader says for the Delete button of a folder in the \"Not linked to a reel\" group.",
     "placeholders": {
       "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "copiesStorageOrphanDeleteSemanticsIn": "Delete the files in {folder}, in {root} › TakeTray",
+  "@copiesStorageOrphanDeleteSemanticsIn": {
+    "description": "What a screen reader says for the Delete button of a folder in the \"Not linked to a reel\" group when another folder of the same name is in the other phone folder (Movies and Pictures), so the two buttons can be told apart.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      },
+      "root": {
         "type": "String"
       }
     }

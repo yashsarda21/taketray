@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 /** The intents TakeTray hands to an editor, the chooser, a launcher and the store (D-121). */
 @RunWith(RobolectricTestRunner::class)
@@ -103,7 +104,7 @@ class ShareIntentsTest {
 
     @Test
     fun `one clip is ACTION_SEND with EXTRA_STREAM to the editor alone`() {
-        val intent = ShareIntents.sendIntent(capcut, listOf(mediaUri(1)))
+        val intent = ShareIntents.sendIntent(capcut, listOf(mediaUri(1)), ShareIntents.TYPE)
 
         assertEquals(Intent.ACTION_SEND, intent.action)
         assertEquals(listOf(mediaUri(1)), streams(intent))
@@ -117,7 +118,7 @@ class ShareIntentsTest {
     fun `several clips are ACTION_SEND_MULTIPLE in the given order`() {
         val uris = listOf(mediaUri(30), Uri.parse(pickerUri), mediaUri(4), mediaUri(12, "1a2b-3c4d"))
 
-        val intent = ShareIntents.sendIntent(capcut, uris)
+        val intent = ShareIntents.sendIntent(capcut, uris, ShareIntents.TYPE)
 
         assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
         @Suppress("DEPRECATION")
@@ -181,7 +182,7 @@ class ShareIntentsTest {
     fun `the chooser wraps the same send intent, with grants on both`() {
         val uris = listOf(mediaUri(3), mediaUri(1))
 
-        val chooser = ShareIntents.chooserIntent(uris, "Share 2 clips")
+        val chooser = ShareIntents.chooserIntent(uris, "Share 2 clips", ShareIntents.TYPE)
 
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
         assertEquals("Share 2 clips", chooser.getCharSequenceExtra(Intent.EXTRA_TITLE)?.toString())
@@ -292,6 +293,19 @@ class ShareIntentsTest {
         assertTrue(only.started.isEmpty())
         assertFalse(ShareIntents.chooser(listOf(stray), "Share", only))
         assertTrue(only.started.isEmpty())
+    }
+
+    @Test
+    fun `the left-out log names the photo count only when a photo was left out`() {
+        ShadowLog.clear()
+        ShareIntents.send(capcut, listOf(media(2), noAddress), Recorder())
+        val videoOnly = ShadowLog.getLogsForTag("TakeTrayShare").single { it.msg.contains("left out") }.msg
+        assertEquals("1 of 2 clips have no address and are left out", videoOnly)
+
+        ShadowLog.clear()
+        ShareIntents.send(capcut, listOf(media(2), photo(null), noAddress, photo(null)), Recorder())
+        val withPhotos = ShadowLog.getLogsForTag("TakeTrayShare").single { it.msg.contains("left out") }.msg
+        assertEquals("3 of 4 clips have no address and are left out (2 photos)", withPhotos)
     }
 
     @Test

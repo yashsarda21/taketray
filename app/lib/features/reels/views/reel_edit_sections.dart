@@ -7,6 +7,7 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel_clip.dart';
 import 'package:taketray/domain/rules/shooting_days.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail.dart';
+import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/view_models/reel_selection.dart';
@@ -109,7 +110,7 @@ List<Widget> reelDaySlivers(
             day.number,
             ttDayWeekdayText(context, day.date, today: today),
           ),
-          trailing: l10n.reelDayClips(day.clips.length),
+          trailing: clipsDotPhotosOf(l10n, day.clips),
         ),
       ),
       SliverPadding(
@@ -165,22 +166,51 @@ List<Widget> reelEditSlivers(
         child: ReelEditSectionHeader(
           key: const ValueKey<String>('reel-in-edit-section'),
           title: l10n.reelInEditTitle,
-          subtitle: vn
-              ? l10n.reelInEditFolder(edit.inEditCount, editor)
-              : l10n.reelInEditSent(
-                  edit.inEditCount,
-                  editor,
-                  ttDayText(
-                    context,
-                    edit.session.createdAt.toLocal(),
-                    today: today,
-                  ),
-                ),
+          subtitle: _inEditSubtitle(
+            context,
+            edit,
+            editor,
+            vn: vn,
+            today: today,
+          ),
         ),
       ),
       ...reelDaySlivers(context, edit.inEditDays, tiles: tiles, today: today),
     ],
   ];
+}
+
+/// The line under "In your edit": "{n} clips · in the VN folder" or "{n}
+/// clips · sent to {editor} on {date}". With photos in the part the count
+/// reads like a day's ("8 clips · 2 photos", R13-1), so a copied photo is not
+/// counted as a clip.
+String _inEditSubtitle(
+  BuildContext context,
+  ReelEditState edit,
+  String editor, {
+  required bool vn,
+  required DateTime today,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final photos = edit.inEditPhotoCount;
+  final sent = ttDayText(
+    context,
+    edit.session.createdAt.toLocal(),
+    today: today,
+  );
+  if (photos == 0) {
+    return vn
+        ? l10n.reelInEditFolder(edit.inEditCount, editor)
+        : l10n.reelInEditSent(edit.inEditCount, editor, sent);
+  }
+  final counts = clipsDotPhotosText(
+    l10n,
+    videos: edit.inEditCount - photos,
+    photos: photos,
+  );
+  return vn
+      ? l10n.reelInEditFolderCounts(counts, editor)
+      : l10n.reelInEditSentCounts(counts, editor, sent);
 }
 
 /// The header of a part of a reel's page while it is being edited: a

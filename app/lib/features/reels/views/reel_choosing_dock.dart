@@ -28,9 +28,10 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// choosing (`ChoosingReel`, D-191), so the floating snacks sit above it.
 ///
 /// - **The four actions** are off with nothing chosen. **Share** opens
-///   Android's share menu for the chosen clips in shooting order and keeps
-///   the choice. **Add to** and **Move** open the reel picker (a failure is
-///   told in the picker, D-85); **Remove** takes the clips out of the reel
+///   Android's share menu for the chosen clips in shooting order, titled by
+///   what they hold ("Share 2 photos", R13-16), and keeps the choice.
+///   **Add to** and **Move** open the reel picker (a failure is told in the
+///   picker, D-85); **Remove** takes the clips out of the reel
 ///   with **Undo**. These three end choosing; a failure keeps it to try
 ///   again. Removing or moving clips of a reel being edited deletes their
 ///   copies first (R8).
@@ -38,9 +39,9 @@ import 'package:taketray_ui/taketray_ui.dart';
 ///   editor sheet with them in shooting order. With photos chosen it reads
 ///   "Edit 2 clips and 1 photo" with the videos' length, or "Edit 2 photos"
 ///   with none (D-200). Choosing ends when an editor is picked (`Other
-///   app…` too); a dismissed sheet keeps it. With nothing
-///   chosen it reads "Tap the clips you want to edit" and is off, and it is
-///   off while the reel's editing session is not read yet.
+///   app…` too); a dismissed sheet keeps it. With nothing chosen it reads
+///   "Tap the clips you want to edit" and is off, and it is off while the
+///   reel's editing session is not read yet.
 /// - **While the reel is being edited** (R1) a note stands in for Edit: "This
 ///   reel is being edited in {editor}. Tap Done editing at the top before
 ///   sending clips again."
@@ -78,8 +79,6 @@ class _ReelChoosingDockState extends ConsumerState<ReelChoosingDock> {
         if (chosen.contains(c.clip.id)) c.clip,
     ]);
   }
-
-  List<int> _chosenIdsInOrder() => [for (final c in _chosenInOrder()) c.id];
 
   @override
   Widget build(BuildContext context) {
@@ -195,7 +194,10 @@ class _ReelChoosingDockState extends ConsumerState<ReelChoosingDock> {
     if (_sharing) return;
     _sharing = true;
     try {
-      await openShare(context, ref, _chosenIdsInOrder());
+      final chosen = _chosenInOrder();
+      await openShare(context, ref, [
+        for (final c in chosen) c.id,
+      ], photoCount: chosen.where((c) => c.isPhoto).length);
     } finally {
       _sharing = false;
     }

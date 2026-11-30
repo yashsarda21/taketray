@@ -75,6 +75,23 @@ class PhotoStillsTest {
     }
 
     @Test
+    fun `a failed JPEG encode is no still, never an empty array, and the bitmap is released`() {
+        val made = mutableListOf<Bitmap>()
+        val bytes =
+            PhotoStills.decode(resolver, photo, 2340, encode = { _, _ -> false }) { _, _ ->
+                Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).also { made += it }
+            }
+        assertNull(bytes)
+        assertTrue(made.single().isRecycled)
+
+        // The default encoder still gives bytes.
+        val good =
+            PhotoStills.decode(resolver, photo, 2340) { _, _ -> Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888) }
+        assertNotNull(good)
+        assertTrue(good!!.isNotEmpty())
+    }
+
+    @Test
     fun `decode is null for a gone file, a lost grant, an undecodable file and a non-content address`() {
         // ImageDecoder's own error for bytes that are not a picture. Its
         // constructor is hidden from apps, so it is made by reflection.

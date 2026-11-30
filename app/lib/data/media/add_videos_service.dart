@@ -251,9 +251,14 @@ class AddVideosService {
       });
 
   /// Adds picked photos straight to reel [reelId] (never To tag). Not
-  /// persisted → notKept; a known address in that reel → alreadyThere; the
-  /// same address in another reel → linked (one clip, two reels).
-  /// StateError when the reel is gone, writing nothing. Logs "photos" counts.
+  /// persisted → notKept; a size that is not above 0 (the provider gave
+  /// none) → notKept too, because a copy of the photo could not be counted in
+  /// the space check; a known address in that reel → alreadyThere; the same
+  /// address in another reel → linked (one clip, two reels). StateError when
+  /// the reel is gone, writing nothing, except that when no photo is kept the
+  /// answer is the "none added" result without looking at the reel (as
+  /// [addPicked]). It logs the shared `Add (photos) to reel N` line, counts
+  /// only.
   ///
   /// Add photos (Phase 13, D-199), one job on the queue like [addPicked]. It
   /// takes a reel id, not an [AddTarget]: a photo is never put in To tag, so
@@ -266,7 +271,7 @@ class AddVideosService {
         final target = AddToReel(reelId);
         final kept = [
           for (final p in photos)
-            if (p.persisted) p,
+            if (p.persisted && p.sizeBytes > 0) p,
         ];
         final notKept = photos.length - kept.length;
         if (kept.isEmpty) return _nothing('photos', target, notKept);

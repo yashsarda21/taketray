@@ -1908,6 +1908,39 @@ void main() {
       expect(h.editors.chooserShares.single.$2, 'Share video');
     });
 
+    testApp('Share with a photo: the chooser title counts like R13-1 '
+        '(R13-16)', (tester) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(
+        tester,
+        () => putInReel(h, goa.id, [reelVideo(1), reelVideo(3)]),
+      );
+      await real(tester, () => putPhotosInReel(h, goa.id, [reelPhoto(2)]));
+      await open(tester, goa.id);
+      await select(tester, 3);
+
+      await tester.tap(dockAction('Share'));
+      await settleApp(tester);
+
+      expect(h.editors.chooserShares.single.$2, 'Share 2 clips and 1 photo');
+    });
+
+    testApp('Share of photos only: "Share 2 photos" (R13-16)', (tester) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(1), reelPhoto(2)]),
+      );
+      await real(tester, () => putInReel(h, goa.id, [reelVideo(10)]));
+      await open(tester, goa.id);
+      await select(tester, 2);
+
+      await tester.tap(dockAction('Share'));
+      await settleApp(tester);
+
+      expect(h.editors.chooserShares.single.$2, 'Share 2 photos');
+    });
+
     testApp('a chosen clip that goes missing is left out of the share', (
       tester,
     ) async {

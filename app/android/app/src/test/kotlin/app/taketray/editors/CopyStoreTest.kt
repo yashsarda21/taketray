@@ -314,6 +314,57 @@ class CopyStoreTest {
     }
 
     @Test
+    fun `a pending row's collection is forgotten on every exit - a publish that fails, a row already gone, a refused or failed delete, a delete`() {
+        assertEquals(0, store.pendingCollectionCount())
+
+        // Published: forgotten (characterization).
+        val published = store.insertPending(CopyRoot.PICTURES, "Goa", "a.jpg", "image/jpeg")
+        assertEquals(1, store.pendingCollectionCount())
+        store.publish(published)
+        assertEquals(0, store.pendingCollectionCount())
+
+        // A publish that throws, whichever way: forgotten.
+        val notUpdated = store.insertPending(CopyRoot.PICTURES, "Goa", "b.jpg", "image/jpeg")
+        FakeCopyProvider.updateReturnsZero = true
+        try {
+            store.publish(notUpdated)
+            fail("expected a failure")
+        } catch (e: IOException) {
+            // expected
+        }
+        FakeCopyProvider.updateReturnsZero = false
+        assertEquals(0, store.pendingCollectionCount())
+
+        // A row already gone when deleteOwn looks for it (true): forgotten.
+        val gone = store.insertPending(CopyRoot.PICTURES, "Goa", "c.jpg", "image/jpeg")
+        rows.remove(gone)
+        assertTrue(store.deleteOwn(gone, CopyRoot.PICTURES, "Goa", "c.jpg"))
+        assertEquals(0, store.pendingCollectionCount())
+
+        // A delete that is refused (not ours to delete, false): forgotten.
+        val refused = store.insertPending(CopyRoot.PICTURES, "Goa", "d.jpg", "image/jpeg")
+        assertFalse(store.deleteOwn(refused, CopyRoot.PICTURES, "Goa", "other.jpg"))
+        assertEquals(0, store.pendingCollectionCount())
+
+        // A delete that fails: forgotten.
+        val failing = store.insertPending(CopyRoot.PICTURES, "Goa", "e.jpg", "image/jpeg")
+        FakeCopyProvider.deleteError = SecurityException("no")
+        try {
+            store.deleteOwn(failing, CopyRoot.PICTURES, "Goa", "e.jpg")
+            fail("expected the failure to pass")
+        } catch (e: SecurityException) {
+            // expected
+        }
+        FakeCopyProvider.deleteError = null
+        assertEquals(0, store.pendingCollectionCount())
+
+        // A delete that works: forgotten (characterization).
+        val deleted = store.insertPending(CopyRoot.PICTURES, "Goa", "f.jpg", "image/jpeg")
+        assertTrue(store.deleteOwn(deleted, CopyRoot.PICTURES, "Goa", "f.jpg"))
+        assertEquals(0, store.pendingCollectionCount())
+    }
+
+    @Test
     fun `ownRowsIn Pictures Goa reads both collections, own rows only`() {
         val p = photo("Pictures/TakeTray/Goa/", "a.jpg", bytes = ByteArray(7))
         val v = FakeCopyProvider.add("pictures/taketray/GOA/", "b.mp4", pending = true)

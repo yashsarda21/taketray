@@ -515,6 +515,40 @@ void main() {
       );
     });
 
+    test('a photo row has exactly the keys of a video row: no field was '
+        'added (D-198)', () async {
+      final reel = await ReelsRepository(db, clock).create('Mixed');
+      final ids = await ClipsRepository(db, clock).addNewClipsToReel(reel.id, [
+        for (final (n, mime, name, duration) in [
+          (1, 'image/heic', 'IMG_1.heic', 0),
+          (2, 'video/mp4', 'VID_2.mp4', 8000),
+        ])
+          NewClip.picker(
+            pickerUri: 'content://media/picker/0/x/media/$n',
+            fingerprint: ClipFingerprint(
+              sizeBytes: 1000 + n,
+              durationMs: duration,
+              dateTakenUtc: _t0.subtract(Duration(days: n)),
+              displayName: name,
+            ),
+            width: 4032,
+            height: 3024,
+            mimeType: mime,
+            timeZoneId: 'Asia/Kolkata',
+          ),
+      ]);
+      expect(ids, hasLength(2));
+
+      final file =
+          jsonDecode(await backup.exportJson()) as Map<String, dynamic>;
+      final rows = _section(file, 'clips');
+      final photo = rows.singleWhere((r) => r['mimeType'] == 'image/heic');
+      final video = rows.singleWhere((r) => r['mimeType'] == 'video/mp4');
+
+      expect(photo.keys.toSet(), video.keys.toSet());
+      expect(file['schemaVersion'], 1);
+    });
+
     test('fixtures/backup_v1.json (no photos) imports as before', () async {
       final file = _fixtureMap();
       expect(file['schemaVersion'], 1);

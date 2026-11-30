@@ -1415,6 +1415,42 @@ void main() {
       expect(await snapshot(), before);
     });
 
+    test('a photo whose size is unknown (0) is not kept: the copy space check '
+        'could not count it', () async {
+      final goa = await reel('Goa');
+
+      final r = await service.addPhotos([
+        photo('content://p/1', sizeBytes: 0),
+        photo('content://p/2', sizeBytes: -1),
+        photo('content://p/3', sizeBytes: 1),
+        photo('content://p/4'),
+      ], goa);
+
+      expectCounts(r, added: 2, notKept: 2);
+      expect([for (final c in await h.allClips()) c.pickerUri]..sort(), [
+        'content://p/3',
+        'content://p/4',
+      ]);
+
+      // Only unknown sizes: nothing at all is written.
+      final before = await snapshot();
+      final none = await service.addPhotos([
+        photo('content://p/5', sizeBytes: 0),
+      ], goa);
+      expectCounts(none, notKept: 1);
+      expect(await snapshot(), before);
+    });
+
+    test('a video pick of an unknown size is still kept (unchanged)', () async {
+      final goa = await reel('Goa');
+
+      final r = await service.addPicked([
+        pick('content://v/1', sizeBytes: 0),
+      ], AddToReel(goa));
+
+      expectCounts(r, added: 1);
+    });
+
     test('a photo pick whose provider gives no type adds a photo', () async {
       final goa = await reel('Goa');
 

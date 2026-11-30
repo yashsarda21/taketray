@@ -94,12 +94,14 @@ class CopyNameSource {
 /// **Two videos** of one second with different extensions keep both plain
 /// names (D-119). **A photo changes that** (R13-10, D-205): VN lists a folder
 /// by name, so the name order must be the shooting order, and a photo and
-/// another clip of one second can never be told apart by extension. A stem
-/// used by any other clip, with any extension, is taken for a photo, and a
-/// stem used by a photo is taken for any clip. This holds against the stems
-/// of [taken] as well (F18): a photo added later next to a video already in
-/// the folder gets `_2`, and so does a video next to a photo. A taken name
-/// is a photo's when its extension is a photo extension. The keys are clip
+/// another clip of one second can never be told apart by extension. In a
+/// second that has a photo, every clip takes a stem of its own (`_2`, `_3`,
+/// ...) whatever its extension, so a mov after an mp4 sorts after it. A clip
+/// with no photo in its second keeps D-119's rule. This holds against the
+/// stems of [taken] as well (F18): a photo added later next to a video
+/// already in the folder gets `_2`, and so does a video next to a photo. A
+/// taken name is a photo's when its extension is a photo extension (its
+/// second is the stem without a `_n`). The keys are clip
 /// ids, so every [CopyNameSource.clipId] must be different: a repeated id
 /// would let one name overwrite the other in the map, so it throws an
 /// [ArgumentError].
@@ -114,48 +116,59 @@ Map<int, String> copyFileNames(
     }
   }
   final used = {for (final name in taken) name.toLowerCase()};
-  // Each used stem (lower case) and whether a photo uses it.
-  final stems = <String, bool>{};
+  // Every used stem (lower case), and the seconds (their plain stems) in
+  // which a photo has a copy: once a second has a photo, every item of it
+  // takes a stem of its own, whatever its extension.
+  final stems = <String>{};
+  final photoSeconds = <String>{};
   for (final name in used) {
     final dot = name.lastIndexOf('.');
     final stem = dot < 0 ? name : name.substring(0, dot);
-    final photo =
-        dot >= 0 && _photoExtensions.contains(name.substring(dot + 1));
-    stems[stem] = (stems[stem] ?? false) || photo;
+    stems.add(stem);
+    if (dot >= 0 && _photoExtensions.contains(name.substring(dot + 1))) {
+      photoSeconds.add(_secondOf(stem));
+    }
   }
   final names = <int, String>{};
   for (final clip in inShootingOrder) {
     final base = _stem(clip.localShotAt);
+    final second = base.toLowerCase();
+    final own = clip.photo || photoSeconds.contains(second);
     var stem = base;
-    for (var n = 2; _clashes(clip, stem, used, stems); n++) {
+    for (var n = 2; _clashes(clip, stem, own, used, stems); n++) {
       stem = '${base}_$n';
     }
     final name = '$stem.${clip.extension}';
     used.add(name.toLowerCase());
-    // The clip also uses the stem of its own second: a photo that took `_2`
-    // still stands in the second's place in shooting order, so a clip after
-    // it never takes the plain stem back.
-    for (final key in {base.toLowerCase(), stem.toLowerCase()}) {
-      stems[key] = (stems[key] ?? false) || clip.photo;
-    }
+    stems.add(stem.toLowerCase());
+    if (clip.photo) photoSeconds.add(second);
     names[clip.clipId] = name;
   }
   return names;
 }
 
+/// The plain stem of the second a stem belongs to: `<second>_<n>` is
+/// `<second>`, and a name that is not one of ours is its own second.
+String _secondOf(String stem) {
+  final match = _suffixed.firstMatch(stem);
+  return match == null ? stem : match.group(1)!;
+}
+
+final RegExp _suffixed = RegExp(r'^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_\d+$');
+
 /// Whether [clip] cannot take [stem]: its full name is used (D-119), or the
-/// stem is used under another extension and one of the two is a photo
-/// (R13-10).
+/// stem is used under another extension and a photo is in the clip's second
+/// ([photoSecond], R13-10).
 bool _clashes(
   CopyNameSource clip,
   String stem,
+  bool photoSecond,
   Set<String> used,
-  Map<String, bool> stems,
+  Set<String> stems,
 ) {
   final lower = stem.toLowerCase();
   if (used.contains('$lower.${clip.extension.toLowerCase()}')) return true;
-  final photoUsesIt = stems[lower];
-  return photoUsesIt != null && (clip.photo || photoUsesIt);
+  return photoSecond && stems.contains(lower);
 }
 
 String _stem(DateTime t) {

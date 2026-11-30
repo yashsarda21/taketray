@@ -257,6 +257,100 @@ void main() {
       );
     });
 
+    test('a photo with an mp4 and a mov in one second: each extra item has '
+        'its own _n, so name order is shooting order (R13-10)', () {
+      expect(
+        copyFileNames([
+          photoSrc(1, shot),
+          src(2, shot),
+          src(3, shot, 'mov'),
+        ], {}),
+        {
+          1: '2026-10-12_14-32-05.jpg',
+          2: '2026-10-12_14-32-05_2.mp4',
+          3: '2026-10-12_14-32-05_3.mov',
+        },
+      );
+      // The mov first: it must still sort after the mp4 that came earlier.
+      expect(
+        copyFileNames([
+          photoSrc(1, shot),
+          src(2, shot, 'mov'),
+          src(3, shot),
+        ], {}),
+        {
+          1: '2026-10-12_14-32-05.jpg',
+          2: '2026-10-12_14-32-05_2.mov',
+          3: '2026-10-12_14-32-05_3.mp4',
+        },
+      );
+      // The photo in the middle or last of the second.
+      expect(
+        copyFileNames([
+          src(1, shot),
+          src(2, shot, 'mov'),
+          photoSrc(3, shot),
+          src(4, shot, 'm4v'),
+        ], {}),
+        {
+          1: '2026-10-12_14-32-05.mp4',
+          2: '2026-10-12_14-32-05.mov',
+          3: '2026-10-12_14-32-05_2.jpg',
+          4: '2026-10-12_14-32-05_3.m4v',
+        },
+      );
+    });
+
+    test('the same two videos without any photo keep both plain names '
+        '(characterization)', () {
+      expect(
+        copyFileNames([src(1, shot), src(2, shot, 'mov'), src(3, shot)], {}),
+        {
+          1: '2026-10-12_14-32-05.mp4',
+          2: '2026-10-12_14-32-05.mov',
+          3: '2026-10-12_14-32-05_2.mp4',
+        },
+      );
+    });
+
+    test(
+      'a photo in one second does not change the names of another second',
+      () {
+        final later = shot.add(const Duration(seconds: 1));
+        expect(
+          copyFileNames([
+            photoSrc(1, shot),
+            src(2, later),
+            src(3, later, 'mov'),
+          ], {}),
+          {
+            1: '2026-10-12_14-32-05.jpg',
+            2: '2026-10-12_14-32-06.mp4',
+            3: '2026-10-12_14-32-06.mov',
+          },
+        );
+      },
+    );
+
+    test("add-later: a photo already in the folder makes the second's next "
+        'videos take their own _n too', () {
+      expect(
+        copyFileNames(
+          [src(1, shot), src(2, shot, 'mov')],
+          {'2026-10-12_14-32-05.jpg'},
+        ),
+        {1: '2026-10-12_14-32-05_2.mp4', 2: '2026-10-12_14-32-05_3.mov'},
+      );
+      // The photo is the _2 copy of the second; the base is still its second.
+      expect(
+        copyFileNames(
+          [src(1, shot, 'mov')],
+          {'2026-10-12_14-32-05.mp4', '2026-10-12_14-32-05_2.jpg'},
+        ),
+        {1: '2026-10-12_14-32-05_3.mov'},
+      );
+    });
+
     test('two photos in a second with different extensions take _2', () {
       expect(
         copyFileNames([photoSrc(1, shot), photoSrc(2, shot, 'heic')], {}),
