@@ -110,6 +110,20 @@ void main() {
       expect(flow, isNot(contains('selectionRemove)')));
     });
 
+    test('Remove during a session scrolls the first tile into view before the '
+        'tap (the banner and sections can push it off the screen)', () {
+      final flow = bodyOf(editors, 'Future<void> _removeDuringSession(');
+      expect(flow, contains(r'tapClipTile($, tile)'));
+      // The S24 run of Phase 12B: a raw Patrol tap on the first tile waited
+      // 30 s for a target it could hit.
+      expect(flow, isNot(contains(r'$(tile.first).tap()')));
+      expect(flow, isNot(contains('tile.first')));
+      // It still removes exactly one clip and checks its copy went.
+      expect(flow, contains('selectionCount(1)'));
+      expect(flow, contains('after.length, before - 1'));
+      expect(flow, contains('copies.length, 2'));
+    });
+
     test('Choose clips: hold one, tap another, Edit 2 clips, then the next '
         'Edit video says Last used', () {
       // The title is one string, written over three lines.
@@ -162,6 +176,17 @@ void main() {
     test("the empty Home keeps the empty state's New reel button", () {
       expect(reels, contains(r'home.$(_l10n.reelsNewReel).tap()'));
       expect(reels, isNot(contains('newReelButton')));
+    });
+  });
+
+  group('app_shell_test.dart', () {
+    final shell = File('patrol_test/app_shell_test.dart').readAsStringSync();
+
+    test("Home's title is read as the expanded heading, not by its words "
+        'under the screen (the large header draws it twice, D-195)', () {
+      expect(shell, contains(r"$(ReelsScreen).$(expandedLargeTitle('Reels'))"));
+      expect(shell, isNot(contains(r"$(ReelsScreen).$('Reels')")));
+      expect(shell, contains("import 'support/large_title.dart';"));
     });
   });
 }

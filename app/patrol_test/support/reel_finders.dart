@@ -103,6 +103,40 @@ Future<void> tapWhenStill(
   await $.tester.pump();
 }
 
+/// Scrolls the reel page so that [tile] (one clip tile) is in the middle of
+/// the screen, clear of the banner and sections above it and of the dock and
+/// the nav pill below it, then pumps a frame.
+///
+/// A page in an editing session has the banner, the References and the header
+/// above the grid, so the first tile can be in the tree and still be off the
+/// screen: a Patrol tap on it waited 30 s for a target it could hit and
+/// failed (the first S24 run of Phase 12B, Remove during a session). [tile]
+/// must be one widget (use `.first` or `.at`). A tile that is already in the
+/// middle stays where it is.
+Future<void> revealClipTile(WidgetTester tester, Finder tile) async {
+  await Scrollable.ensureVisible(tester.element(tile), alignment: 0.5);
+  await tester.pump();
+}
+
+/// A tap on the clip tile [index] under the reel page ([tile] finds the
+/// tiles): waits for the tile, scrolls it into the middle of the screen
+/// (`revealClipTile`), then taps it with `tapWhenStill`, which needs the tile
+/// to be one a touch would hit (not under the top bar, the banner or the dock)
+/// and to have stopped moving.
+Future<void> tapClipTile(
+  PatrolIntegrationTester $,
+  Finder tile, {
+  int index = 0,
+}) async {
+  await waitFor(
+    $,
+    () => tile.evaluate().length > index,
+    what: 'clip tile $index to be on the page: $tile',
+  );
+  await revealClipTile($.tester, tile.at(index));
+  await tapWhenStill($, tile.at(index).hitTestable());
+}
+
 /// The page of the reel [reelId], by its id.
 ///
 /// Not by the reel's name: opened at its References (`?refs=1`, D-196), the

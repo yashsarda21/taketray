@@ -729,7 +729,9 @@ Future<void> _removeDuringSession(PatrolIntegrationTester $, _Env env) async {
     () => _count(tile) == 3,
     what: 'the 3 clips as tiles while choosing',
   );
-  await $(tile.first).tap();
+  // The banner and sections can push the first tile off the screen: scroll
+  // it to the middle, then tap one a touch would hit.
+  await tapClipTile($, tile);
   await waitFor(
     $,
     () => _count(find.text(_l10n.selectionCount(1))) == 1,
