@@ -62,6 +62,17 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
   - **12B final review M-5:** an **Other app…** pick whose share cannot open (every chosen clip went missing, so `shareClips` shows the missing-clips snack) still returns `EditorSheetOutcome.shared`, so the dock ends choosing and the choice is lost with nothing sent. It waits because the spec says choosing ends when an editor is picked, and a chosen clip that goes missing is pruned from the choice, so all of them missing at once is rare; if it bites, have `shareClips` report whether the menu opened and return a `failed` outcome that keeps choosing.
   - **12B final re-review N-3:** `showEditorSheet` waits for the `lastEditor` read with no timeout. It is one local SQLite row from the database the reel page already needs, so a hang there would stall the page anyway. Add a timeout of about 300 ms (falling back to the default order) if a slow phone ever shows the sheet opening late.
 
+## Phase 13 (photos in reels)
+
+- **Photo copies TakeTray did not make** (spec §6, D-203). Without photo permission, Android shows TakeTray only its own image rows. The storage screen and the cleanup see and delete only TakeTray's own photo copies. Photo copies left by an earlier install, or by the other build (Dev against release), are not seen; the user can delete them in Gallery.
+- **Sharing a photo from Gallery into TakeTray** (a non-goal of Phase 13, spec "Non-goals"). A photo gets into a reel only through **Add photos** in the reel's top bar. Sharing a photo from Gallery straight into TakeTray, as a link is shared in from Instagram, is for later, if people ask.
+- **Zoom in the photo viewer** (a non-goal of Phase 13, spec "Non-goals"). The viewer shows a photo whole on black, with no pinch or double-tap zoom and no editing. Add zoom only if people ask.
+- **Decisions left to the owner at the phone check** (each is one small change, named in the decision):
+  - Photos are counted in the reel picker's rows, the tag player's reel chips, the All reels sheet and the day headers as clips, not named apart (D-200 point 10).
+  - A photo can be a reel card's cover on Home (D-200 point 6); it is one more condition in the cover query to turn that off.
+  - The share chooser's title still says "Share video" or "Share {n} videos" for a share that holds photos (D-206 point 6).
+  - HEIC photos are copied and shared as they are. If an editor ever stops taking them, Task 11's conversion to JPEG (D-208) is the way back.
+
 ## Phase 10 (onboarding and settings)
 
 - **A device with a wrong clock puts its clips on the wrong day** (owner's call, D-111: no date fix in Phase 7). Revisit when it bites: a batch date shift on Add, stored as TakeTray's date only, never the file's.

@@ -41,7 +41,8 @@ The app is built in phases. Each phase is planned, built in small tested steps, 
 | 8 | Sending clips to editors (CapCut, Edits, VN) | ✅ Done |
 | 10 | Onboarding and Settings: 10A first launch, 10B Settings (moved ahead of Phase 9, D-134) | ✅ Done |
 | 9 | Reference reels: 9A references in the app, 9B Sharing in | 9A merged (#9; S24 tests 4/4, hand checks passed; release install with 9B); 9B done on the S24 (hand checks passed; release share proven after the entry-point fix) |
-| 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | 12 done on the S24 (Patrol 13/13 files; hand checks 24/24); 12B built, phone check pending. **Next: Phase 13** |
+| 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | 12 done on the S24 (Patrol 13/13 files; hand checks 24/24); 12B built, phone check pending |
+| 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Built, phone check pending. **Next: Phase 11** |
 | 11 | Release prep for the Play Store | Planned |
 
 ### Phase 0: Foundation
@@ -270,6 +271,24 @@ Phase 12 was put ahead of Phase 11 (as Phase 10 came before 9). The owner compar
 - **Task 10, phone tests written** (D-197): the Patrol flows for reels, editors and references use the new controls, with a new flow for choosing two clips and the **Last used** pill. Written without a phone.
 - **Phone tests**: pending (Task 12): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 12B check).
 - **Learning guide**: [docs/learn/phase-12b-edit-flow-calm-home.md](docs/learn/phase-12b-edit-flow-calm-home.md) explains the 12B tasks in plain English, with the real code.
+
+### Phase 13: Photos in reels (built, phone check pending)
+Phase 13 lets a reel hold photos next to its videos, and sends them to the editors with the videos. TakeTray still asks for no photo permission: **Add photos** uses Android's own photo picker. What each task added:
+- **Task 1, a photo is a clip** (D-198): a photo is a row in the same table as a video, told apart by its image type, so ordering, reels, the missing check, backup and Undo work for it without new code. A photo picked with no date takes its last-modified date, then the time it was added.
+- **Task 2, Add photos** (D-199): a button in a reel's top bar, after **Add videos**, opens the photo picker. "3 photos added to {reel}" has **Undo**, and the same photos again say "Already added". Photos never go to To tag. A test fails if the app ever declares a photo permission.
+- **Task 3, how a photo shows and counts** (D-200): a small photo symbol where a video has its length, "Photo" for TalkBack, and counts that keep photos apart ("8 clips and 2 photos", "8 videos · 2 photos · 2:10"). A reel with no photos reads exactly as before.
+- **Task 4, the viewer's photo page** (D-201): a photo shows whole on black, with no play, mute or scrubber, as a still that Android decodes at the screen's size, so a 50 MP photo shows quickly. A photo that cannot be shown says so and offers **Remove from reel**.
+- **Task 5, proved on the S24 first** (D-202): throwaway spikes on the phone chose the copy folder, `Pictures/TakeTray/`, and showed that CapCut drops photos from a mixed share (and takes them alone, or from an album), that Instagram Edits takes the mixed share, and that HEIC photos need no conversion.
+- **Task 6, the copy folder, native** (D-203): copy folders and their delete guard work per root (Movies or Pictures), photo copies go into the phone's Images collection, and the root travels with every copy message.
+- **Task 7, the copy folder in the app** (D-204): each edit remembers its root (database version 3), so new edits copy to Pictures and an edit from before the update keeps adding to Movies; every screen that names the folder shows the right one, and the storage screen lists both.
+- **Task 8, VN with photos** (D-205): the photos are copied with the videos in shooting order, named so VN's name order is the shooting order; the copy folders never become clips or watched folders; and an old edit that cannot take photos says "Photos can't join this edit" and how to include them.
+- **Task 9, shares carry photos** (D-206): a share's type follows what goes (`video/*`, `image/*` or both), a photo is only ever sent from its picker address, and the Sent snack counts photos.
+- **Task 10, CapCut gets both** (D-207): CapCut gets the videos by the share and the photos as copies in the session's folder, in the same tap, and the snack says where to add them from.
+- **Task 11, HEIC conversion** (D-208): not built, because every editor took HEIC photos in the spikes.
+- **Task 12, phone tests written** (D-209): six Patrol flows for photos (a photo among videos, a VN copy, the CapCut split, Edits, Other app…, Remove with Undo and Move), a test photo folder with a guard, and the editors flow reading Pictures. Written without a phone.
+- **Task 13, the documents:** the learning guide, the later list and the phone check.
+- **Phone tests**: pending (Task 14): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 13 check). 12B's own phone check is still pending too.
+- **Learning guide**: [docs/learn/phase-13-photos.md](docs/learn/phase-13-photos.md) explains the whole phase in plain English, with the real code.
 
 ## Running the checks
 

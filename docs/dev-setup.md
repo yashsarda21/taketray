@@ -586,3 +586,85 @@ The hand checks are yours, on the S24 in **TakeTray Dev** (never the real TakeTr
 13. **Remove animations.** With the phone's animations removed (Settings › Accessibility): the dock appears with no slide, a pressed card does not scale, the card does not animate its height when you switch Shooting mode, the header does not tween; fades remain. **Passes** when nothing moves in a way that needs animation, and nothing is missing.
 
 If a step does not behave like this, write down the step number and what you saw. The results go in this section when the owner has answered (Task 12 of Phase 12B, Step 5).
+
+## Phase 13 check
+
+Phase 13 puts photos in reels. **Add photos** (a button in the reel page's top bar, after **Add videos**) opens Android's own photo picker, which needs no permission, and the photos join the reel as clips (D-198, D-199). A photo's tile has a small photo symbol where a video has its length, the header and the Home card count photos apart from clips (D-200), and the viewer shows a photo as a still on black, decoded by Android at the screen's size (D-201). Edits copy to `Pictures/TakeTray/` instead of `Movies/TakeTray/`, because the S24 spikes proved that root (D-202, D-203); each edit remembers its own root, so one started before the update goes on using Movies and cannot take photos (D-204, D-205). VN gets the photos and the videos in one album in shooting order; Instagram Edits and Other app… get one mixed share; CapCut gets the videos by the share and the photos as copies in the session's folder, in the same tap (D-206, D-207). HEIC photos are not converted (D-208). The decisions are D-198 to D-209. The spec is `docs/superpowers/specs/2026-11-28-phase-13-photos-design.md`.
+
+First the controller runs the Patrol flows, each file once: `photos_test.dart` first, then `editors_test.dart` and `reels_test.dart`, then `add_videos_test.dart`, `tagging_test.dart`, `references_test.dart`, `onboarding_test.dart`, `settings_test.dart`, `app_shell_test.dart`, `background_test.dart`, `media_access_test.dart`, `media_scan_test.dart` and `database_test.dart` (`share_test.dart` stays skipped, D-169), with the three reinstall and clear commands of "After a Patrol run" after every file. The photo flows were written without a phone (D-209), so their first run on the S24 is also the first check of those flows. Patrol never opens the photo picker (it lists your own photos), so **Add photos** itself is only checked by hand, in check 1.
+
+Then the controller installs the builds for the hand checks, **the old build first**, so that one edit comes from before the update:
+
+1. Build `phase-12-ui-refresh` (5651f80) as a debug APK, `install -r` it and clear TakeTray Dev's data.
+2. On it, make a reel **Old edit** with 2 clips and start a VN edit of it (**Edit video**, **VN**, copy). Its copies land in `Movies/TakeTray/Old edit/`. Leave the edit open: do not tap **Done editing**.
+3. Build this branch and `install -r` it over the old build **without** clearing the data, so the session survives the update.
+4. Open TakeTray Dev. Video access stays as it was.
+
+The hand checks are yours, on the S24 in **TakeTray Dev** (never the real TakeTray), in light and in dark. CapCut, Instagram Edits and VN must be installed. Have these ready in the Gallery: 6 or more videos, 6 or more photos (a few of them from other days, one from years ago, one very bright such as a snowy or sunlit picture, one taken with the phone held sideways, one in HEIC and one in the 50 MP or 200 MP mode), and a photo that is portrait. The S24's Camera has a setting for HEIC ("High efficiency pictures" in the Camera settings, under Advanced picture options); if it is off, a HEIC photo you took earlier will do. Make a reel **Goa** (status Collecting) with the videos and photos, a reel **Spare** and a reel **Mixed** with 2 videos and 2 photos each, and, when check 4 asks for it, a reel **Only photos**. Write the verdict for each number (the tick, or what you saw):
+
+1. **Add photos.** Open **Goa**. In the top bar, right after the **Add videos** button, is a photo-with-a-plus button; with TalkBack on it reads "Add photos". Tap it.
+   1. Android's own photo picker opens, with photos only and several selectable, and **no permission question** appears on the way. Back out of the picker: nothing is added and no message shows.
+   2. Open it again and pick 3 photos: a message says "3 photos added to Goa" with **Undo**. Tap **Undo**: exactly those 3 photos leave, and a photo that was already in the reel before stays.
+   3. Pick the same 3 again, then pick them a second time: the second time says "Already added".
+   4. Tap the button twice, fast: one picker opens, not two.
+   5. Open the reel **Spare** and add 1 photo that is already in **Goa**: it joins **Spare** too (one clip in two reels, so its tile reads "Clip, {time}, Photo, in 2 reels" with TalkBack on).
+
+   **Passes** when every step does what it says and Android never asks for photo access.
+2. **Restart.** With photos in **Goa**, force-stop TakeTray Dev (Settings › Apps › TakeTray Dev › Force stop) and open it again. **Passes** when the photos, their thumbnails and their stills in the viewer are still there, with none marked missing.
+3. **Tiles.**
+   1. A photo's tile shows the photo symbol at the bottom right, where a video shows its length; the time stays at the bottom left. A video's tile shows its length and no symbol.
+   2. Look at the very bright photo's tile in light and in dark: the symbol is white with a soft shadow over a dark fade, and it is readable on the bright picture (it uses the same fade as the length). Say if it ever washes out.
+   3. Choose the photo (hold it): the symbol hides, as the length does.
+   4. A portrait photo's tile has no horizontal-clip badge; a landscape photo's tile has one.
+   5. With TalkBack on, a photo's tile reads "Clip, {time}, Photo", and a video's tile still reads "Clip, {time}, {duration}".
+
+   **Passes** when each holds.
+4. **Counts.**
+   1. In **Goa** with videos and photos, the header says "{n} videos · {m} photos · {length}" (for example "6 videos · 3 photos · 1:12"). On Home the card says "{n} clips · {m} photos · {length}", and with TalkBack on it reads "Goa. Collecting. 6 clips and 3 photos".
+   2. Make a reel **Only photos** and add 2 photos to it, no videos: the header and the Home card both say "2 photos", with no length.
+   3. A reel with no photos says what it always did: "{n} clips · {length}".
+
+   **Passes** when each line reads as written.
+5. **Order.** The photo from years ago makes its own earlier day at the top of **Goa**; the other photos sit among the videos by the time they were taken. **Passes** when the day headers and the order match the dates in the Gallery.
+6. **The viewer.**
+   1. Tap a photo: it is fitted whole on black, with no play mark, no **Mute** and no scrubber, and a tap does nothing. The title says "{i} of {n} · Goa" and the time under it.
+   2. Swipe to a video: it plays. Swipe back to the photo and then away again: the video is paused whenever it is not on screen (no sound from another page).
+   3. Open the HEIC photo and the large (50 MP or 200 MP) photo: each shows its still within about a second, and the shown picture looks sharp, with no black gap.
+   4. Open the photo you took with the phone held sideways, and a portrait photo: each stands the way it looks in the Gallery (the EXIF orientation is applied), and none is stretched.
+   5. **Add to reel**, **Move** and **Remove** work on a photo. **Remove** says "Removed from Goa. The photo is still in your gallery.", and **Share** opens Android's share sheet.
+
+   **Passes** when each holds.
+7. **Text over a bright photo, at 2×.** Set the phone's font size to the largest (Settings › Display › Font size and style), open the very bright photo in the viewer and look at the top and the bottom: the title, the time, **In**, **Add to reel**, **Move**, **Remove** and **Share**. **Passes** when every word and icon can be read against the picture (the viewer puts a dark fade behind them; D-201 measured a pure red picture at 4.16:1, a little under AA, so a bright photo is the case to look at) and nothing is cut off. If a label washes out on a bright photo, write down which one, and in light or dark.
+8. **A photo that is gone.** Delete one of the photos in the Gallery, then come back to TakeTray Dev and open **Goa**. **Passes** when that photo's tile reads "Missing from phone", the header counts it as missing, and **Add photos** no longer lists the deleted photo. Opening the missing photo in the viewer says "This photo can't be shown" with "It may have been moved, deleted or damaged." and **Remove from reel**.
+9. **VN, a new edit.** In **Goa**, tap **Edit video**: the sheet says "Edit all {n} clips and {m} photos in…" (your counts, with "clips" meaning the videos). Tap **VN**.
+   1. The space screen says "Copy {n} clips and {m} photos" and "{n} clips and {m} photos need {size}", and "Why copies?" names **Pictures/TakeTray/Goa**.
+   2. Copy. The progress line says "… · into Pictures/TakeTray/Goa". The ready screen says "Open the Goa folder" and "Inside Pictures › TakeTray."
+   3. Open VN and tap **New project**: its media picker shows **one** album, **Goa**, with the videos and the photos in shooting order (the same order as in the reel). Select them all: the HEIC photo imports too.
+   4. Back in TakeTray Dev, tap **Done editing** and confirm: the copies are deleted, and the **Goa** album is gone from VN's picker.
+
+   **Passes** when each holds.
+10. **The edit from before the update.** Open **Old edit**.
+    1. The banner says "Editing in VN" and "2 copies in Movies/TakeTray/Old edit": the edit kept its root.
+    2. Add 1 video to **Old edit** with **Add videos** and 1 photo with **Add photos**, then tap **Add more clips**: the add screen is titled "Add clips to VN folder" and offers both. Tick both and tap **Copy**.
+    3. The space screen shows a note "Photos can't join this edit", "This edit was started before the update, so its folder can't take photos. The clips are copied without the photo. To include it, tap Done editing and start the edit again.", and its button is **Copy 1 clip**. Copy it: the video lands in `Movies/TakeTray/Old edit/`, and no photo copy is made anywhere.
+    4. Go back, add another photo, tick the photo alone and tap **Copy**: the screen says "Nothing to copy" and "This edit was started before the update, so its folder can't take photos. To include the photo, tap Done editing and start the edit again."
+    5. Open Settings › **Storage used by VN copies**: **Old edit** is listed with its copies ("{n} copies · {size} · since {date}"). Leave this edit open for checks 15 and 16.
+
+    **Passes** when the old edit keeps adding to Movies, never receives a photo, and says why in these words.
+11. **CapCut.** In **Goa** (status Collecting, videos and photos), tap **Edit video**, then **CapCut**.
+    1. CapCut opens with the **videos only**, in shooting order (CapCut drops photos from a mixed share), and TakeTray has made no second share sheet.
+    2. TakeTray's snack, when you come back, says "Sent {n} clips to CapCut. Add the {m} photos from Pictures › TakeTray".
+    3. **The question after the send.** About a second and a half after the send, a dialog asks "Mark Goa as Ready to edit?" with **Mark as Ready to edit** and **Not now**. It is there when you are back in TakeTray (it may have appeared while CapCut was in front). **Passes** when it shows once, answers both ways (**Not now** keeps Collecting; **Mark as Ready to edit** changes the status, and the Home tab count follows), and never sits stuck under the copy screen.
+    4. **The photo copy while TakeTray is behind CapCut.** The photos are copied into `Pictures/TakeTray/Goa/` in the same tap, while CapCut is in front. Go back to TakeTray Dev through Recents. **Passes** when the copy is finished or is finishing with its screen ("Copying clips for CapCut", then "Ready to add in CapCut" with the photos pictured), the reel banner reads "Editing in CapCut" with "Sent on {date} · {m} copies in Pictures/TakeTray/Goa" under it, and no copy is left half done. If the copy was stopped by the phone, "Copying stopped" with **Try again** is an acceptable screen: tap **Try again** and it finishes. Say which you saw.
+    5. In CapCut, in the project, tap **+** and open the **Goa** album under Pictures: the photos are there (the HEIC photo too). **Passes** when they add to the project.
+    6. Send the reel **Only photos** to CapCut: it goes as one share of photos (CapCut takes those alone), the 2 photos arrive, and the snack says "Sent 2 photos to CapCut".
+12. **Instagram Edits and Other app….** In **Spare** (with videos and photos), tap **Edit video**, then **Instagram Edits**: Edits opens with every item, videos and photos, in shooting order, and the snack says "Sent {n} clips and {m} photos to Instagram Edits". In **Mixed**, tap **Edit video**, then **Other app…**: Android's share menu opens, and an app that takes photos and videos together (Gallery or Messages) receives them all. **Passes** when every item arrives, in order, in both.
+13. **Add later for CapCut or Edits.** On the CapCut edit of **Goa** (and the Edits edit of **Spare**), add one more photo to the reel with **Add photos**: **New since you started editing** lists it with **Add to your CapCut project** (or Edits). Tap that, tick the photo, copy: the photo is in the **Goa** album of that editor's picker. **Passes** when it is.
+14. **Copies stay out.** While copies exist (**Goa**'s CapCut photo copies, **Old edit**'s Movies copies): open **Add videos** (with full video access) and its folder list has no `Pictures/TakeTray` or `Movies/TakeTray` folder; Settings › **Watched folders** lists none either, and **To tag** gets nothing new from the copies, with Shooting mode on. **Passes** when the copies never appear as clips.
+15. **Export, then import.** In Settings › **Export and import**, tap **Export backup**, then **Import backup**, and confirm **Import**. **Passes** when "Backup imported" shows, the photos come back in their reels with their thumbnails and stills, and none is marked missing (the picker's grants live on the phone while TakeTray Dev stays installed).
+16. **The storage screen.** Open Settings › **Storage used by VN copies**. Before the import of check 15, each session row reads "{n} copies · {size} · since {date}" (**Old edit**, **Goa**). After the import, which ends every session and leaves its copies, the **Not linked to a reel** list holds one row per folder: the folder's name, the line "In Movies › TakeTray" (for **Old edit**) or "In Pictures › TakeTray" (for **Goa**), and "{n} files · {size}". Tap **Delete** on the Pictures folder: Android asks first; allow it, and the folder's files go; the Movies folder is untouched. Delete the Movies one too. Then start a new VN edit of **Old edit**: it copies to `Pictures/TakeTray/Old edit/` and takes its photo. **Passes** when both roots' folders show with their root lines, each delete asks Android first and touches only its own root, and the new edit uses Pictures.
+17. **2× text, dark mode, Remove animations.** Set the font size to the largest, dark mode on, and Settings › Accessibility › Remove animations on. Look at the reel page (tiles with the symbol, the header, the **Add photos** button), the viewer's photo page, the editor sheet's title ("Edit all 6 clips and 3 photos in…"), the dock's **Edit {n} clips and {m} photos**, the copy space screen with photos, the old edit's "Photos can't join this edit" note and the Sent snack. **Passes** when nothing is cut off or overlaps, the viewer's still and every tile work, and no movement is left (fades remain).
+18. **No photo permission.** Settings › Apps › TakeTray Dev › Permissions shows only what it showed before the update (the "Photos and videos" group that the video access uses, and the notification setting; nothing new: no Camera, Location, Music, Files or Nearby devices). Then, as the last step, switch the video access off there ("Don't allow") and open **Goa**: **Add photos** still opens the picker with no question and adds a photo. Put the video access back after. **Passes** when nothing new is listed and Add photos works with access off.
+19. **Release permissions.** `cd app && ../tool/check_release_permissions` ends `RELEASE PERMISSIONS OK`, with the printed permission list unchanged from 5651f80 (no `READ_MEDIA_IMAGES`, no `INTERNET`). **Passes** when the list is the same.
+
+If a step does not behave like this, write down the step number and what you saw. After the run, the controller reinstalls the normal debug build and clears TakeTray Dev's data. The results go in this section when the owner has answered (Task 14 of Phase 13, Step 5).
