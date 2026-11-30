@@ -5129,5 +5129,99 @@
   "guideEditorBody": "Tap the one you use. A practice run sends nothing.",
   "@guideEditorBody": {
     "description": "Practice guide (D-217). Step 6, the note's body on the editor sheet."
+  },
+  "guideSendTitle": "In real use, {editor} opens now with your 4 clips in order.",
+  "@guideSendTitle": {
+    "description": "Practice guide (D-218). The hand-off page's headline for CapCut and Edits.",
+    "placeholders": {
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "guideSendBody": "You edit there as usual. A practice run sends nothing.",
+  "@guideSendBody": {
+    "description": "Practice guide (D-218). The hand-off page's body for CapCut and Edits."
+  },
+  "guideSendTitleVn": "In real use, TakeTray copies your 4 clips for VN, then VN opens.",
+  "@guideSendTitleVn": {
+    "description": "Practice guide (D-218). The hand-off page's headline for VN."
+  },
+  "guideSendBodyVn": "VN needs its own copies. TakeTray deletes them when you tap Done editing.",
+  "@guideSendBodyVn": {
+    "description": "Practice guide (D-218). The hand-off page's body for VN."
+  },
+  "guideSendTitleShare": "In real use, Android's share menu opens with your 4 clips in order.",
+  "@guideSendTitleShare": {
+    "description": "Practice guide (D-218). The hand-off page's headline for Other app."
+  },
+  "guideSendBodyShare": "Pick any app there. A practice run sends nothing.",
+  "@guideSendBodyShare": {
+    "description": "Practice guide (D-218). The hand-off page's body for Other app."
+  },
+  "guideSendTag": "Practice preview",
+  "@guideSendTag": {
+    "description": "Practice guide (D-218). The small tag on the hand-off page's editor card."
+  },
+  "guideSendYourEditor": "Your editor",
+  "@guideSendYourEditor": {
+    "description": "Practice guide (D-218). The editor card's name when the person picked Other app."
+  },
+  "guideSendArtLabel": "{editor} with clips 1, 2, 3 and 4 in filming order",
+  "@guideSendArtLabel": {
+    "description": "Practice guide (D-218). What a screen reader says for the hand-off page's editor card.",
+    "placeholders": {
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "guideNext": "Next",
+  "@guideNext": {
+    "description": "Practice guide (D-218). The hand-off page's button."
+  },
+  "guideDoneTitle": "That's TakeTray",
+  "@guideDoneTitle": {
+    "description": "Practice guide (D-218). The done page's headline."
+  },
+  "guideDoneLine": "Shooting mode on → film → off → tag → edit.",
+  "@guideDoneLine": {
+    "description": "Practice guide (D-218). The done page's one-line summary of the loop."
+  },
+  "guideDoneReplay": "You can replay this guide from Settings.",
+  "@guideDoneReplay": {
+    "description": "Practice guide (D-218). The done page's note about replaying the guide."
+  },
+  "guideDoneSafe": "Finish clears the practice reel and clips. Your own reels stay as they are.",
+  "@guideDoneSafe": {
+    "description": "Practice guide (D-218). The done page's safety line."
+  },
+  "guideFinish": "Finish",
+  "@guideFinish": {
+    "description": "Practice guide (D-218). The done page's button, which ends the guide."
+  },
+  "guideLoopOn": "On",
+  "@guideLoopOn": {
+    "description": "Practice guide (D-218). The loop's first tile."
+  },
+  "guideLoopFilm": "Film",
+  "@guideLoopFilm": {
+    "description": "Practice guide (D-218). The loop's second tile."
+  },
+  "guideLoopOff": "Off",
+  "@guideLoopOff": {
+    "description": "Practice guide (D-218). The loop's third tile."
+  },
+  "guideLoopTag": "Tag",
+  "@guideLoopTag": {
+    "description": "Practice guide (D-218). The loop's fourth tile."
+  },
+  "guideLoopEdit": "Edit",
+  "@guideLoopEdit": {
+    "description": "Practice guide (D-218). The loop's fifth tile."
+  },
+  "guideLoopLabel": "Shooting mode on, film, off, tag, edit",
+  "@guideLoopLabel": {
+    "description": "Practice guide (D-218). What a screen reader says for the whole loop."
   }
 }

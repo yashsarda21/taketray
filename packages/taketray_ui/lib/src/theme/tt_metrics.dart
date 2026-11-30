@@ -2793,4 +2793,230 @@ abstract final class TtMetrics {
   /// The note's fade at reduced motion, in milliseconds.
   // practice-guide.md Motion: "Notes: fade only, 150 ms"
   static const double coachReducedFadeMillis = 150;
+
+  // ---- The practice guide's hand-off and done pages (D-218, `guide.css`) ----
+
+  /// The page body's padding above its first row.
+  // guide.css:106: .gd-pbody { padding: 4px 24px 8px }
+  static const double practicePagePadTop = 4;
+
+  /// The page body's padding at each side.
+  // guide.css:106: .gd-pbody { padding: 4px 24px 8px }
+  static const double practicePagePadSide = 24;
+
+  /// The page body's padding under its last row.
+  // guide.css:106: .gd-pbody { padding: 4px 24px 8px }
+  static const double practicePagePadBottom = 8;
+
+  /// The gap between the page body's rows.
+  // guide.css:106: .gd-pbody { gap: 16px }
+  static const double practicePageGap = 16;
+
+  /// The pinned button's padding above it.
+  // guide.css:107: .gd-pfoot { padding: 8px 24px 24px }
+  static const double practiceFootPadTop = 8;
+
+  /// The pinned button's padding under it.
+  // guide.css:107: .gd-pfoot { padding: 8px 24px 24px }
+  static const double practiceFootPadBottom = 24;
+
+  /// The gap between the headline and the body text of a page.
+  // guide.css:115: .gd-copy { gap: 8px }
+  static const double practiceCopyGap = 8;
+
+  /// The editor card's corner radius.
+  // guide.css:122: .gd-art { border-radius: 24px }
+  static const double practiceArtRadius = 24;
+
+  /// The editor card's padding.
+  // guide.css:122: .gd-art { padding: 12px }
+  static const double practiceArtPad = 12;
+
+  /// The gap between the editor card's rows.
+  // guide.css:122: .gd-art { gap: 10px }
+  static const double practiceArtGap = 10;
+
+  /// The card's head row height.
+  // guide.css:123: .gd-ed-head { min-height: 36px }
+  static const double practiceArtHeadHeight = 36;
+
+  /// The editor tile's side in the card's head.
+  // guide.css:124: .gd-ed-head .appic-g { width: 32px; height: 32px }
+  static const double practiceArtIcon = 32;
+
+  /// The editor tile's corner radius in the card's head.
+  // guide.css:124: .gd-ed-head .appic-g { border-radius: 10px }
+  static const double practiceArtIconRadius = 10;
+
+  /// The gap between the tile, the name and the tag in the card's head.
+  // guide.css:123: .gd-ed-head { gap: 10px }
+  static const double practiceArtHeadGap = 10;
+
+  /// The "Practice preview" tag's vertical padding.
+  // guide.css:126: .gd-ed-head span:last-child { padding: 3px 8px }
+  static const double practiceArtTagPadV = 3;
+
+  /// The tag's horizontal padding.
+  // guide.css:126: .gd-ed-head span:last-child { padding: 3px 8px }
+  static const double practiceArtTagPadH = 8;
+
+  /// The tag's fill opacity (white on the dark card).
+  // guide.css:126: background: rgba(255, 255, 255, .12)
+  static const double practiceArtTagOpacity = 0.12;
+
+  /// The tag's text opacity (white on the dark card).
+  // guide.css:126: color: rgba(255, 255, 255, .8)
+  static const double practiceArtTagTextOpacity = 0.8;
+
+  /// The preview's height.
+  // guide.css:127: .gd-ed-prev { height: 150px }
+  static const double practicePreviewHeight = 150;
+
+  /// The preview's height from a text scale of [largeTextScale].
+  // guide.css:135: .fs2 .gd-ed-prev { height: 110px }
+  static const double practicePreviewHeightLarge = 110;
+
+  /// The preview's corner radius.
+  // guide.css:127: .gd-ed-prev { border-radius: 14px }
+  static const double practicePreviewRadius = 14;
+
+  /// How opaque the preview's picture is over its black.
+  // guide.css:128: .gd-ed-prev img { opacity: .85 }
+  static const double practicePreviewOpacity = 0.85;
+
+  /// The play mark's size.
+  // guide.css:129: .gd-ed-prev .ms { font-size: 40px }
+  static const double practicePlaySize = 40;
+
+  /// The timeline's padding.
+  // guide.css:130: .gd-ed-tl { padding: 8px }
+  static const double practiceTimelinePad = 8;
+
+  /// The gap between the timeline's clips.
+  // guide.css:130: .gd-ed-tl { gap: 6px }
+  static const double practiceTimelineGap = 6;
+
+  /// The timeline's corner radius.
+  // guide.css:130: .gd-ed-tl { border-radius: 12px }
+  static const double practiceTimelineRadius = 12;
+
+  /// The timeline's fill opacity (white on the dark card).
+  // guide.css:130: background: rgba(255, 255, 255, .08)
+  static const double practiceTimelineOpacity = 0.08;
+
+  /// A timeline clip's corner radius.
+  // guide.css:131: .gd-ed-tl li { border-radius: 8px }
+  static const double practiceThumbRadius = 8;
+
+  /// A timeline clip's width over its height.
+  // guide.css:131: .gd-ed-tl li { aspect-ratio: 3 / 4 }
+  static const double practiceThumbAspect = 3 / 4;
+
+  /// How many clips the timeline has columns for.
+  // guide.css:130: grid-template-columns: repeat(4, minmax(0, 1fr))
+  static const int practiceTimelineColumns = 4;
+
+  /// The number badge's least width and its height.
+  // guide.css:133: .gd-ed-tl b { min-width: 20px; height: 20px }
+  static const double practiceBadgeSize = 20;
+
+  /// The number badge's corner radius.
+  // guide.css:133: .gd-ed-tl b { border-radius: 10px }
+  static const double practiceBadgeRadius = 10;
+
+  /// The number badge's distance from the clip's top and left.
+  // guide.css:133: .gd-ed-tl b { left: 4px; top: 4px }
+  static const double practiceBadgeInset = 4;
+
+  /// The number badge's horizontal padding.
+  // guide.css:133: .gd-ed-tl b { padding: 0 5px }
+  static const double practiceBadgePadH = 5;
+
+  /// The number's size.
+  // guide.css:133: .gd-ed-tl b { font: 800 12px/20px }
+  static const double practiceBadgeFontSize = 12;
+
+  /// The number's weight.
+  // guide.css:133: .gd-ed-tl b { font: 800 12px/20px }
+  static const FontWeight practiceBadgeFontWeight = FontWeight.w800;
+
+  /// How far a timeline clip starts to the right of its place.
+  // guide.css:134: @keyframes gdSlide { from { transform: translateX(28px) } }
+  static const double practiceSlideDx = 28;
+
+  /// The time between one clip's slide and the next, in milliseconds.
+  // guide.css:131: animation-delay: calc(var(--i) * 110ms + 200ms)
+  static const double practiceSlideStaggerMillis = 110;
+
+  /// The time before the first clip slides, in milliseconds.
+  // guide.css:131: animation-delay: calc(var(--i) * 110ms + 200ms)
+  static const double practiceSlideDelayMillis = 200;
+
+  /// The loop's tile size.
+  // guide.css:140: .gd-loop .ic { width: 52px; height: 52px }
+  static const double practiceLoopTile = 52;
+
+  /// The loop's tile corner radius.
+  // guide.css:140: .gd-loop .ic { border-radius: 18px }
+  static const double practiceLoopTileRadius = 18;
+
+  /// The loop's icon size.
+  // guide.css:141: .gd-loop .ic .ms { font-size: 26px }
+  static const double practiceLoopIcon = 26;
+
+  /// The small loop's tile size (the start card's).
+  // guide.css:146: .gd-loop.mini .ic { width: 40px; height: 40px }
+  static const double practiceLoopTileMini = 40;
+
+  /// The small loop's tile corner radius.
+  // guide.css:146: .gd-loop.mini .ic { border-radius: 14px }
+  static const double practiceLoopTileMiniRadius = 14;
+
+  /// The small loop's icon size.
+  // guide.css:147: .gd-loop.mini .ic .ms { font-size: 20px }
+  static const double practiceLoopIconMini = 20;
+
+  /// The loop's chevron side.
+  // guide.css:139: .gd-loop li + li::before { width: 8px; height: 8px }
+  static const double practiceLoopChevron = 8;
+
+  /// The loop's chevron stroke.
+  // guide.css:139: .gd-loop li + li::before { border-top: 2px solid … }
+  static const double practiceLoopChevronStroke = 2;
+
+  /// The chevron's distance to the left of its tile's column.
+  // guide.css:139: .gd-loop li + li::before { left: -10px }
+  static const double practiceLoopChevronLeft = -10;
+
+  /// The chevron's distance from the top of its column.
+  // guide.css:139: .gd-loop li + li::before { top: 21px }
+  static const double practiceLoopChevronTop = 21;
+
+  /// The same for the small loop.
+  // guide.css:149: .gd-loop.mini li + li::before { top: 15px }
+  static const double practiceLoopChevronTopMini = 15;
+
+  /// The gap between the loop's columns.
+  // guide.css:137: .gd-loop { gap: 4px }
+  static const double practiceLoopGap = 4;
+
+  /// The gap between a tile and its label.
+  // guide.css:138: .gd-loop li { gap: 6px }
+  static const double practiceLoopLabelGap = 6;
+
+  /// The gap between the rows of the loop as a list.
+  // guide.css:151: .fs2 .gd-loop { gap: 8px }
+  static const double practiceLoopListGap = 8;
+
+  /// The gap between a list row's tile and its label.
+  // guide.css:152: .fs2 .gd-loop li { gap: 14px }
+  static const double practiceLoopListLabelGap = 14;
+
+  /// The safety line's icon size.
+  // guide.css:120: .gd-small .ms { font-size: 18px }
+  static const double practiceSafeIcon = 18;
+
+  /// The gap between the safety line's icon and text.
+  // guide.css:119: .gd-small { gap: 8px }
+  static const double practiceSafeGap = 8;
 }
