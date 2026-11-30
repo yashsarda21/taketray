@@ -284,7 +284,8 @@ void main() {
           3: '2026-10-12_14-32-05_3.mp4',
         },
       );
-      // The photo in the middle or last of the second.
+      // The photo in the middle or last of the second (R-1): every clip of
+      // the second has its own _n, the videos before the photo included.
       expect(
         copyFileNames([
           src(1, shot),
@@ -294,11 +295,61 @@ void main() {
         ], {}),
         {
           1: '2026-10-12_14-32-05.mp4',
-          2: '2026-10-12_14-32-05.mov',
-          3: '2026-10-12_14-32-05_2.jpg',
-          4: '2026-10-12_14-32-05_3.m4v',
+          2: '2026-10-12_14-32-05_2.mov',
+          3: '2026-10-12_14-32-05_3.jpg',
+          4: '2026-10-12_14-32-05_4.m4v',
         },
       );
+    });
+
+    group('name order is shooting order wherever the photo is in the second '
+        '(R-1)', () {
+      // Sorting the names (as VN does) must give the shooting order.
+      List<int> byName(List<CopyNameSource> sources) {
+        final names = copyFileNames(sources, {});
+        final ids = names.keys.toList()
+          ..sort((a, b) => names[a]!.compareTo(names[b]!));
+        return ids;
+      }
+
+      test('the photo first', () {
+        final sources = [photoSrc(1, shot), src(2, shot), src(3, shot, 'mov')];
+        expect(copyFileNames(sources, {}), {
+          1: '2026-10-12_14-32-05.jpg',
+          2: '2026-10-12_14-32-05_2.mp4',
+          3: '2026-10-12_14-32-05_3.mov',
+        });
+        expect(byName(sources), [1, 2, 3]);
+      });
+
+      test('the photo in the middle', () {
+        final sources = [src(1, shot), photoSrc(2, shot), src(3, shot, 'mov')];
+        expect(copyFileNames(sources, {}), {
+          1: '2026-10-12_14-32-05.mp4',
+          2: '2026-10-12_14-32-05_2.jpg',
+          3: '2026-10-12_14-32-05_3.mov',
+        });
+        expect(byName(sources), [1, 2, 3]);
+      });
+
+      test('the photo last (mp4, mov, photo)', () {
+        final sources = [src(1, shot), src(2, shot, 'mov'), photoSrc(3, shot)];
+        expect(copyFileNames(sources, {}), {
+          1: '2026-10-12_14-32-05.mp4',
+          2: '2026-10-12_14-32-05_2.mov',
+          3: '2026-10-12_14-32-05_3.jpg',
+        });
+        expect(byName(sources), [1, 2, 3]);
+      });
+
+      test('a video then the photo last still names the photo _2', () {
+        final sources = [src(1, shot), photoSrc(2, shot)];
+        expect(copyFileNames(sources, {}), {
+          1: '2026-10-12_14-32-05.mp4',
+          2: '2026-10-12_14-32-05_2.jpg',
+        });
+        expect(byName(sources), [1, 2]);
+      });
     });
 
     test('the same two videos without any photo keep both plain names '

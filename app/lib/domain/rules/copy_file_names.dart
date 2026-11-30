@@ -146,7 +146,13 @@ Map<int, String> copyFileNames(
   for (final clip in inShootingOrder) {
     final base = _stem(clip.localShotAt);
     final second = base.toLowerCase();
-    final own = clip.photo || photoSeconds.contains(second);
+    // A photo anywhere in this batch's second (also one after the clip) makes
+    // every clip of it take its own `_n`, so the name order stays the shooting
+    // order (R-1).
+    final own =
+        clip.photo ||
+        photoSeconds.contains(second) ||
+        photoAmong.contains(second);
     // VN lists a folder by name, so in a second with a photo and ten or more
     // clips the numbers are padded to the width of the count (`_02` ...
     // `_10`), or `_10` would sort before `_2`. A second of nine or fewer, and

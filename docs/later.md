@@ -97,6 +97,9 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
   - T10 `sendMixedToCapCut(List<ClipRef>)` receives every ref and drops the photos itself, and its `assert` couples the split to CapCut. Pass the videos only, or rename it, when a second refusing editor appears.
   - T10 `_offerReady` waits 1.3 s and then shows "Mark as Ready to edit?" whether or not the app is in front, so on return the copy screens can sit above it. It works and nothing is lost; skipping the offer when `photoCopyJobId != null` is the cheap hardening. Decide after the phone check.
   - T12 `photos_test.dart` (Patrol, not run here): `TestMedia.deleteLeftovers` loops Video x Pictures and Images x Movies combinations that never hold test rows (pair them); `photo_flows_source_test.dart` is a typo and root check, not a behaviour test. (The pager wait before each fling and the clean-up reading both roots were fixed in Task 12's fix round.)
+- **Phase 13 final re-review, parked (R13-18).**
+  - R-2: the zero-padding width counts only this batch's clips of a second, not the names already taken. With `S.jpg` and `S_2` to `S_9` already in the folder, an add-later batch of 2 in that second gets `S_10` and `S_11`, which VN lists before `S_2`. It needs ten or more items in one second split across two copies; to fix it, add the taken stems of that second to the count before the width is taken.
+  - R-4: copies left after an import have no session row, so the twin check of D-210 point 9 misses them and a picked leftover photo is added as a clip. It is lost only if the user then deletes the leftovers on the storage screen; to fix it, also match names against the import's leftover copies.
 
 ## Phase 10 (onboarding and settings)
 

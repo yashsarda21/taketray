@@ -124,6 +124,19 @@ AddVideosService serviceOn(MediaHarness h) => AddVideosService(
   h.clock,
 );
 
+/// An [EditSessionsRepository] whose copy lookup fails, as a failed database
+/// read would (final review R-3).
+class _FailingLookup extends EditSessionsRepository {
+  // The base's parameters are private, so no super parameter can match them.
+  // ignore: matching_super_parameters
+  _FailingLookup(super.db, super.clock);
+
+  @override
+  Future<Set<(String, int)>> copiesMatching(
+    Iterable<(String, int)> nameAndSize,
+  ) => throw StateError('the copy lookup failed');
+}
+
 void main() {
   setUp(() {
     h = MediaHarness();
@@ -1596,6 +1609,39 @@ void main() {
           ),
         );
         expect(logText(logs), isNot(contains('2026-11-02')));
+      });
+
+      test('a failed copy lookup fails the whole add (fail closed): it throws '
+          'and writes nothing, and a plain photo beside the pick is not '
+          'added (R-3)', () async {
+        final goa = await reel('Goa');
+        final failing = AddVideosService(
+          h.bridge,
+          h.clips,
+          _FailingLookup(h.db, h.clock),
+          h.phoneState,
+          h.zones,
+          h.zoneSync,
+          h.queue,
+          h.clock,
+        );
+        final before = await snapshot();
+
+        await expectLater(
+          failing.addPhotos([
+            photo('content://p/plain', displayName: 'IMG_1.jpg'),
+            photo('content://p/other', displayName: 'IMG_2.jpg'),
+          ], goa),
+          throwsA(isA<StateError>()),
+        );
+
+        expect(await snapshot(), before);
+        expect(await h.allClips(), isEmpty);
+        // The queue still works after the failure.
+        final r = await service.addPhotos([
+          photo('content://p/later', displayName: 'IMG_3.jpg'),
+        ], goa);
+        expectCounts(r, added: 1);
       });
 
       test('a video pick with the name and size of a copy is unaffected '
