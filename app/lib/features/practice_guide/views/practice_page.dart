@@ -1,14 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:logging/logging.dart';
-import 'package:taketray/features/practice_guide/practice_seams.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray_ui/taketray_ui.dart';
-
-// Which way the guide ended and an error's type only (D-10).
-final Logger _log = Logger('practicePage');
 
 /// The frame of the guide's two full pages (Phase 14, D-218; `guide.css`
 /// `.gd-page`): the top row, a body that scrolls, and a button pinned under
@@ -132,29 +124,4 @@ class _PracticeHeadingState extends State<PracticeHeading> {
       child: Text(widget.text, style: context.tt.text.material.headlineSmall),
     ),
   );
-}
-
-/// Ends the practice run once: Skip guide and Finish both go through [end].
-///
-/// A second tap while the first is still being answered does nothing. An exit
-/// that failed is logged (its type only) and can be tried again.
-mixin PracticeEnding<T extends ConsumerStatefulWidget> on ConsumerState<T> {
-  bool _ending = false;
-
-  void end(PracticeEnd how) {
-    if (_ending) return;
-    _ending = true;
-    unawaited(_end(how));
-  }
-
-  Future<void> _end(PracticeEnd how) async {
-    try {
-      await ref.read(practiceExitProvider)(how);
-    } on Object catch (error) {
-      _ending = false;
-      _log.warning(
-        'Ending the guide (${how.name}) failed: ${error.runtimeType}',
-      );
-    }
-  }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:taketray/features/practice_guide/practice_seams.dart';
@@ -12,17 +14,11 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// There is no Skip guide here: Finish is the only way on. The body scrolls
 /// at large text and Finish stays pinned under it. The heading gets the focus
 /// when the page appears.
-class PracticeDoneScreen extends ConsumerStatefulWidget {
+class PracticeDoneScreen extends ConsumerWidget {
   const new({super.key});
 
   @override
-  ConsumerState<PracticeDoneScreen> createState() => _PracticeDoneScreenState();
-}
-
-class _PracticeDoneScreenState extends ConsumerState<PracticeDoneScreen>
-    with PracticeEnding {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final tt = context.tt;
     final scheme = context.scheme;
@@ -34,7 +30,8 @@ class _PracticeDoneScreenState extends ConsumerState<PracticeDoneScreen>
         label: l10n.guideFinish,
         size: TtButtonSize.large,
         expand: true,
-        onPressed: () => end(PracticeEnd.finish),
+        onPressed: () =>
+            unawaited(ref.read(practiceEnderProvider).end(PracticeEnd.finish)),
       ),
       children: [
         const Spacer(),

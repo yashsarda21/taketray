@@ -200,3 +200,49 @@ final class PracticeHandOffProvider
 }
 
 String _$practiceHandOffHash() => r'35aace66c51765245853c529561860f1f3f327bb';
+
+/// The one [PracticeEnder] of a practice container.
+
+@ProviderFor(practiceEnder)
+final practiceEnderProvider = PracticeEnderProvider._();
+
+/// The one [PracticeEnder] of a practice container.
+
+final class PracticeEnderProvider
+    extends $FunctionalProvider<PracticeEnder, PracticeEnder, PracticeEnder>
+    with $Provider<PracticeEnder> {
+  /// The one [PracticeEnder] of a practice container.
+  PracticeEnderProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'practiceEnderProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$practiceEnderHash();
+
+  @$internal
+  @override
+  $ProviderElement<PracticeEnder> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  PracticeEnder create(Ref ref) {
+    return practiceEnder(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(PracticeEnder value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<PracticeEnder>(value),
+    );
+  }
+}
+
+String _$practiceEnderHash() => r'bfe50a61f850cea504bd37eebcfbae5239b9cb75';

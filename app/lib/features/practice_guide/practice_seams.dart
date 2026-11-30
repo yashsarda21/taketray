@@ -1,7 +1,11 @@
+import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 
 part 'practice_seams.g.dart';
+
+// Which way the guide ended and an error's type only (D-10).
+final Logger _log = Logger('practiceEnd');
 
 /// How a practice run ends (Phase 14, D-218): **Finish** on the done page, or
 /// **Skip guide** anywhere else.
@@ -40,3 +44,40 @@ PracticeExit practiceExit(Ref ref) =>
 /// to the hand-off page instead of sending, sharing or copying (R14-5).
 @Riverpod(keepAlive: true)
 PracticeHandOff? practiceHandOff(Ref ref) => null;
+
+/// Ends the practice run once, whichever page asks (D-218).
+///
+/// The guard lives here, with the seam, and not on a page: Skip guide on the
+/// hand-off page, Finish on the done page and the Leave dialog (Task 7) are
+/// all callers, and a page that is left while an exit runs must not let the
+/// next one start another. While an exit is pending, and once it has
+/// finished, [end] does nothing. An exit that fails (logged by its error type
+/// only) is not ending, so it can be tried again from any page.
+class PracticeEnder {
+  PracticeEnder(this._exit);
+
+  final PracticeExit _exit;
+  bool _ending = false;
+
+  /// Whether an exit is pending or has finished. A page whose button would
+  /// move on (Next) does nothing then.
+  bool get ending => _ending;
+
+  Future<void> end(PracticeEnd how) async {
+    if (_ending) return;
+    _ending = true;
+    try {
+      await _exit(how);
+    } on Object catch (error) {
+      _ending = false;
+      _log.warning(
+        'Ending the guide (${how.name}) failed: ${error.runtimeType}',
+      );
+    }
+  }
+}
+
+/// The one [PracticeEnder] of a practice container.
+@Riverpod(keepAlive: true)
+PracticeEnder practiceEnder(Ref ref) =>
+    PracticeEnder(ref.watch(practiceExitProvider));

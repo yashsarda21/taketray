@@ -389,6 +389,70 @@ void main() {
     });
   });
 
+  group('the exit runs once, whichever page asks', () {
+    testApp('Skip guide, then Next: Next does nothing while the exit runs', (
+      tester,
+    ) async {
+      final router = await handoff(tester, EditorPick.capcut);
+      rig.exitGate = Completer<void>();
+      await tester.tap(find.text('Skip guide'));
+      await tester.pump();
+      await tester.tap(button('Next'));
+      await tester.pump();
+      expect(path(router), Routes.practiceSend);
+      expect(rig.ends, [PracticeEnd.skip]);
+      rig.exitGate!.complete();
+      await settleApp(tester);
+    });
+
+    testApp('Skip guide, then the done page, then Finish: one exit', (
+      tester,
+    ) async {
+      final router = await handoff(tester, EditorPick.capcut);
+      rig.exitGate = Completer<void>();
+      await tester.tap(find.text('Skip guide'));
+      await tester.pump();
+      // Something else takes the person to the done page (a Back, a link).
+      router.go(Routes.practiceDone);
+      await settleApp(tester);
+      await tester.tap(button('Finish'));
+      await tester.pump();
+      expect(rig.ends, [PracticeEnd.skip]);
+      rig.exitGate!.complete();
+      await settleApp(tester);
+      expect(rig.ends, [PracticeEnd.skip]);
+    });
+
+    testApp('once an exit has finished, no page ends the run again', (
+      tester,
+    ) async {
+      final router = await handoff(tester, EditorPick.edits);
+      await tester.tap(find.text('Skip guide'));
+      await settleApp(tester);
+      router.go(Routes.practiceDone);
+      await settleApp(tester);
+      await tester.tap(button('Finish'));
+      await settleApp(tester);
+      expect(rig.ends, [PracticeEnd.skip]);
+    });
+
+    testApp('a failed exit on one page can be retried on the other', (
+      tester,
+    ) async {
+      final router = await handoff(tester, EditorPick.vn);
+      rig.exitError = Exception('no');
+      await tester.tap(find.text('Skip guide'));
+      await settleApp(tester);
+      expect(tester.takeException(), isNull);
+      rig.exitError = null;
+      router.go(Routes.practiceDone);
+      await settleApp(tester);
+      await tester.tap(button('Finish'));
+      await settleApp(tester);
+      expect(rig.ends, [PracticeEnd.skip, PracticeEnd.finish]);
+    });
+  });
+
   group('the done page', () {
     testApp('Step 7 of 7, no Skip guide; Finish calls practiceExit(finish)', (
       tester,

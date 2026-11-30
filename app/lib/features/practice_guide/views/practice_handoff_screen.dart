@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,7 +28,7 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// 4, sliding in one after another (all at once at reduced motion). The card
 /// is one picture node to a screen reader. **Next** goes to the done page,
 /// **Skip guide** ends the run.
-class PracticeHandoffScreen extends ConsumerStatefulWidget {
+class PracticeHandoffScreen extends ConsumerWidget {
   const new({required this.editor, super.key});
 
   final EditorPick editor;
@@ -44,14 +46,7 @@ class PracticeHandoffScreen extends ConsumerStatefulWidget {
   static const Key badgeKey = ValueKey('practice-handoff-badge');
 
   @override
-  ConsumerState<PracticeHandoffScreen> createState() =>
-      _PracticeHandoffScreenState();
-}
-
-class _PracticeHandoffScreenState extends ConsumerState<PracticeHandoffScreen>
-    with PracticeEnding {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final tt = context.tt;
     final reelId = ref.watch(practiceReelIdProvider);
@@ -61,7 +56,6 @@ class _PracticeHandoffScreenState extends ConsumerState<PracticeHandoffScreen>
         ref.watch(reelClipsProvider(reelId)).value ?? const <ReelClip>[];
     final clips = inShootingOrder([for (final c in reelClips) c.clip]);
     final cache = ref.watch(thumbnailCacheProvider).value;
-    final editor = widget.editor;
     final name = switch (editor) {
       EditorPick.capcut => l10n.editorNameCapcut,
       EditorPick.edits => l10n.editorNameEdits,
@@ -75,12 +69,17 @@ class _PracticeHandoffScreenState extends ConsumerState<PracticeHandoffScreen>
     };
     return PracticePageFrame(
       step: 6,
-      onSkip: () => end(PracticeEnd.skip),
+      onSkip: () =>
+          unawaited(ref.read(practiceEnderProvider).end(PracticeEnd.skip)),
       foot: TtButton(
         label: l10n.guideNext,
         size: TtButtonSize.large,
         expand: true,
-        onPressed: () => context.go(Routes.practiceDone),
+        onPressed: () {
+          // While the run is ending, Next does not move on.
+          if (ref.read(practiceEnderProvider).ending) return;
+          context.go(Routes.practiceDone);
+        },
       ),
       children: [
         _EditorCard(
@@ -464,7 +463,8 @@ class _SlideIn extends StatefulWidget {
 class _SlideInState extends State<_SlideIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(vsync: this);
-  late final Animation<double> _progress;
+  late Animation<double> _progress;
+  CurvedAnimation? _curve;
   bool _started = false;
 
   @override
@@ -487,7 +487,7 @@ class _SlideInState extends State<_SlideIn>
     );
     final total = delay + motion.medium2;
     _controller.duration = total;
-    _progress = CurvedAnimation(
+    _progress = _curve = CurvedAnimation(
       parent: _controller,
       curve: Interval(
         delay.inMicroseconds / total.inMicroseconds,
@@ -500,6 +500,7 @@ class _SlideInState extends State<_SlideIn>
 
   @override
   void dispose() {
+    _curve?.dispose();
     _controller.dispose();
     super.dispose();
   }
