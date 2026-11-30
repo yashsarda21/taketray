@@ -2553,4 +2553,186 @@ abstract final class TtMetrics {
   /// Size of the note's icon.
   // editflow.css:15: .sd-note .ms { font-size: 18px }
   static const double selectionDockNoteIconSize = 18;
+
+  // ---- The practice guide's coach note (D-215, `guide.css`, `guide.js`) ----
+
+  /// How far past the control the lit hole reaches on each side.
+  // guide.js:278: const pad = 6
+  static const double coachHolePad = 6;
+
+  /// The least the hole's left edge is from the area's left.
+  // guide.js:280: x = Math.max(4, x)
+  static const double coachHoleMinLeft = 4;
+
+  /// How far the hole's right edge stays from the area's right.
+  // guide.js:280: w = Math.min(w, W - 4 - x)
+  static const double coachHoleRightMargin = 4;
+
+  /// The gap between the hole and the note.
+  // guide.js:285: gap = 14
+  static const double coachNoteGap = 14;
+
+  /// The least the note is from the top of the area, as the hole's note
+  /// finds room above it.
+  // guide.js:285: minTop = video ? 40 : 8
+  static const double coachNoteMinTop = 8;
+
+  /// The same on a video screen, where the player's own chrome is at the top.
+  // guide.js:285: minTop = video ? 40 : 8
+  static const double coachNoteMinTopVideo = 40;
+
+  /// How far the note stays from the bottom of the area (and from the
+  /// navigation bar's top when there is one).
+  // guide.js:287: below = H - (y + hh) - gap - 8
+  static const double coachNoteBottomMargin = 8;
+
+  /// The note's distance from each side of the area.
+  // guide.css: .gd-note { left: 16px; width: calc(100% - 32px) }
+  static const double coachNoteSide = 16;
+
+  /// The note's corner radius.
+  // guide.css: .gd-note { border-radius: 20px }
+  static const double coachNoteRadius = 20;
+
+  /// The note's corner radius from a text scale of [largeTextScale].
+  // guide.css: .fs2 .gd-note { border-radius: 24px }
+  static const double coachNoteRadiusLarge = 24;
+
+  /// Padding above the note's top row.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNotePadTop = 6;
+
+  /// Padding at the sides of the note's rows.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNotePadSide = 16;
+
+  /// Padding under the note's last row.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNotePadBottom = 14;
+
+  /// The gap between the note's rows.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNoteRowGap = 4;
+
+  /// The gap above the control inside the note (step 2's button).
+  // guide.css: .gd-film { margin-top: 10px }
+  static const double coachNoteControlGap = 10;
+
+  /// The note's title weight.
+  // guide.css: .gd-t { font-weight: 700 }
+  static const FontWeight coachNoteTitleWeight = FontWeight.w700;
+
+  /// The arrow's side (a square, turned).
+  // guide.css: .gd-arrow { width: 14px; height: 14px }
+  static const double coachArrowSize = 14;
+
+  /// How far the arrow hangs over the note's edge that faces the hole.
+  // guide.css: .gd-note[data-side="below"] .gd-arrow { top: -6px }
+  static const double coachArrowOverlap = 6;
+
+  /// The arrow's corner radius.
+  // guide.css: .gd-arrow { border-radius: 2px }
+  static const double coachArrowRadius = 2;
+
+  /// The arrow's turn: 45 degrees, one eighth of a turn.
+  // guide.css: .gd-arrow { transform: rotate(45deg) }
+  static const double coachArrowTurns = 0.125;
+
+  /// The least the arrow's left is from the note's left.
+  // guide.js:295: Math.max(18, …)
+  static const double coachArrowMinInset = 18;
+
+  /// The arrow's left stays this far in from the note's right edge, less its
+  /// own width: its left is at most `noteWidth - 32`, which leaves 18 dp
+  /// to the corner.
+  // guide.js:295: Math.min(W - 32 - 32, …) with W the area and the note
+  // W - 32 wide
+  static const double coachArrowMaxInset = 32;
+
+  /// The height of the top row (step, dots, Skip guide), at least.
+  // guide.css: .gd-top { min-height: 40px; gap: 8px }
+  static const double coachTopRowHeight = 40;
+
+  /// The gap between the top row's parts.
+  // guide.css: .gd-top { min-height: 40px; gap: 8px }
+  static const double coachTopRowGap = 8;
+
+  /// The height of the top row on a full guide page.
+  // guide.css: .gd-page .gd-top { min-height: 48px }
+  static const double coachPageTopRowHeight = 48;
+
+  /// A progress dot's width and height.
+  // guide.css: .gd-dots i { width: 6px; height: 6px }
+  static const double coachDotSize = 6;
+
+  /// The gap between progress dots.
+  // guide.css: .gd-dots { gap: 4px }
+  static const double coachDotGap = 4;
+
+  /// The width of the current step's dot (a pill).
+  // guide.css: .gd-dots i.on { width: 16px }
+  static const double coachDotCurrentWidth = 16;
+
+  /// Opacity of a done step's dot, over the note's text colour.
+  // guide.css: .gd-dots i.done { color-mix(… 55%, transparent) }
+  static const double coachDotDoneOpacity = 0.55;
+
+  /// Opacity of a step's dot that is still to come.
+  // guide.css: .gd-dots i { color-mix(… 20%, transparent) }
+  static const double coachDotOpacity = 0.20;
+
+  /// Opacity of a done step's dot on a full page.
+  // guide.css: .gd-page .gd-dots i.done { color-mix(… 50%, transparent) }
+  static const double coachPageDotDoneOpacity = 0.50;
+
+  /// Opacity of a step's dot that is still to come on a full page.
+  // guide.css: .gd-page .gd-dots i { color-mix(… 18%, transparent) }
+  static const double coachPageDotOpacity = 0.18;
+
+  /// The height of the Skip guide button's face.
+  // guide.css: .gd-skip { min-height: 40px; padding: 0 10px }
+  static const double coachSkipHeight = 40;
+
+  /// The padding at each side of the Skip guide label.
+  // guide.css: .gd-skip { min-height: 40px; padding: 0 10px }
+  static const double coachSkipPadSide = 10;
+
+  /// How far Skip guide reaches into the note's side padding.
+  // guide.css: .gd-skip { margin-right: -8px }
+  static const double coachSkipEndOverhang = 8;
+
+  /// Opacity of the note's muted text over the dark note.
+  // guide.css: .rh-dark .gd { --gd-note-mute: color-mix(in srgb,
+  // var(--md-inverse-on-surface) 78%, transparent) }
+  static const double coachNoteMutedOpacityDark = 0.78;
+
+  /// The width of the ring round a lit control (and of the nudge's outline).
+  // guide.css: .gd-hole { box-shadow: 0 0 0 3px var(--gd-glow) }
+  static const double coachRingWidth = 3;
+
+  /// How far the halo spreads past the ring at its widest.
+  // guide.css: @keyframes gdGlow { 70%, 100% { 0 0 0 12px … 0% } }
+  static const double coachHaloSpread = 12;
+
+  /// The halo's opacity as it starts.
+  // guide.css: @keyframes gdGlow { 0% { 0 0 0 0 … 75% } }
+  static const double coachHaloStartOpacity = 0.75;
+
+  /// Where in the breath the halo reaches full spread and no opacity (the
+  /// rest of the breath it stays there).
+  // guide.css: @keyframes gdGlow { 70%, 100% { … } }
+  static const double coachHaloPeakAt = 0.7;
+
+  /// The length of one breath of the halo, in milliseconds: the REC dot's
+  /// rhythm.
+  // guide.css: .gd-hole::after { animation: gdGlow 1.6s … infinite }
+  static const double coachHaloMillis = 1600;
+
+  /// How far the still outer ring reaches at reduced motion.
+  // guide.css: .gd.rm .gd-hole { 0 0 0 3px glow, 0 0 0 7px glow 38% }
+  static const double coachStillRingSpread = 7;
+
+  /// The still outer ring's opacity at reduced motion.
+  // guide.css: .gd.rm .gd-hole { 0 0 0 3px glow, 0 0 0 7px glow 38% }
+  static const double coachStillRingOpacity = 0.38;
 }

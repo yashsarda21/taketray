@@ -114,6 +114,8 @@ void main() {
 /// Public classes that the catalogue deliberately does not show, and why.
 const Map<String, String> _notInCatalogue = {
   'TtClipMark': 'data for TtClipTile.mark; shown in the TtClipTile use cases',
+  'TtCoachPlacement':
+      'result of placeCoachNote (where the note goes), not a widget',
   'TtDateRangeCalendarLabels':
       'words for TtDateRangeCalendar; set in its use cases',
   'TtDateRangeCalendarController':

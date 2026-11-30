@@ -6,6 +6,7 @@ import 'package:taketray_widgetbook/components/bottom_bar.dart';
 import 'package:taketray_widgetbook/components/brand_mark.dart';
 import 'package:taketray_widgetbook/components/buttons.dart';
 import 'package:taketray_widgetbook/components/clip_tile.dart';
+import 'package:taketray_widgetbook/components/coach_note.dart';
 import 'package:taketray_widgetbook/components/date_range_calendar.dart';
 import 'package:taketray_widgetbook/components/date_range_picker.dart';
 import 'package:taketray_widgetbook/components/dialog.dart';
@@ -168,6 +169,14 @@ final List<WidgetbookNode> ttCatalog = [
       ttReelPickRowComponent,
       ttReelPickNewRowComponent,
       ttSelectionDockComponent,
+    ],
+  ),
+  WidgetbookFolder(
+    name: 'Practice guide',
+    children: [
+      ttCoachNoteComponent,
+      ttCoachStepRowComponent,
+      ttCoachGlowComponent,
     ],
   ),
 ];
