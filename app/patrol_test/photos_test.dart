@@ -86,7 +86,7 @@ void main() {
   );
 
   patrolTest(
-    'VN copy with a photo: 3 own rows in <root>/TakeTray/<reel>/, the photo '
+    'VN copy with a photo: 3 own rows in <root> › TakeTray › <reel>, the photo '
     'named .jpg, in shooting order; Done editing deletes all 3',
     config: _liveConfig,
     timeout: _testTimeout,
@@ -94,9 +94,9 @@ void main() {
   );
 
   patrolTest(
-    'CapCut with a video and a photo: the video goes by the share (video/*), '
-    'the photo is a copy in Pictures/TakeTray/<reel>/; "Sent 1 clip to '
-    'CapCut. Add the 1 photo from Pictures › TakeTray"',
+    'CapCut with a video and a photo: the video goes by the share (video '
+    'type), the photo is a copy in Pictures › TakeTray › <reel>; "Sent 1 '
+    'clip to CapCut. Add the 1 photo from Pictures › TakeTray"',
     config: _liveConfig,
     timeout: _testTimeout,
     ($) => _scenario($, (env) => _capcutSplit($, env)),
@@ -104,7 +104,7 @@ void main() {
 
   patrolTest(
     'Edits with two videos and a photo: one recorded SEND_MULTIPLE to '
-    'Instagram Edits, type */*, 3 addresses in shooting order, read grant; '
+    'Instagram Edits, any type, 3 addresses in shooting order, read grant; '
     '"Sent 2 clips and 1 photo to Instagram Edits"',
     config: _liveConfig,
     timeout: _testTimeout,
@@ -113,7 +113,7 @@ void main() {
 
   patrolTest(
     'Other app… with two videos and a photo: one chooser around a '
-    'SEND_MULTIPLE of type */*, 3 addresses in shooting order, and no '
+    'SEND_MULTIPLE of any type, 3 addresses in shooting order, and no '
     'session',
     config: _liveConfig,
     timeout: _testTimeout,
