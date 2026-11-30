@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/features/reels/views/clip_viewer_screen.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
+import 'package:taketray/features/reels/views/reel_picker_sheet.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../patrol_test/support/photo_finders.dart';
@@ -150,6 +152,69 @@ void main() {
       );
       expect(isVideoTileLabel('Clip, , 0:04', length: '0:04'), isFalse);
       expect(isVideoTileLabel('', length: '0:04'), isFalse);
+    });
+  });
+
+  group('the reel picker', () {
+    testApp('reelPickRow finds the picker row of a reel whose id is also the '
+        'id of a clip under the sheet; a key finder finds both', (
+      tester,
+    ) async {
+      // On a fresh database the reels and the clips both count from 1, so
+      // clip 2 and reel 2 share a key: the first match of the key finder is
+      // the page's tile, not the row (I-1).
+      final goa = await real(tester, () => reels.create('Goa'));
+      final london = await real(tester, () => reels.create('London'));
+      final ids = await real(
+        tester,
+        () => putInReel(h, goa.id, [reelVideo(1), reelVideo(2), reelVideo(3)]),
+      );
+      expect(ids, contains(london.id), reason: 'a clip has the id of the reel');
+      await pumpScreen(
+        tester,
+        ReelDetailScreen(reelId: goa.id),
+        overrides: h.appOverrides,
+        settle: false,
+      );
+      await settleApp(tester);
+      unawaited(
+        showReelPicker(
+          tester.element(find.byType(ReelDetailScreen)),
+          mode: ReelPickerMode.move,
+          clipCount: 1,
+          excludeReelId: goa.id,
+        ),
+      );
+      await settleApp(tester);
+
+      final byKey = find.byKey(ValueKey<int>(london.id));
+      expect(byKey, findsNWidgets(2), reason: 'the tile and the row');
+      expect(reelPickRow(london.id), findsOneWidget);
+      expect(tester.widget(reelPickRow(london.id)), isA<TtReelPickRow>());
+      expect(reelPickRow(goa.id), findsNothing, reason: 'not listed');
+      expect(reelPickRow(london.id).hitTestable(), findsOneWidget);
+    });
+  });
+
+  group('the viewer pager', () {
+    testApp('viewerPager finds the one PageView of the viewer', (tester) async {
+      final (reelId, ids) = await mixedReel(tester);
+      h.bridge.stills['content://media/picker/0/x/media/photo-2'] =
+          await _onePixel();
+      await pumpScreen(
+        tester,
+        ClipViewerScreen(reelId: reelId, clipId: ids[1]),
+        overrides: h.appOverrides,
+        settle: false,
+      );
+      await settleApp(tester);
+
+      expect(viewerPager(), findsOneWidget);
+      expect(tester.widget(viewerPager()), isA<PageView>());
+      expect(
+        find.descendant(of: viewerPager(), matching: find.byType(Scrollable)),
+        findsOneWidget,
+      );
     });
   });
 

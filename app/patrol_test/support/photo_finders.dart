@@ -76,7 +76,27 @@ bool _fits(String label, String last) {
   return time.trim().isNotEmpty && !time.contains(', ');
 }
 
+/// The row of the reel [reelId] in the reel picker sheet (Move, Add to).
+///
+/// Not `find.byKey(ValueKey<int>(reelId))`: the picker's rows are keyed by
+/// the reel's id, the clip tiles under the sheet by the clip's id, and on a
+/// fresh database the two count from 1, so that key finds a covered tile as
+/// well (and a tap on the first match lands on the wrong thing).
+Finder reelPickRow(int reelId) => find.descendant(
+  of: find.byType(TtSheet),
+  matching: find.byWidgetPredicate(
+    (w) => w is TtReelPickRow && w.key == ValueKey<int>(reelId),
+    description: 'the picker row of reel $reelId',
+  ),
+);
+
 // -------------------------------------------------------------- viewer
+
+/// The viewer's pager, the one that moves between clips (a swipe goes here).
+Finder viewerPager() => find.descendant(
+  of: find.byType(ClipViewerScreen),
+  matching: find.byType(PageView),
+);
 
 /// The decoded still of a photo page: it is there only once Android's bytes
 /// have come (the thumbnail that shows while they decode is not it).

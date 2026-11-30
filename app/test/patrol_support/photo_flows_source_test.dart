@@ -125,7 +125,7 @@ void main() {
       expect(flow, hasCode('env.rowsIn(folder)'));
       expect(
         flow,
-        hasCode('ownRowsIn(CopyRoot.movies, folder)'),
+        hasCode('env.rowsInMovies(folder)'),
         reason: 'an empty old root',
       );
       expect(flow, hasCode('state.session.root, CopyRoot.pictures'));
@@ -235,12 +235,73 @@ void main() {
       expect(photos, hasCode(r'tapWhenStill($, _editorRow('));
       // The picker sheet: the row, then the button once it is on.
       final move = bodyOf(photos, 'Future<void> _moveToReel(');
-      expect(
-        move,
-        hasCode(r'tapWhenStill($, find.byKey(ValueKey<int>(to.id)))'),
-      );
+      // The picker row is found inside the sheet (I-1): a key finder also
+      // finds a clip tile of the same number under the sheet.
+      expect(move, hasCode(r'tapWhenStill($, reelPickRow(to.id))'));
+      expect(move, isNot(hasCode('find.byKey(ValueKey<int>(')));
+      expect(photos, isNot(hasCode('find.byKey(ValueKey<int>(')));
       expect(move, hasCode('pickerMove'));
       expect(move, hasCode('enabled: true'));
+    });
+
+    test('the semantics node is read only after the tree is built, and the '
+        'handle is let go (I-2)', () {
+      final flow = bodyOf(photos, 'Future<void> _photoAmongVideos(');
+      final on = flow.indexOf('ensureSemantics()');
+      final built = flow.indexOf('rootSemanticsNode', on);
+      final read = flow.indexOf('getSemantics(', on);
+      expect(on, greaterThanOrEqualTo(0));
+      expect(built, greaterThan(on), reason: 'a wait for the tree');
+      expect(read, greaterThan(built), reason: 'read after the wait');
+      expect(flow, hasCode('semantics.dispose()'));
+    });
+
+    test('a swipe waits for the pager to stand still first (M-1)', () {
+      final flow = bodyOf(photos, 'Future<void> _photoAmongVideos(');
+      final wait = flow.indexOf('waitForStill(');
+      final fling = flow.indexOf('flingFrom(');
+      expect(wait, greaterThanOrEqualTo(0));
+      expect(fling, greaterThan(wait));
+      expect(flow, hasCode('viewerPager()'));
+      expect(flow, hasCode('position.pixels'));
+    });
+
+    test('CapCut starts on the intent or a copy screen, then ends in a known '
+        'state through Done editing (I-3)', () {
+      final flow = bodyOf(photos, 'Future<void> _capcutSplit(');
+      final first = flow.indexOf('waitFor(');
+      final firstWait = flow.substring(first, flow.indexOf('_takeIntents('));
+      expect(firstWait, hasCode('find.byType(CopyProgressScreen)'));
+      expect(firstWait, hasCode('find.byType(CopyReadyScreen)'));
+      expect(firstWait, hasCode('||'), reason: 'either order');
+      final intents = flow.indexOf('RecordedIntent.actionSend');
+      final settle = flow.indexOf('_settleAfterCapcut(');
+      final done = flow.indexOf('_doneEditing(');
+      expect(settle, greaterThan(intents));
+      expect(done, greaterThan(settle));
+      expect(flow, hasCode('withCopies: true'));
+      final helper = bodyOf(photos, 'Future<void> _settleAfterCapcut(');
+      expect(helper, hasCode('markStatusNotNow'));
+      expect(helper, hasCode('copyDone'));
+      expect(helper, hasCode('find.byType(CopyProgressScreen)'));
+      expect(helper, hasCode('answered'));
+      expect(helper, hasCode('leftReady'));
+    });
+
+    test('Edits answers the Ready question and ends through Done editing '
+        '(I-3)', () {
+      final flow = bodyOf(photos, 'Future<void> _editsMixedShare(');
+      final intents = flow.indexOf('RecordedIntent.actionSendMultiple');
+      final answer = flow.indexOf('_answerMarkDialog(');
+      final done = flow.indexOf('_doneEditing(');
+      expect(answer, greaterThan(intents));
+      expect(done, greaterThan(answer));
+      expect(flow, hasCode('statusReady'));
+      expect(flow, hasCode('withCopies: false'));
+      final end = bodyOf(photos, 'Future<void> _doneEditing(');
+      expect(end, hasCode('statusPublished'));
+      expect(end, hasCode('doneEditingDeleteCopies'));
+      expect(end, hasCode('editState(reel.id) == null'));
     });
 
     test('no fixed pump, no settle, no sleep: every wait is a condition', () {
@@ -278,6 +339,9 @@ void main() {
         expect(cleanUp, hasCode("'$step'"), reason: step);
       }
       expect(cleanUp, hasCode('env.media.cleanUp'));
+      // Both roots are read for a copy left behind (M-2).
+      expect(cleanUp, hasCode('env.rowsIn(folder)'));
+      expect(cleanUp, hasCode('env.rowsInMovies(folder)'));
       expect(cleanUp, hasCode('first ??= (error, stack)'));
       final scenario = bodyOf(photos, 'Future<void> _scenario(');
       expect(scenario, hasCode('failure = (error, stack)'));

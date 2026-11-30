@@ -17,6 +17,7 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/rules/media_clip.dart';
 import 'package:taketray/features/clips/widgets/media_counts.dart';
+import 'package:taketray/features/editors/views/copy_progress_screen.dart';
 import 'package:taketray/features/editors/views/copy_ready_screen.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/reels/views/clip_viewer_screen.dart';
@@ -183,9 +184,22 @@ Future<void> _photoAmongVideos(PatrolIntegrationTester $, _Env env) async {
       reason: 'a video tile is read "Clip, {time}, {length}"',
     );
   }
-  // What the screen reader gets is the same words.
+  // What the screen reader gets is the same words. The semantics tree is
+  // built on the frame after it is switched on, so the node is waited for.
   final semantics = $.tester.ensureSemantics();
   try {
+    await waitFor(
+      $,
+      () =>
+          $
+              .tester
+              .binding
+              .rootPipelineOwner
+              .semanticsOwner
+              ?.rootSemanticsNode !=
+          null,
+      what: 'the semantics tree to be built',
+    );
     final node = $.tester.getSemantics(reelPhotoTiles());
     expect(isPhotoTileLabel(node.label), isTrue, reason: 'the semantics node');
   } finally {
@@ -225,16 +239,30 @@ Future<void> _photoAmongVideos(PatrolIntegrationTester $, _Env env) async {
   // A swipe to the video: it plays.
   final videoClip = stored.firstWhere((c) => c.id == reel.videoClipIds[1]);
   final address = clipVideoUri(videoClip)!.toString();
-  Future<void> fling(Offset by) => $.tester.flingFrom(
-    $.tester.getCenter(
-      find.descendant(
-        of: find.byType(ClipViewerScreen),
-        matching: find.byType(PageView),
-      ),
-    ),
-    by,
-    1500,
-  );
+  // A swipe starts once the pager has stopped moving (the route sliding in,
+  // a page settling): a gesture on a moving pager is lost on the phone.
+  Future<void> fling(Offset by) async {
+    List<Object?> reading() => [
+      tapTarget($.tester, viewerPager()),
+      $.tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: viewerPager(),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels,
+    ];
+    await waitFor(
+      $,
+      () => readyToTap(viewerPager()),
+      what: 'a pager that can be swiped',
+    );
+    await waitForStill($, reading, what: 'the pager to stop moving');
+    await $.tester.flingFrom($.tester.getCenter(viewerPager()), by, 1500);
+  }
+
   await fling(const Offset(-300, 0));
   await waitFor(
     $,
@@ -339,7 +367,7 @@ Future<void> _vnCopyWithPhoto(PatrolIntegrationTester $, _Env env) async {
   expect(rows.every((r) => !r.pending), isTrue, reason: 'all finished');
   expect(rows.every((r) => r.sizeBytes > 0), isTrue, reason: 'none empty');
   expect(
-    (await env.copyBridge.ownRowsIn(CopyRoot.movies, folder)).length,
+    (await env.rowsInMovies(folder)).length,
     0,
     reason: 'nothing was copied under the old Movies root',
   );
@@ -428,6 +456,10 @@ Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
   await _editAll($, reel);
   await tapWhenStill($, _editorRow(EditorApp.capcut));
 
+  // The share is recorded before the snack. The snack and the copy screens
+  // can come in either order (the ~2 KB photo may be copied before the first
+  // poll, and the copy's result then opens its screen over the page), so
+  // either one shows the send went through.
   final snack = _l10n.editorSentPhotosAsCopies(
     _l10n.reelCardClips(1),
     _l10n.editorNameCapcut,
@@ -436,10 +468,13 @@ Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
   );
   await waitFor(
     $,
-    () => _count(find.text(snack)) == 1 && _count(_sheetTitle(reel)) == 0,
+    () =>
+        (_count(find.text(snack)) == 1 && _count(_sheetTitle(reel)) == 0) ||
+        _count(find.byType(CopyProgressScreen)) > 0 ||
+        _count(find.byType(CopyReadyScreen)) > 0,
     what:
         'the "Sent 1 clip to CapCut. Add the 1 photo from Pictures › '
-        'TakeTray" snack, with the editor sheet gone',
+        'TakeTray" snack, or a copy screen',
   );
 
   // The share: the video alone, as one send; the photo is not in it.
@@ -488,7 +523,7 @@ Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
     timeout: const Duration(seconds: 90),
   );
   expect(
-    (await env.copyBridge.ownRowsIn(CopyRoot.movies, folder)).length,
+    (await env.rowsInMovies(folder)).length,
     0,
     reason: 'nothing under the old Movies root',
   );
@@ -502,6 +537,17 @@ Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
     await env.editors.takeRecordedIntents(),
     isEmpty,
     reason: 'the photo is not shared',
+  );
+
+  // Leave a known state: the Ready to edit question answered, the copy's
+  // screens left, then Done editing deletes the one copy (the same road as
+  // `editors_test.dart`'s CapCut send).
+  await _settleAfterCapcut($, reel);
+  await _doneEditing($, env, reel, withCopies: true);
+  expect(
+    (await env.rowsIn(folder)).length,
+    0,
+    reason: 'Done editing deleted the photo copy',
   );
 }
 
@@ -559,6 +605,20 @@ Future<void> _editsMixedShare(PatrolIntegrationTester $, _Env env) async {
     0,
     reason: 'no copy in the Pictures folder',
   );
+
+  // Leave a known state: Ready to edit answered (Not now), the banner, then
+  // Done editing and the Published question (Not now).
+  await _answerMarkDialog(
+    $,
+    title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
+    what: 'the Ready to edit question',
+  );
+  await waitFor(
+    $,
+    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameEdits))) == 1,
+    what: 'the Instagram Edits banner',
+  );
+  await _doneEditing($, env, reel, withCopies: false);
 }
 
 /// Other app… with two videos and a photo (D-206). Android's chooser around
@@ -829,6 +889,10 @@ class _Env {
   Future<List<FolderRow>> rowsIn(String folder) =>
       copyBridge.ownRowsIn(CopyRoot.pictures, folder);
 
+  /// The same folder under the old root, Movies: where no new session copies.
+  Future<List<FolderRow>> rowsInMovies(String folder) =>
+      copyBridge.ownRowsIn(CopyRoot.movies, folder);
+
   /// The clips of [reel] now.
   Future<List<Clip>> storedClips(_TestReel reel) async => [
     for (final c in await clips.watchReelClips(reel.id).first) c.clip,
@@ -1005,7 +1069,9 @@ Future<void> _cleanUp(
   await step('copy folders empty', () async {
     var left = 0;
     for (final folder in env.folders) {
+      // Both roots: a copy made under the old one would be a bug too.
       left += (await env.rowsIn(folder)).length;
+      left += (await env.rowsInMovies(folder)).length;
     }
     if (left > 0) {
       throw TestFailure(
@@ -1183,7 +1249,7 @@ Future<void> _moveToReel(PatrolIntegrationTester $, _TestReel to) async {
     () => _count(find.text(_l10n.pickerTitleMove(1))) == 1,
     what: 'the "Move clip to" sheet',
   );
-  await tapWhenStill($, find.byKey(ValueKey<int>(to.id)));
+  await tapWhenStill($, reelPickRow(to.id));
   final move = find.descendant(
     of: find.widgetWithText(TtButton, _l10n.pickerMove),
     matching: find.byWidgetPredicate(
@@ -1192,6 +1258,120 @@ Future<void> _moveToReel(PatrolIntegrationTester $, _TestReel to) async {
     ),
   );
   await tapWhenStill($, move, enabled: true);
+}
+
+/// The Ready to edit question's **Not now** (or the Published one's), by its
+/// title, tapped once the dialog has stopped sliding in.
+Future<void> _answerMarkDialog(
+  PatrolIntegrationTester $, {
+  required String title,
+  required String what,
+}) async {
+  await _waitForDialog($, title, what: what);
+  await tapWhenStill(
+    $,
+    find.descendant(of: _dialog, matching: find.text(_l10n.markStatusNotNow)),
+  );
+  await waitFor(
+    $,
+    () => _count(_dialog) == 0,
+    what: '$what to close on Not now',
+  );
+}
+
+/// After CapCut's split send, the screens come in no fixed order: the Ready to
+/// edit question (about a second after the send), and, when the photo's copy
+/// ends, its progress screen and then "Ready to add in CapCut". This answers
+/// the question with **Not now** and leaves the ready screen with **Done**,
+/// whichever comes first, until the reel's page is showing with its banner
+/// and nothing over it.
+Future<void> _settleAfterCapcut(
+  PatrolIntegrationTester $,
+  _TestReel reel,
+) async {
+  final readyTitle = _l10n.markStatusTitle(reel.name, _l10n.statusReady);
+  final readyQuestion = find.descendant(
+    of: _dialog,
+    matching: find.text(readyTitle),
+  );
+  var answered = false;
+  var leftReady = false;
+  await waitFor(
+    $,
+    () async {
+      if (!answered && _count(readyQuestion) == 1) {
+        await tapWhenStill(
+          $,
+          find.descendant(
+            of: _dialog,
+            matching: find.text(_l10n.markStatusNotNow),
+          ),
+        );
+        answered = true;
+        return false;
+      }
+      if (!leftReady && _count(find.byType(CopyReadyScreen)) == 1) {
+        await tapWhenStill($, find.widgetWithText(TtButton, _l10n.copyDone));
+        leftReady = true;
+        return false;
+      }
+      return answered &&
+          leftReady &&
+          _count(_dialog) == 0 &&
+          _count(find.byType(CopyProgressScreen)) == 0 &&
+          _count(find.byType(CopyReadyScreen)) == 0 &&
+          _count(reelPageOf(reel.id, reel.name)) == 1 &&
+          _count(_banner) == 1;
+    },
+    what:
+        'the Ready to edit question answered, the copy screens left and the '
+        "reel's page with its banner",
+    timeout: const Duration(seconds: 90),
+  );
+}
+
+/// Done editing from the reel page's banner, a check that the session ended,
+/// then the Published question (Not now). With copies the question is "Have
+/// you exported your video?" and its button **Delete copies**; without, "Done
+/// editing {name}?" and **Done editing**.
+Future<void> _doneEditing(
+  PatrolIntegrationTester $,
+  _Env env,
+  _TestReel reel, {
+  required bool withCopies,
+}) async {
+  await tapWhenStill($, _inBanner(_l10n.reelDoneEditing));
+  await _waitForDialog(
+    $,
+    withCopies
+        ? _l10n.doneEditingExportedTitle
+        : _l10n.doneEditingTitle(reel.name),
+    what: 'the Done editing question',
+  );
+  await tapWhenStill(
+    $,
+    find.descendant(
+      of: _dialog,
+      matching: find.text(
+        withCopies ? _l10n.doneEditingDeleteCopies : _l10n.reelDoneEditing,
+      ),
+    ),
+  );
+  await waitFor(
+    $,
+    () => _count(_banner) == 0,
+    what: 'the editing banner to go after Done editing',
+  );
+  expect(
+    await env.editState(reel.id) == null,
+    isTrue,
+    reason: 'the session ended',
+  );
+  await _answerMarkDialog(
+    $,
+    title: _l10n.markStatusTitle(reel.name, _l10n.statusPublished),
+    what: 'the Published question',
+  );
 }
 
 /// Waits for a dialog titled [title], not asking about a name in its message.
