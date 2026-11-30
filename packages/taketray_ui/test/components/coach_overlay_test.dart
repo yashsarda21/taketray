@@ -649,6 +649,111 @@ void main() {
     });
   });
 
+  group('TtCoachOverlay: the lit control in a scrolling page (R14-21)', () {
+    /// A page that scrolls, with the lit row [before] dp down it. Every row is
+    /// built, so a row far off screen is still registered.
+    Widget page(_Log log, ScrollController scroll, {double before = 200}) =>
+        SingleChildScrollView(
+          controller: scroll,
+          child: Column(
+            children: [
+              SizedBox(height: before),
+              TtCoachTarget(id: 'row', child: _row(log, 'row')),
+              const SizedBox(height: 2000),
+            ],
+          ),
+        );
+
+    testWidgets('a drag starting on the lit control does not scroll the page '
+        'under it', (tester) async {
+      final log = _Log();
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await _pump(tester, log, litId: 'row', screen: page(log, scroll));
+      await _settle(tester);
+      final row = const Rect.fromLTWH(0, 200, 360, 48).center;
+      await tester.dragFrom(row, const Offset(0, -150));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.flingFrom(row, const Offset(0, -300), 2000);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.dragFrom(row, const Offset(-150, 0));
+      await tester.pump(const Duration(seconds: 1));
+      expect(scroll.offset, 0);
+      expect(log.taps, isEmpty, reason: 'a drag is not a tap');
+      expect(log.blocked, 0, reason: 'nor a blocked tap');
+    });
+
+    testWidgets('a tap on the lit control still acts, and the pass-through '
+        'follows it when the page moves', (tester) async {
+      final log = _Log();
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await _pump(tester, log, litId: 'row', screen: page(log, scroll));
+      await _settle(tester);
+      await tester.tapAt(const Offset(180, 224));
+      expect(log.taps, ['row']);
+      scroll.jumpTo(80);
+      await tester.pump();
+      await tester.pump();
+      // The row is now at 120..168: there it acts; where it was, the dim
+      // (at the left edge, clear of the note now under the hole).
+      await tester.tapAt(const Offset(180, 144));
+      await tester.tapAt(const Offset(8, 224));
+      expect(log.taps, ['row', 'row']);
+      expect(log.blocked, 1);
+    });
+
+    for (final (where, before, jump) in [
+      ('wholly above', 200.0, 600.0),
+      ('partly above', 200.0, 224.0),
+      ('wholly below', 2000.0, 0.0),
+    ]) {
+      testWidgets('a target scrolled $where the screen: the note and Skip '
+          'guide stay on screen, clear of the bars, and Skip guide works', (
+        tester,
+      ) async {
+        tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+        addTearDown(tester.view.resetViewPadding);
+        addTearDown(tester.view.resetPadding);
+        final log = _Log();
+        final scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        await _pump(
+          tester,
+          log,
+          litId: 'row',
+          textScale: 2,
+          body: _longBody,
+          screen: page(log, scroll, before: before),
+        );
+        await _settle(tester);
+        if (jump > 0) {
+          scroll.jumpTo(jump);
+          await _settle(tester);
+        }
+        final note = _noteRect(tester);
+        expect(note.top, greaterThanOrEqualTo(24 + 8), reason: '$note');
+        expect(
+          note.bottom,
+          lessThanOrEqualTo(_area.height - 48 - 8),
+          reason: '$note',
+        );
+        expect(note.left, 16);
+        final skip = tester.getRect(find.text('Skip guide'));
+        expect(
+          (Offset.zero & _area).deflate(8).contains(skip.topLeft) &&
+              (Offset.zero & _area).deflate(8).contains(skip.bottomRight),
+          isTrue,
+          reason: '$skip',
+        );
+        await tester.tap(find.text('Skip guide'));
+        expect(log.skipped, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   group('TtCoachOverlay: the note', () {
     testWidgets('the note is measured with no side first, then built with the '
         "placed side and arrow (F8), 16 dp in, at coachNoteWidthOf's width", (
@@ -737,6 +842,60 @@ void main() {
       await tester.pump();
       await tester.pump();
       _expectRect(_dim(tester).hole?.outerRect, _holeOf(_bottom));
+    });
+
+    testWidgets('glide: the new control takes no tap until the hole has '
+        'reached it', (tester) async {
+      final log = _Log();
+      await _pump(tester, log);
+      await _settle(tester);
+      await _pump(tester, log, litId: 'bottom');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tapAt(_bottom.center);
+      // Nor the old one, once the hole has left it.
+      await tester.tapAt(_tap.center);
+      expect(log.taps, isEmpty);
+      expect(log.blocked, 2);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tapAt(_bottom.center);
+      expect(log.taps, ['bottom']);
+    });
+
+    testWidgets('a new title on the same control: the note crossfades in '
+        'place and its live region changes, with no announcement', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final log = _Log();
+      await _pump(tester, log);
+      await _settle(tester);
+      tester.takeAnnouncements();
+      final before = _noteRect(tester).top;
+      await _pump(tester, log, title: 'One tap per clip');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text(_title), findsOneWidget);
+      expect(find.text('One tap per clip'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text(_title), findsNothing);
+      expect(_noteRect(tester).top, closeTo(before, 0.01));
+      final live = [
+        for (final node in _walk(tester))
+          if (node.getSemanticsData().flagsCollection.isLiveRegion) node,
+      ];
+      expect(live.single.label, '$_semantics\nOne tap per clip\n$_body');
+      expect(tester.takeAnnouncements(), isEmpty);
+      // A new body alone ("Adding clips… 3 of 5") changes the live region in
+      // place, with no crossfade.
+      await _pump(tester, log, title: 'One tap per clip', body: 'Three of 5');
+      await tester.pump();
+      expect(_noteOpacity(tester), 1);
+      expect(
+        find.bySemanticsLabel('$_semantics\nOne tap per clip\nThree of 5'),
+        findsOneWidget,
+      );
+      handle.dispose();
     });
 
     testWidgets('pop: no hole until the new target is registered, then the '

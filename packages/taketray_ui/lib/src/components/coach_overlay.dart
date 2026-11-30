@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
@@ -254,10 +255,12 @@ class _TtCoachTargetState extends State<TtCoachTarget> {
 /// - **Ring and halo:** [TtCoachGlow] round the hole for [TtCoachLight.tap]
 ///   and [TtCoachLight.group], none for [TtCoachLight.look]; a still ring at
 ///   reduced motion.
-/// - **Hit testing:** a pointer on the lit control's own bounds reaches it
-///   (tap and group); anywhere else, the hole's margin included, it is
-///   absorbed and a tap calls [onBlockedTap] (F6). The note takes its own
-///   taps.
+/// - **Hit testing:** a tap on the lit control's own bounds reaches it (tap
+///   and group), once the hole is on it; a drag or fling that starts there is
+///   held by the dim, so the page under it never scrolls (R14-21). Anywhere
+///   else, the hole's margin included, every pointer is absorbed and a tap
+///   calls [onBlockedTap] (F6). The note takes its own taps, and is placed
+///   against the hole clamped to the screen, so it never leaves it.
 /// - **The note** comes from [note], measured with no side, then placed by
 ///   `placeCoachNote` 16 dp in, `coachNoteWidthOf` wide, never over the hole.
 /// - **Motion:** the dim fades in over `medium2`; the note comes in over
@@ -641,7 +644,15 @@ class _TtCoachOverlayState extends State<TtCoachOverlay>
             alpha: widget.scrimOpacity * dimIn,
           ),
           hole: hole,
-          pass: rings && hole != null ? rect : null,
+          // Only once the hole is on the control: not before the read finds
+          // a new one, nor while the hole glides to it.
+          pass:
+              rings &&
+                  hole != null &&
+                  _shownId == widget.litId &&
+                  !_glide.isAnimating
+              ? rect
+              : null,
           glow: tt.colors.coachGlow,
           pop: pop,
           flash: flash,
@@ -918,9 +929,20 @@ class _RenderCoachDim extends RenderBox {
     required this.onBlockedTap,
   }) {
     _tap = TapGestureRecognizer(debugOwner: this)..onTap = () => onBlockedTap();
+    _holdV = VerticalDragGestureRecognizer(debugOwner: this)..onStart = _hold;
+    _holdH = HorizontalDragGestureRecognizer(debugOwner: this)..onStart = _hold;
   }
 
   late final TapGestureRecognizer _tap;
+
+  // R14-21: a drag or fling that starts on the lit control is the dim's, so
+  // the page under the guide never scrolls during a beat. These two join the
+  // arena before anything under the overlay and take any drag; a tap leaves
+  // them out and goes to the control.
+  late final VerticalDragGestureRecognizer _holdV;
+  late final HorizontalDragGestureRecognizer _holdH;
+
+  static void _hold(DragStartDetails _) {}
 
   /// Pointers on these bounds go through to the control under them.
   Rect? pass;
@@ -979,14 +1001,22 @@ class _RenderCoachDim extends RenderBox {
     // F6: only the lit control's own bounds let a pointer through, never the
     // hole's margin over a neighbour.
     final through = pass;
-    if (through != null && through.contains(position)) return false;
     result.add(BoxHitTestEntry(this, position));
-    return true;
+    // On the control the dim sees the pointer (to hold a drag) but does not
+    // claim it, so the hit test goes on to the control under the overlay.
+    return through == null || !through.contains(position);
   }
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerDownEvent) _tap.addPointer(event);
+    if (event is! PointerDownEvent) return;
+    final through = pass;
+    if (through != null && through.contains(entry.localPosition)) {
+      _holdV.addPointer(event);
+      _holdH.addPointer(event);
+    } else {
+      _tap.addPointer(event);
+    }
   }
 
   @override
@@ -1027,6 +1057,8 @@ class _RenderCoachDim extends RenderBox {
   @override
   void dispose() {
     _tap.dispose();
+    _holdV.dispose();
+    _holdH.dispose();
     super.dispose();
   }
 }
@@ -1119,14 +1151,18 @@ class _RenderNotePlacer extends RenderShiftedBox {
   ValueChanged<TtCoachPlacement>? onPlaced;
 
   @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
   void performLayout() {
     size = constraints.biggest;
     final note = child;
     if (note == null) return;
+    final hole = _onScreen(_hole, size, _insets);
     // The larger room beside the hole: a taller note is cut to it and
     // scrolls inside.
     final room = placeCoachNote(
-      hole: _hole,
+      hole: hole,
       area: size,
       noteHeight: double.infinity,
       insets: _insets,
@@ -1138,7 +1174,7 @@ class _RenderNotePlacer extends RenderShiftedBox {
       parentUsesSize: true,
     );
     final placed = placeCoachNote(
-      hole: _hole,
+      hole: hole,
       area: size,
       noteHeight: note.size.height,
       insets: _insets,
@@ -1153,4 +1189,21 @@ class _RenderNotePlacer extends RenderShiftedBox {
       SchedulerBinding.instance.addPostFrameCallback((_) => report(placed));
     }
   }
+}
+
+/// [hole] as far as the screen shows it: clamped into [area] less the system
+/// bars in [insets] (R14-21). A control scrolled partly or wholly off screen
+/// so never takes the note, and Skip guide in it, off screen with it: wholly
+/// above, the note goes under the top bar; wholly below, over the bottom one.
+Rect _onScreen(Rect hole, Size area, EdgeInsets insets) {
+  final top = insets.top;
+  final bottom = math.max(top, area.height - insets.bottom);
+  double x(double v) => v.clamp(0, area.width);
+  double y(double v) => v.clamp(top, bottom);
+  return Rect.fromLTRB(
+    x(hole.left),
+    y(hole.top),
+    x(hole.right),
+    y(hole.bottom),
+  );
 }
