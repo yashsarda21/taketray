@@ -36,8 +36,8 @@ object ShareIntents {
 
     private const val TAG = "TakeTrayShare"
 
-    /** True when [clip] is a photo: its type is an image type. Anything else is a video. */
-    fun isPhoto(clip: ShareClipMsg): Boolean = clip.mimeType.startsWith("image/", ignoreCase = true)
+    /** True when [clip] is a photo: its type is an image type (ASCII case, the same rule as Dart's `isPhotoMimeType` and the copy folder). Anything else is a video. */
+    fun isPhoto(clip: ShareClipMsg): Boolean = CopyFolderPath.isImageType(clip.mimeType)
 
     /**
      * The type of a share of [clips]: [TYPE] when none is a photo, [PHOTO_TYPE]

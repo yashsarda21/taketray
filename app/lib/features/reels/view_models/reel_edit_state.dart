@@ -73,8 +73,9 @@ class ReelEditState {
   final int newCount;
   final int inEditCount;
 
-  /// How many of the "In your edit" clips are photos (copied ones; a photo is
-  /// never sent as a clip), so the header can say "8 clips · 2 photos".
+  /// How many of the "In your edit" clips are photos (copied or sent ones: a
+  /// photo goes into the edit either way), so the header can say "8 clips · 2
+  /// photos".
   int get inEditPhotoCount => [
     for (final day in inEditDays)
       for (final c in day.clips)

@@ -431,4 +431,71 @@ void main() {
       expect(taken, {'x.mp4'});
     });
   });
+
+  group('a burst of ten or more in one second (final review M-7)', () {
+    /// [count] photos of one second, ids 1..count, in shooting order.
+    List<CopyNameSource> burst(int count, {String ext = 'jpg'}) => [
+      for (var i = 1; i <= count; i++) photoSrc(i, shot, ext),
+    ];
+
+    List<String> inNameOrder(Map<int, String> names) =>
+        (names.entries.toList()
+              ..sort((a, b) => a.value.toLowerCase().compareTo(b.value)))
+            .map((e) => '${e.key}')
+            .toList();
+
+    test('ten photos in a second sort by name in shooting order: the '
+        'numbers are two digits', () {
+      final names = copyFileNames(burst(10), {});
+
+      expect(names[1], '2026-10-12_14-32-05.jpg');
+      expect(names[2], '2026-10-12_14-32-05_02.jpg');
+      expect(names[9], '2026-10-12_14-32-05_09.jpg');
+      expect(names[10], '2026-10-12_14-32-05_10.jpg');
+      expect(inNameOrder(names), [for (var i = 1; i <= 10; i++) '$i']);
+    });
+
+    test('twelve mixed photos and videos in a second keep shooting order '
+        'by name', () {
+      final clips = [
+        for (var i = 1; i <= 12; i++)
+          if (i.isEven) src(i, shot) else photoSrc(i, shot),
+      ];
+
+      final names = copyFileNames(clips, {});
+
+      expect(inNameOrder(names), [for (var i = 1; i <= 12; i++) '$i']);
+      expect(names.values.toSet().length, 12);
+    });
+
+    test('nine in a second change no name: the numbers stay _2 to _9', () {
+      final names = copyFileNames(burst(9), {});
+
+      expect(names[2], '2026-10-12_14-32-05_2.jpg');
+      expect(names[9], '2026-10-12_14-32-05_9.jpg');
+    });
+
+    test('the width is per second: a second of ten does not pad the next '
+        'second of two', () {
+      final next = DateTime.utc(2026, 10, 12, 14, 32, 6);
+      final names = copyFileNames([
+        ...burst(10),
+        photoSrc(11, next),
+        photoSrc(12, next),
+      ], {});
+
+      expect(names[10], '2026-10-12_14-32-05_10.jpg');
+      expect(names[11], '2026-10-12_14-32-06.jpg');
+      expect(names[12], '2026-10-12_14-32-06_2.jpg');
+    });
+
+    test('ten videos only, in a second, keep D-119 and are not padded', () {
+      final names = copyFileNames([
+        for (var i = 1; i <= 10; i++) src(i, shot),
+      ], {});
+
+      expect(names[2], '2026-10-12_14-32-05_2.mp4');
+      expect(names[10], '2026-10-12_14-32-05_10.mp4');
+    });
+  });
 }

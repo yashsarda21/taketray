@@ -25,10 +25,11 @@ final Logger _log = Logger('addPhotos');
 /// The snack follows Add videos' (`openAddVideos`):
 /// - something added: "{n} photos added to {reel}" with **Undo**
 ///   (`AddVideosService.undo`, which takes back exactly what this add did),
-///   and "Couldn't add {k} photos." under it when some were not kept;
+///   and "Couldn't add {k} photos." under it when some were not kept, and
+///   "{m} photos were skipped: they're TakeTray copies." under that when some
+///   were TakeTray's own copies (D-210);
 /// - nothing added: "Already added" when something was there (or when
-///   nothing was kept back either), and "Couldn't add {k} photos." under it
-///   when some were not kept;
+///   nothing was kept back or skipped either), and those two lines under it;
 /// - the reel deleted right after the add: nothing (there is nothing to
 ///   name); a name that cannot be read is "this reel".
 Future<void> addPhotosToReel(
@@ -70,11 +71,15 @@ Future<void> addPhotosToReel(
   final notKept = result.notKept > 0
       ? l10n.addPhotosNotKept(result.notKept)
       : null;
+  final ownCopies = result.ownCopies > 0
+      ? l10n.addPhotosOwnCopies(result.ownCopies)
+      : null;
   if (result.added == 0) {
     final lines = [
-      if (result.alreadyThere > 0 || notKept == null)
+      if (result.alreadyThere > 0 || (notKept == null && ownCopies == null))
         l10n.addVideosAlreadyAdded,
       ?notKept,
+      ?ownCopies,
     ];
     snacks.show(lines.join('\n'), done: false);
     return;
@@ -89,7 +94,11 @@ Future<void> addPhotosToReel(
   }
   if (name == null) return;
   snacks.showUndoAll(
-    [l10n.addPhotosAddedSnack(result.added, name), ?notKept].join('\n'),
+    [
+      l10n.addPhotosAddedSnack(result.added, name),
+      ?notKept,
+      ?ownCopies,
+    ].join('\n'),
     const [],
     undo: () => service.undo(result),
   );

@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/media/add_videos_service.dart';
+import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/edit_copy.dart';
+import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/add_videos/views/add_photos.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
@@ -170,6 +173,103 @@ void main() {
     expect(find.textContaining('Already added'), findsNothing);
     expect(find.text('Undo'), findsNothing);
     expect(await reelUris(tester, goa.id), isEmpty);
+  });
+
+  /// Reel [reelId] is being edited and has [photo]'s file recorded as one of
+  /// its copies (what Android's picker would show as a twin of the photo).
+  Future<void> recordTwinOf(WidgetTester tester, int reelId, int n) async {
+    final photo = pickedPhoto(n);
+    await tester.runAsync(() async {
+      final sessions = EditSessionsRepository(a.h.media.db, a.h.media.clock);
+      await sessions.startSession(reelId, EditorApp.vn, 'Goa');
+      await sessions.recordCopies([
+        EditCopy(
+          reelId: reelId,
+          clipId: 700 + n,
+          copyMediaStoreId: 600 + n,
+          fileName: photo.displayName,
+          sizeBytes: photo.sizeBytes,
+          copiedAt: a.h.media.clock.now(),
+        ),
+      ]);
+    });
+  }
+
+  testApp('only a TakeTray copy picked: its own line, never "Already added" '
+      'or "Couldn\'t add", no Undo', (tester) async {
+    final goa = await a.makeReel(tester, 'Goa');
+    await pumpHost(tester, goa.id);
+    await recordTwinOf(tester, goa.id, 1);
+    a.bridge.pickedPhotos = [pickedPhoto(1)];
+
+    await tapPhotos(tester);
+
+    expect(snack("1 photo was skipped: it's a TakeTray copy."), findsOneWidget);
+    expect(find.textContaining('Already added'), findsNothing);
+    expect(find.textContaining("Couldn't add"), findsNothing);
+    expect(find.text('Undo'), findsNothing);
+    expect(await reelUris(tester, goa.id), isEmpty);
+  });
+
+  testApp('2 copies and 1 normal photo: the photo is added, the copies get '
+      'their line under it, and Undo takes only the photo', (tester) async {
+    final goa = await a.makeReel(tester, 'Goa');
+    await pumpHost(tester, goa.id);
+    await recordTwinOf(tester, goa.id, 1);
+    // A second copy of the same session.
+    await tester.runAsync(() async {
+      final p = pickedPhoto(2);
+      await EditSessionsRepository(a.h.media.db, a.h.media.clock).recordCopies([
+        EditCopy(
+          reelId: goa.id,
+          clipId: 702,
+          copyMediaStoreId: 602,
+          fileName: p.displayName,
+          sizeBytes: p.sizeBytes,
+          copiedAt: a.h.media.clock.now(),
+        ),
+      ]);
+    });
+    a.bridge.pickedPhotos = [pickedPhoto(1), pickedPhoto(2), pickedPhoto(3)];
+
+    await tapPhotos(tester);
+
+    expect(
+      snack(
+        '1 photo added to Goa\n'
+        "2 photos were skipped: they're TakeTray copies.",
+      ),
+      findsOneWidget,
+    );
+    expect(await reelUris(tester, goa.id), [pickedPhoto(3).uri]);
+
+    await tapAndSettle(tester, find.text('Undo'));
+
+    expect(await reelUris(tester, goa.id), isEmpty);
+  });
+
+  testApp('already there, 1 not kept and 1 copy: three lines in order', (
+    tester,
+  ) async {
+    final goa = await a.makeReel(tester, 'Goa');
+    await pumpHost(tester, goa.id);
+    await addFirst(tester, goa.id, [4]);
+    await recordTwinOf(tester, goa.id, 1);
+    a.bridge.pickedPhotos = [
+      pickedPhoto(4),
+      pickedPhoto(2, persisted: false),
+      pickedPhoto(1),
+    ];
+
+    await tapPhotos(tester);
+
+    expect(
+      snack(
+        "Already added\nCouldn't add 1 photo.\n"
+        "1 photo was skipped: it's a TakeTray copy.",
+      ),
+      findsOneWidget,
+    );
   });
 
   testApp('cancelled: nothing added, no snack', (tester) async {

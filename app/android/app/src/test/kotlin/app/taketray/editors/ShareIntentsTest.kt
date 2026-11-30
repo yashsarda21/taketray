@@ -328,6 +328,13 @@ class ShareIntentsTest {
     }
 
     @Test
+    fun `a dotless i does not make a photo, as in Dart and the copy folder`() {
+        assertEquals("video/*", ShareIntents.typeOf(listOf(ShareClipMsg(null, null, pickerUri, "\u0131mage/png"))))
+        assertEquals(false, ShareIntents.isPhoto(ShareClipMsg(null, null, pickerUri, "\u0131mage/png")))
+        assertEquals(true, ShareIntents.isPhoto(ShareClipMsg(null, null, pickerUri, "Image/Png")))
+    }
+
+    @Test
     fun `the chooser carries the same type and grant`() {
         val uris = listOf(Uri.parse(photoUri(1)), mediaUri(3))
 

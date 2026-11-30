@@ -287,6 +287,7 @@ Phase 13 lets a reel hold photos next to its videos, and sends them to the edito
 - **Task 11, HEIC conversion** (D-208): not built, because every editor took HEIC photos in the spikes.
 - **Task 12, phone tests written** (D-209): six Patrol flows for photos (a photo among videos, a VN copy, the CapCut split, Edits, Other app…, Remove with Undo and Move), a test photo folder with a guard, and the editors flow reading Pictures. Written without a phone.
 - **Task 13, the documents:** the learning guide, the later list and the phone check.
+- **Minors batch and final review fixes** (D-210): the share title and the day headers count clips and photos apart, the CapCut notes say what happened and stay longer, a burst of photos in one second keeps its order by name, and Add photos skips a photo that is one of TakeTray's own copies (Android's picker shows them) and says so.
 - **Phone tests**: pending (Task 14): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 13 check). 12B's own phone check is still pending too.
 - **Learning guide**: [docs/learn/phase-13-photos.md](docs/learn/phase-13-photos.md) explains the whole phase in plain English, with the real code.
 

@@ -57,4 +57,4 @@ final class AddVideosServiceProvider
   }
 }
 
-String _$addVideosServiceHash() => r'e71cdf6f6930e208c949c372999a05c32fcf8c5b';
+String _$addVideosServiceHash() => r'a4f0095d6603304be0f3d777360a489ba7983b4e';

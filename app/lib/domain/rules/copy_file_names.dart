@@ -101,9 +101,13 @@ class CopyNameSource {
 /// stems of [taken] as well (F18): a photo added later next to a video
 /// already in the folder gets `_2`, and so does a video next to a photo. A
 /// taken name is a photo's when its extension is a photo extension (its
-/// second is the stem without a `_n`). The keys are clip
-/// ids, so every [CopyNameSource.clipId] must be different: a repeated id
-/// would let one name overwrite the other in the map, so it throws an
+/// second is the stem without a `_n`). In a second with a photo and ten or
+/// more clips, the numbers are zero-padded to the width of the count (`_02`
+/// to `_10`) so the name order stays the shooting order (a burst can make ten
+/// photos in a second); a second of nine or fewer is unchanged. The keys
+/// are clip ids, so every [CopyNameSource.clipId] must be different: a
+/// repeated id would let one name overwrite the other in the map, so it throws
+/// an
 /// [ArgumentError].
 Map<int, String> copyFileNames(
   List<CopyNameSource> inShootingOrder,
@@ -129,14 +133,30 @@ Map<int, String> copyFileNames(
       photoSeconds.add(_secondOf(stem));
     }
   }
+  // How many clips share each second, and whether a photo is among them:
+  // the width of the `_n` numbers of a second with a photo (M-7).
+  final inSecond = <String, int>{};
+  final photoAmong = <String>{};
+  for (final clip in inShootingOrder) {
+    final second = _stem(clip.localShotAt).toLowerCase();
+    inSecond[second] = (inSecond[second] ?? 0) + 1;
+    if (clip.photo) photoAmong.add(second);
+  }
   final names = <int, String>{};
   for (final clip in inShootingOrder) {
     final base = _stem(clip.localShotAt);
     final second = base.toLowerCase();
     final own = clip.photo || photoSeconds.contains(second);
+    // VN lists a folder by name, so in a second with a photo and ten or more
+    // clips the numbers are padded to the width of the count (`_02` ...
+    // `_10`), or `_10` would sort before `_2`. A second of nine or fewer, and
+    // a second of videos only, keep the plain numbers (D-119).
+    final width = photoAmong.contains(second) || photoSeconds.contains(second)
+        ? '${inSecond[second]}'.length
+        : 1;
     var stem = base;
     for (var n = 2; _clashes(clip, stem, own, used, stems); n++) {
-      stem = '${base}_$n';
+      stem = '${base}_${'$n'.padLeft(width, '0')}';
     }
     final name = '$stem.${clip.extension}';
     used.add(name.toLowerCase());

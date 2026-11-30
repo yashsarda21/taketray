@@ -1179,6 +1179,60 @@ void main() {
         await flushOffer(tester);
       });
 
+      testApp('the long notCopied and leftOut snacks stay 6 s; the plain '
+          'Sent snack stays 4 s (final review M-8)', (tester) async {
+        Duration shown() =>
+            tester.widget<SnackBar>(find.byType(SnackBar)).duration;
+
+        // Photos that could not be copied (no room).
+        h.editors.bytesFree = 1000;
+        final (goa, ids) = await mixed(tester, videos: 2, photos: 1);
+        await openSheet(tester, goa, ids, photoCount: 1);
+        await tapRow(tester, 'CapCut');
+        expect(find.textContaining("Couldn't copy the photos"), findsOneWidget);
+        expect(shown(), const Duration(seconds: 6));
+        await flushOffer(tester);
+      });
+
+      testApp('an edit from before the update: its leftOut snack stays 6 s', (
+        tester,
+      ) async {
+        final (goa, ids) = await mixed(tester, videos: 2);
+        await real(
+          tester,
+          () => sessions().startSession(goa.id, EditorApp.capcut, 'Goa'),
+        );
+        await openSheet(tester, goa, ids, photoCount: 2);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(
+          find.textContaining('started before the update'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+          const Duration(seconds: 6),
+        );
+        await flushOffer(tester);
+      });
+
+      testApp('photos copied: the Sent snack keeps the default 4 s', (
+        tester,
+      ) async {
+        final (goa, ids) = await mixed(tester, videos: 2, photos: 1);
+        await openSheet(tester, goa, ids, photoCount: 1);
+
+        await tapRow(tester, 'CapCut');
+
+        expect(find.textContaining('Add the 1 photo'), findsOneWidget);
+        expect(
+          tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+          const Duration(seconds: 4),
+        );
+        await flushOffer(tester);
+      });
+
       testApp('at text 2x the long snack fits', (tester) async {
         final (goa, ids) = await mixed(tester);
         await openSheet(tester, goa, ids, photoCount: 2, textScale: 2);

@@ -38,18 +38,21 @@ class ReelSnacks {
   final bool _persistActions;
 
   /// A plain snack saying [message], with a check mark when [done], or with
-  /// [icon] instead when one is given (and [done]). Null when the app is
-  /// gone and there is nowhere to show it.
+  /// [icon] instead when one is given (and [done]), shown for [duration] (the
+  /// snack's default, 4 s, when null). Null when the app is gone and there is
+  /// nowhere to show it.
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? show(
     String message, {
     bool done = true,
     IconData? icon,
+    Duration? duration,
   }) {
     if (!_messenger.mounted) return null;
     return showTtSnackOn(
       _messenger,
       message: message,
       icon: done ? (icon ?? Symbols.check_circle_rounded) : null,
+      duration: duration,
     );
   }
 

@@ -13,6 +13,7 @@ import 'package:taketray/data/media/media_work_queue.dart';
 import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/data/media/zone_sync.dart';
 import 'package:taketray/data/repositories/clips_repository.dart';
+import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/data/repositories/zone_repository.dart';
@@ -155,12 +156,13 @@ class CountingAddVideos extends AddVideosService {
   CountingAddVideos(
     MediaBridge bridge,
     ClipsRepository clips,
+    EditSessionsRepository sessions,
     PhoneStateRepository phone,
     ZoneRepository zones,
     ZoneSync zoneSync,
     MediaWorkQueue queue,
     Clock clock,
-  ) : super(bridge, clips, phone, zones, zoneSync, queue, clock);
+  ) : super(bridge, clips, sessions, phone, zones, zoneSync, queue, clock);
 
   /// The videos of every `addFromFolder` call, in order.
   final List<List<MediaVideo>> folderAdds = [];
@@ -314,6 +316,7 @@ class AddHarness {
       (ref) => service = CountingAddVideos(
         ref.watch(mediaBridgeProvider),
         ref.watch(clipsRepositoryProvider),
+        ref.watch(editSessionsRepositoryProvider),
         ref.watch(phoneStateRepositoryProvider),
         ref.watch(zoneRepositoryProvider),
         ref.watch(zoneSyncProvider),

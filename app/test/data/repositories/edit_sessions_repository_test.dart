@@ -519,6 +519,65 @@ void main() {
     });
   });
 
+  group('copiesMatching (Phase 13 final review I-1, D-210)', () {
+    test('a name and size equal to a recorded copy of any reel are '
+        'returned; a name or a size that differs is not', () async {
+      final goa = await reels.create('Goa');
+      final paris = await reels.create('Paris');
+      await repo.startSession(goa.id, EditorApp.vn, 'Goa');
+      await repo.startSession(paris.id, EditorApp.capcut, 'Paris');
+      await repo.recordCopies([
+        _copy(goa.id, 1, fileName: '2026-10-26_08-00-00.jpg', sizeBytes: 500),
+        _copy(paris.id, 2, fileName: '2026-10-26_09-00-00.jpg', sizeBytes: 700),
+      ]);
+
+      final found = await repo.copiesMatching([
+        ('2026-10-26_08-00-00.jpg', 500),
+        ('2026-10-26_09-00-00.jpg', 700),
+        ('2026-10-26_08-00-00.jpg', 501),
+        ('2026-10-26_09-00-00.jpg', 500),
+        ('IMG_1.jpg', 500),
+        ('', 500),
+      ]);
+
+      expect(found, {
+        ('2026-10-26_08-00-00.jpg', 500),
+        ('2026-10-26_09-00-00.jpg', 700),
+      });
+    });
+
+    test(
+      'a name that is recorded with another size alone is not a match',
+      () async {
+        final goa = await reels.create('Goa');
+        await repo.startSession(goa.id, EditorApp.vn, 'Goa');
+        await repo.recordCopies([
+          _copy(goa.id, 1, fileName: 'a.jpg', sizeBytes: 500),
+        ]);
+
+        expect(await repo.copiesMatching([('a.jpg', 501)]), isEmpty);
+      },
+    );
+
+    test('nothing recorded, or nothing asked, gives an empty set', () async {
+      expect(await repo.copiesMatching([('a.jpg', 1)]), isEmpty);
+      expect(await repo.copiesMatching(const []), isEmpty);
+    });
+
+    test('a copy forgotten by Done editing no longer matches', () async {
+      final goa = await reels.create('Goa');
+      await repo.startSession(goa.id, EditorApp.vn, 'Goa');
+      await repo.recordCopies([
+        _copy(goa.id, 1, fileName: 'a.jpg', sizeBytes: 5),
+      ]);
+      expect(await repo.copiesMatching([('a.jpg', 5)]), {('a.jpg', 5)});
+
+      await repo.endSession(goa.id);
+
+      expect(await repo.copiesMatching([('a.jpg', 5)]), isEmpty);
+    });
+  });
+
   group('recordCopies', () {
     test('stores every field, and copiesOf orders by file name', () async {
       final reel = await reels.create('Goa');

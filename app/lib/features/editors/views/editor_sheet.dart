@@ -225,6 +225,14 @@ Future<EditorSheetOutcome> showEditorSheet(
         _sentText(l10n, editor, outcome),
         done: sentAll,
         icon: Symbols.open_in_new_rounded,
+        // The two long notes (about 170 characters) come as TakeTray returns
+        // from the editor, beside the copy screens and the Ready question:
+        // they stay as long as a snack with an action (final review M-8).
+        duration: sentAll
+            ? null
+            : Duration(
+                milliseconds: TtMetrics.snackDurationWithActionMillis.round(),
+              ),
       );
       unawaited(_offerReady(navigator, container, reelId));
       return EditorSheetOutcome.sent;

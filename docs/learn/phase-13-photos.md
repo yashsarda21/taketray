@@ -7,7 +7,7 @@ Every snippet is real code from this repository. You don't need to know Flutter 
 ## How to read this guide
 
 - **Order.** The task sections follow the order the phase was built. A photo becomes a clip (Task 1); it can be added (Task 2), shown and counted (Task 3) and opened (Task 4); the phone decides the copy folder (Task 5); the copy folder is built, first in Kotlin (Task 6) and then in the app (Task 7); VN gets photos (Task 8); shares carry them (Task 9); CapCut gets its own split (Task 10); one task was not needed (Task 11); and the phone tests are written (Task 12). After them come the deep dives that several tasks share, and the closing summary.
-- **Names you will meet.** `D-xx` is an entry in `docs/decisions.md`; this phase's are D-198 to D-209. `R13-n` is a ruling that filled a gap in the spec (the list is in each decision). The spec is `docs/superpowers/specs/2026-11-28-phase-13-photos-design.md`.
+- **Names you will meet.** `D-xx` is an entry in `docs/decisions.md`; this phase's are D-198 to D-210. `R13-n` is a ruling that filled a gap in the spec (the list is in each decision). The spec is `docs/superpowers/specs/2026-11-28-phase-13-photos-design.md`.
 - **Commands.** Run them from the repository root, through the wrappers in `tool/`. A test in the app runs with `cd app && ../tool/flutter test <file>`; a test of the Android side with `cd app && ../tool/test_android --tests '<class>'`.
 - **Five words.**
   - A **photo clip** is a clip whose type starts with `image/`.
@@ -123,6 +123,8 @@ The owner asked to add photos by hand rather than to let TakeTray find them. Tha
 
 **5. A test that fails if the app ever asks for photos.** Two Robolectric tests read the merged manifest: the media permissions must be exactly the video flow's three, and `READ_MEDIA_IMAGES` must never be declared. Each was proved by a mutant that adds the permission.
 
+
+**6. TakeTray's own copies are skipped (added after the final review).** While an edit is open, its photo copies sit in `Pictures/TakeTray/<folder>/`, and Android's photo picker lists them right beside the originals. The picker does not say which folder a photo is in, so `addPhotos` asks the database instead: a photo with exactly the name and size of a copy TakeTray recorded for any edit is a copy, and it is skipped with its own line ("1 photo was skipped: it's a TakeTray copy."). Without this, a copy picked by mistake would become a clip, and Done editing would delete the file under it. Videos are not filtered (D-210 point 9).
 ### Where it lives
 
 - `app/pigeons/media_api.dart`, `app/android/.../media/{PickedVideos,MediaHostApiImpl}.kt`.

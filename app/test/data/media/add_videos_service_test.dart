@@ -7,8 +7,11 @@ import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/data/media/add_videos_service.dart';
 import 'package:taketray/data/media/media_scanner.dart';
 import 'package:taketray/data/repositories/clips_repository.dart';
+import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
+import 'package:taketray/domain/models/edit_copy.dart';
+import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/models/zone_entry.dart';
@@ -113,6 +116,7 @@ late ReelsRepository reels;
 AddVideosService serviceOn(MediaHarness h) => AddVideosService(
   h.bridge,
   h.clips,
+  EditSessionsRepository(h.db, h.clock),
   h.phoneState,
   h.zones,
   h.zoneSync,
@@ -1449,6 +1453,184 @@ void main() {
       ], AddToReel(goa));
 
       expectCounts(r, added: 1);
+    });
+
+    group("TakeTray's own photo copies are refused (final review I-1)", () {
+      late EditSessionsRepository sessions;
+
+      setUp(() => sessions = EditSessionsRepository(h.db, h.clock));
+
+      /// Reel [reelId] being edited with copy [name] of [size] bytes recorded.
+      Future<void> copied(int reelId, String name, int size) async {
+        await sessions.startSession(reelId, EditorApp.vn, 'Folder$reelId');
+        await sessions.recordCopies([
+          EditCopy(
+            reelId: reelId,
+            clipId: 900 + reelId,
+            copyMediaStoreId: 800 + reelId,
+            fileName: name,
+            sizeBytes: size,
+            copiedAt: h.clock.now(),
+          ),
+        ]);
+      }
+
+      test('a copy picked into the reel it is a copy for is refused and '
+          'counted as an own copy, not as not kept', () async {
+        final goa = await reel('Goa');
+        await copied(goa, '2026-11-02_10-00-00.jpg', 4242);
+
+        final r = await service.addPhotos([
+          photo(
+            'content://p/twin',
+            displayName: '2026-11-02_10-00-00.jpg',
+            sizeBytes: 4242,
+          ),
+        ], goa);
+
+        expectCounts(r);
+        expect(r.ownCopies, 1);
+        expect(await h.allClips(), isEmpty);
+      });
+
+      test('a copy picked into another reel is refused too', () async {
+        final goa = await reel('Goa');
+        final paris = await reel('Paris');
+        await copied(goa, '2026-11-02_10-00-00.jpg', 4242);
+
+        final r = await service.addPhotos([
+          photo(
+            'content://p/twin',
+            displayName: '2026-11-02_10-00-00.jpg',
+            sizeBytes: 4242,
+          ),
+        ], paris);
+
+        expect(r.ownCopies, 1);
+        expect(r.added, 0);
+        expect(await h.allClips(), isEmpty);
+      });
+
+      test('a pick of a copy beside a normal photo adds only the normal '
+          'one', () async {
+        final goa = await reel('Goa');
+        await copied(goa, '2026-11-02_10-00-00.jpg', 4242);
+
+        final r = await service.addPhotos([
+          photo(
+            'content://p/twin',
+            displayName: '2026-11-02_10-00-00.jpg',
+            sizeBytes: 4242,
+          ),
+          photo('content://p/own', displayName: 'IMG_1.jpg', sizeBytes: 4242),
+        ], goa);
+
+        expectCounts(r, added: 1);
+        expect(r.ownCopies, 1);
+        expect(await reelUris(goa), ['content://p/own']);
+      });
+
+      test('the same name with another size, or another name with the same '
+          'size, is a normal photo and is added', () async {
+        final goa = await reel('Goa');
+        await copied(goa, '2026-11-02_10-00-00.jpg', 4242);
+
+        final r = await service.addPhotos([
+          photo(
+            'content://p/size',
+            displayName: '2026-11-02_10-00-00.jpg',
+            sizeBytes: 4243,
+          ),
+          photo(
+            'content://p/name',
+            displayName: '2026-11-02_10-00-01.jpg',
+            sizeBytes: 4242,
+          ),
+        ], goa);
+
+        expectCounts(r, added: 2);
+        expect(r.ownCopies, 0);
+      });
+
+      test('with no editing session every photo is added', () async {
+        final goa = await reel('Goa');
+
+        final r = await service.addPhotos([
+          photo(
+            'content://p/1',
+            displayName: '2026-11-02_10-00-00.jpg',
+            sizeBytes: 4242,
+          ),
+        ], goa);
+
+        expectCounts(r, added: 1);
+        expect(r.ownCopies, 0);
+      });
+
+      test('only own copies picked: nothing is written, and the log says '
+          'the count and no name', () async {
+        final goa = await reel('Goa');
+        await copied(goa, '2026-11-02_10-00-00.jpg', 4242);
+        final before = await snapshot();
+        final logs = captureLogs();
+
+        final r = await service.addPhotos([
+          photo(
+            'content://p/twin',
+            displayName: '2026-11-02_10-00-00.jpg',
+            sizeBytes: 4242,
+          ),
+        ], goa);
+
+        expect(r.ownCopies, 1);
+        expect(await snapshot(), before);
+        final mine = [
+          for (final l in logs)
+            if (l.loggerName == 'addVideos') l.message,
+        ];
+        expect(
+          mine,
+          contains(
+            'Add (photos) to reel $goa: nothing to add, 0 not kept, '
+            '1 own copies',
+          ),
+        );
+        expect(logText(logs), isNot(contains('2026-11-02')));
+      });
+
+      test('a video pick with the name and size of a copy is unaffected '
+          '(videos are not filtered)', () async {
+        final goa = await reel('Goa');
+        await copied(goa, '2026-11-02_10-00-00.mp4', 4242);
+
+        final r = await service.addPicked([
+          pick(
+            'content://v/1',
+            displayName: '2026-11-02_10-00-00.mp4',
+            sizeBytes: 4242,
+          ),
+        ], AddToReel(goa));
+
+        expectCounts(r, added: 1);
+        expect(r.ownCopies, 0);
+      });
+
+      test('a refused copy is still counted when the size is unknown: '
+          'size 0 is not kept, never an own copy', () async {
+        final goa = await reel('Goa');
+        await copied(goa, '2026-11-02_10-00-00.jpg', 0);
+
+        final r = await service.addPhotos([
+          photo(
+            'content://p/z',
+            displayName: '2026-11-02_10-00-00.jpg',
+            sizeBytes: 0,
+          ),
+        ], goa);
+
+        expectCounts(r, notKept: 1);
+        expect(r.ownCopies, 0);
+      });
     });
 
     test('a photo pick whose provider gives no type adds a photo', () async {

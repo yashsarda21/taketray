@@ -307,6 +307,32 @@ class EditSessionsRepository {
     return [for (final row in rows) editCopyFromRow(row)];
   }
 
+  /// The pairs of [nameAndSize] (a file name and its size in bytes) that are a
+  /// copy recorded in any reel's session: the same name and the same size.
+  /// Add photos uses it to refuse a copy of its own that Android's picker
+  /// shows (Phase 13 final review I-1, D-210).
+  ///
+  /// The names are compared exactly (copy names are plain
+  /// `yyyy-MM-dd_HH-mm-ss[_n].ext` ones, which MediaStore keeps as written).
+  /// A copy forgotten by Done editing, or by a reel's delete, no longer
+  /// matches. Nothing is logged, because the pairs are file names (D-10).
+  Future<Set<(String, int)>> copiesMatching(
+    Iterable<(String, int)> nameAndSize,
+  ) async {
+    final wanted = nameAndSize.toSet();
+    if (wanted.isEmpty) return const {};
+    final rows =
+        await (_db.select(_db.editCopies)..where(
+              (c) => c.fileName.isIn({for (final (name, _) in wanted) name}),
+            ))
+            .get();
+    return {
+      for (final row in rows)
+        if (wanted.contains((row.fileName, row.sizeBytes)))
+          (row.fileName, row.sizeBytes),
+    };
+  }
+
   /// Ends reel [reelId]'s session ("Done editing"): deletes the session and,
   /// with it (`ON DELETE CASCADE`), its copy and sent rows. An unknown reel
   /// or a reel with no session does nothing.

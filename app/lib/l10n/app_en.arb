@@ -2235,6 +2235,15 @@
       }
     }
   },
+  "addPhotosOwnCopies": "{count, plural, one{1 photo was skipped: it's a TakeTray copy.} other{{count} photos were skipped: they're TakeTray copies.}}",
+  "@addPhotosOwnCopies": {
+    "description": "Line of the snack after Add photos when some picked photos are TakeTray's own copies (the copies made for an edit show in Android's photo picker beside the originals), so they were not added. It follows what was added, or Already added.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "addPhotosFailed": "Couldn't add photos. Try again.",
   "@addPhotosFailed": {
     "description": "Snack when the photo picker or adding the picked photos failed."
