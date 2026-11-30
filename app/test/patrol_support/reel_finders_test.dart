@@ -9,6 +9,7 @@ import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/data/repositories/references_repository.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
+import 'package:taketray/features/reels/views/reel_edit_banner.dart';
 import 'package:taketray/features/reels/views/reels_screen.dart';
 import 'package:taketray/features/references/views/references_section.dart';
 import 'package:taketray/router/routes.dart';
@@ -306,6 +307,93 @@ void main() {
       expect(isEnabledButton(find.text('Edit')), isFalse);
       expect(readyToTap(find.text('Edit')), isTrue);
       expect(readyToTap(find.text('Edit'), enabled: true), isFalse);
+    });
+  });
+
+  group('revealClipTile: a tile the banner and sections push off the '
+      'screen', () {
+    late VmHarness h;
+
+    setUp(() => h = reelHarness());
+
+    /// "Goa" with three clips in a VN session with one copy (so the page has
+    /// its banner), on a short screen: the first row of tiles is built (it is
+    /// within the list's cache) but lies below the bottom of the screen. (At
+    /// 600 dp tall its middle is just on screen; at 700 dp the page fits.)
+    Future<void> sessionPage(WidgetTester tester) async {
+      final goa = await real(
+        tester,
+        () => h.container.read(reelsRepositoryProvider).create('Goa'),
+      );
+      final ids = await real(
+        tester,
+        () => putInReel(h, goa.id, [for (var i = 1; i <= 3; i++) reelVideo(i)]),
+      );
+      await real(
+        tester,
+        () => startEditing(h, goa.id, EditorApp.vn, copied: [ids.first]),
+      );
+      await openReelPage(
+        tester,
+        h,
+        goa.id,
+        size: const Size(360, 560),
+        inShell: true,
+      );
+    }
+
+    final tile = find.descendant(
+      of: find.byType(ReelDetailScreen),
+      matching: find.byType(TtClipTile),
+    );
+
+    testApp('the first tile is in the tree but cannot be hit until it is '
+        'scrolled into view (the S24 failure)', (tester) async {
+      await sessionPage(tester);
+
+      expect(find.byType(ReelEditBanner), findsOneWidget);
+      expect(tile, findsWidgets, reason: 'in the tree');
+      expect(
+        canBeTapped(tile.first),
+        isFalse,
+        reason: 'under the page above it: a Patrol tap waits for this',
+      );
+      expect(tile.first.hitTestable(), findsNothing);
+
+      await revealClipTile(tester, tile.first);
+
+      expect(canBeTapped(tile.first), isTrue);
+      expect(tile.first.hitTestable(), findsOneWidget);
+      // Clear of the top bar and the bottom (the dock and nav pill lie there).
+      final rect = tester.getRect(tile.first);
+      final body = tester.getRect(find.byType(CustomScrollView));
+      expect(rect.top, greaterThanOrEqualTo(body.top));
+      expect(rect.bottom, lessThanOrEqualTo(body.bottom));
+    });
+
+    testApp('a revealed tile can be held, and another tapped to add it', (
+      tester,
+    ) async {
+      await sessionPage(tester);
+      // Choosing starts with a hold on the first tile, once it is on screen.
+      await revealClipTile(tester, tile.first);
+      await tester.longPress(tile.first);
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+
+      // The second tile, revealed and tapped the way the flow does it.
+      await revealClipTile(tester, tile.at(1));
+      await tester.tap(tile.at(1).hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+    });
+
+    testApp('a tile already in the middle stays where it is', (tester) async {
+      await sessionPage(tester);
+      await revealClipTile(tester, tile.first);
+      final before = tester.getRect(tile.first);
+      await revealClipTile(tester, tile.first);
+      expect(tester.getRect(tile.first), before);
     });
   });
 
