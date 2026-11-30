@@ -73,9 +73,12 @@ flutter:
   # Fonts and icons come from packages/taketray_ui (D-40). The app's own assets
   # are four sample take pictures, 300 x 534 px (3x of 100 x 178 dp), rendered
   # once from the prototype's thumbnails (D-138, which amends D-40): three for
-  # the welcome's picture, one for the notifications step's art.
+  # the welcome's picture, one for the notifications step's art. The practice
+  # guide adds five sample clips and their posters (D-214), read only by
+  # lib/features/practice_guide/practice_samples.dart.
   assets:
     - assets/welcome/
+    - assets/practice/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

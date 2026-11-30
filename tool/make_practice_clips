@@ -1,0 +1,387 @@
+#!/usr/bin/env bash
+# Makes the practice guide's five sample clips and their posters (Phase 14,
+# Task 2, D-214) into app/assets/practice/:
+#
+#   street.mp4  food.mp4  bad_take.mp4  river.mp4  sunset.mp4   (+ the same .jpg)
+#
+# Each clip is the prototype's own still, RH.thumb(theme, seed, 'v') from
+# design/prototype/assets/thumbs.js (street 41, food 42, night 45, river 43,
+# sunset 44, as guide.js SAMPLES lists them), rendered the way D-138 rendered
+# the welcome's pictures (Node, headless Chrome, ImageMagick) at 540 x 960, and
+# then made into a moving clip by ffmpeg:
+#
+#   * a good take is a slow push-in from 1.00 to 1.08 with a small pan;
+#   * the bad take is the night still made dark, desaturated, blurred, tilted
+#     (-9 degrees, with a 5 Hz wobble of +-2.5 degrees) and shaking, scaled 1.35
+#     to hide the corners (guide.css .gd-bad: blur 4px, brightness .55,
+#     rotate -9deg, scale 1.35). The app adds no effect: the clip is the shot.
+#
+# H.264 (libx264, High, yuv420p), 30 fps, no audio stream, 4, 5, 2, 4 and 6
+# seconds. The CRF starts at 30 and goes up by 2 until the file is 400 KB or
+# less. Each poster is the encoded clip at 0.5 s, 360 x 640 JPEG, q 4: the
+# practice media stand-in serves it as the clip's thumbnail.
+#
+# Deterministic for one ffmpeg build (one encoder thread, no metadata, no
+# version strings: -fflags +bitexact). A different build can give other bytes,
+# which is harmless: --check tests the shape, not the bytes.
+#
+# The new files are built in a temporary folder and moved into the assets only
+# when all ten exist; a missing tool or a failed step touches nothing.
+#
+# Tools (each: the environment variable, then PATH, then known places):
+#   CHROME  headless Chrome (/Applications/Google Chrome.app on a Mac)
+#   NODE    Node (also found in ~/.nvm/versions/node/*/bin)
+#   FFMPEG  ffmpeg with libx264, and FFPROBE (next to it, or on PATH)
+#   MAGICK  ImageMagick 7's `magick`
+#
+# Usage: tool/make_practice_clips            (writes the ten files)
+#        tool/make_practice_clips --check    (writes nothing; fails unless each
+#                                             clip is 540 x 960, h264, without
+#                                             audio, of its length +-0.1 s and
+#                                             at most 400 KB, the five at most
+#                                             1.9 MB together, and each poster
+#                                             360 x 640)
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+OUT="app/assets/practice"
+THUMBS="design/prototype/assets/thumbs.js"
+
+# name:theme:seed:seconds:bad (guide.js SAMPLES, in filming order)
+SAMPLES=(
+  "street:street:41:4:0"
+  "food:food:42:5:0"
+  "bad_take:night:45:2:1"
+  "river:river:43:4:0"
+  "sunset:sunset:44:6:0"
+)
+
+MAX_CLIP=$((400 * 1024))
+MAX_TOTAL=$((19 * 1024 * 1024 / 10)) # 1.9 MB
+
+mode="write"
+case "${1:-}" in
+  "") ;;
+  --check) mode="check" ;;
+  *)
+    echo "usage: tool/make_practice_clips [--check]" >&2
+    exit 2
+    ;;
+esac
+
+# ---------------------------------------------------------------- the tools
+
+missing=()
+
+# find_tool VAR ENVNAME "what to install" NAME... -- KNOWN_PATH...
+# Sets VAR to the first executable found: $ENVNAME, then each NAME on PATH,
+# then each KNOWN_PATH. Adds to `missing` when there is none.
+find_tool() {
+  local var="$1" envname="$2" hint="$3"
+  shift 3
+  local names=() known=() found="" n p
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+    names+=("$1")
+    shift
+  done
+  [ "$#" -gt 0 ] && shift
+  known=("$@")
+
+  if [ -n "${!envname:-}" ]; then
+    if [ -x "${!envname}" ]; then
+      printf -v "$var" '%s' "${!envname}"
+    else
+      missing+=("$envname is set to '${!envname}', which is not an executable file")
+    fi
+    return 0
+  fi
+  for n in "${names[@]}"; do
+    if p="$(command -v "$n" 2>/dev/null)" && [ -x "$p" ]; then
+      found="$p"
+      break
+    fi
+  done
+  if [ -z "$found" ]; then
+    for p in "${known[@]}"; do
+      if [ -x "$p" ]; then
+        found="$p"
+        break
+      fi
+    done
+  fi
+  if [ -z "$found" ]; then
+    missing+=("$hint (not on PATH and not in the known places; set $envname=/path/to/it)")
+  fi
+  printf -v "$var" '%s' "$found"
+}
+
+# The newest Node that nvm installed, or nothing.
+nvm_node() {
+  local p
+  for p in "$HOME"/.nvm/versions/node/*/bin/node; do
+    [ -x "$p" ] && echo "$p"
+  done | sort -V | tail -1 || true
+}
+
+FFMPEG_BIN=""
+FFPROBE_BIN=""
+CHROME_BIN=""
+NODE_BIN=""
+MAGICK_BIN=""
+
+if [ "$mode" = "write" ]; then
+  find_tool FFMPEG_BIN FFMPEG "ffmpeg (brew install ffmpeg)" ffmpeg -- \
+    /opt/homebrew/bin/ffmpeg /usr/local/bin/ffmpeg
+  find_tool CHROME_BIN CHROME "Chrome or Chromium" google-chrome chromium chromium-browser -- \
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+    "/Applications/Chromium.app/Contents/MacOS/Chromium" \
+    /usr/bin/google-chrome /usr/bin/chromium
+  find_tool NODE_BIN NODE "Node" node -- "$(nvm_node)" /opt/homebrew/bin/node /usr/local/bin/node
+  find_tool MAGICK_BIN MAGICK "ImageMagick 7 (brew install imagemagick)" magick -- \
+    /opt/homebrew/bin/magick /usr/local/bin/magick
+fi
+# ffprobe is needed by both modes. Next to the chosen ffmpeg first.
+if [ -z "${FFPROBE:-}" ] && [ -n "$FFMPEG_BIN" ] && [ -x "$(dirname "$FFMPEG_BIN")/ffprobe" ]; then
+  FFPROBE_BIN="$(dirname "$FFMPEG_BIN")/ffprobe"
+else
+  find_tool FFPROBE_BIN FFPROBE "ffprobe (it comes with ffmpeg)" ffprobe -- \
+    /opt/homebrew/bin/ffprobe /usr/local/bin/ffprobe
+fi
+
+if [ "${#missing[@]}" -gt 0 ]; then
+  echo "Missing tools; $OUT was not touched:" >&2
+  printf '  - %s\n' "${missing[@]}" >&2
+  exit 1
+fi
+
+if [ "$mode" = "write" ]; then
+  if ! "$FFMPEG_BIN" -hide_banner -encoders 2>/dev/null | grep -q ' libx264 '; then
+    echo "This ffmpeg has no libx264 encoder. $OUT was not touched." >&2
+    exit 1
+  fi
+  if [ ! -f "$THUMBS" ]; then
+    echo "$THUMBS not found. $OUT was not touched." >&2
+    exit 1
+  fi
+fi
+
+# ------------------------------------------------------------------- check
+
+probe() { # probe FILE ENTRIES... -> csv of the first video stream's entries
+  local file="$1"
+  shift
+  "$FFPROBE_BIN" -v error -select_streams v:0 -show_entries "stream=$1" -of csv=p=0 "$file"
+}
+
+check_files() {
+  local dir="$1" failed=0 total=0 spec name seconds file size info dur audio
+  for spec in "${SAMPLES[@]}"; do
+    IFS=: read -r name _ _ seconds _ <<<"$spec"
+    file="$dir/$name.mp4"
+    if [ ! -f "$file" ]; then
+      echo "missing: $file" >&2
+      failed=1
+      continue
+    fi
+    size="$(wc -c <"$file" | tr -d ' ')"
+    total=$((total + size))
+    info="$(probe "$file" codec_name,width,height)" || info=""
+    if [ "$info" != "h264,540,960" ]; then
+      echo "$file: expected h264,540,960, got '$info'" >&2
+      failed=1
+    fi
+    audio="$("$FFPROBE_BIN" -v error -select_streams a -show_entries stream=index -of csv=p=0 "$file")"
+    if [ -n "$audio" ]; then
+      echo "$file: has an audio stream" >&2
+      failed=1
+    fi
+    dur="$("$FFPROBE_BIN" -v error -show_entries format=duration -of csv=p=0 "$file")"
+    if ! awk -v d="$dur" -v s="$seconds" 'BEGIN { x = d - s; if (x < 0) x = -x; exit !(x <= 0.1) }'; then
+      echo "$file: lasts $dur s, expected $seconds s +-0.1" >&2
+      failed=1
+    fi
+    if [ "$size" -gt "$MAX_CLIP" ]; then
+      echo "$file: $size bytes, more than $MAX_CLIP" >&2
+      failed=1
+    fi
+    file="$dir/$name.jpg"
+    if [ ! -f "$file" ]; then
+      echo "missing: $file" >&2
+      failed=1
+    else
+      info="$(probe "$file" width,height)" || info=""
+      if [ "$info" != "360,640" ]; then
+        echo "$file: expected 360,640, got '$info'" >&2
+        failed=1
+      fi
+    fi
+    printf '  %-13s %7d bytes\n' "$name.mp4" "$size"
+  done
+  printf '  %-13s %7d bytes\n' "total" "$total"
+  if [ "$total" -gt "$MAX_TOTAL" ]; then
+    echo "the five clips are $total bytes, more than $MAX_TOTAL" >&2
+    failed=1
+  fi
+  return "$failed"
+}
+
+if [ "$mode" = "check" ]; then
+  if check_files "$OUT"; then
+    echo "practice clips OK"
+    exit 0
+  fi
+  exit 1
+fi
+
+# ------------------------------------------------------------------- write
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/out"
+
+# 1. The five stills, 540 x 960. Node loads the prototype's thumbs.js with a
+# stub `window` and writes one page per scene; Chrome screenshots it; ImageMagick
+# crops the shot (Chrome's window is taller than the page) and drops the alpha.
+cat >"$work/render.js" <<'EOF'
+const fs = require('fs');
+const vm = require('vm');
+const [thumbs, dir, ...scenes] = process.argv.slice(2);
+const window = { RH: {} };
+vm.runInNewContext(fs.readFileSync(thumbs, 'utf8'), { window });
+for (const scene of scenes) {
+  const [name, theme, seed] = scene.split(':');
+  const uri = window.RH.thumb(theme, Number(seed), 'v');
+  fs.writeFileSync(
+    `${dir}/${name}.html`,
+    `<!doctype html><html><body style="margin:0;background:#000">` +
+      `<img src="${uri}" style="display:block;width:540px;height:960px"></body></html>`,
+  );
+}
+EOF
+
+# Chrome's screenshot is done when the file is there and has stopped growing,
+# but some builds then keep running, so Chrome is stopped by hand (after 60 s at
+# most) rather than waited for.
+screenshot() { # screenshot PAGE PNG
+  local page="$1" png="$2" pid i last=-1 size
+  "$CHROME_BIN" --headless=new --disable-gpu --hide-scrollbars \
+    --user-data-dir="$work/chrome-profile" --window-size=540,1200 \
+    --force-device-scale-factor=1 \
+    --screenshot="$png" "file://$page" >/dev/null 2>&1 &
+  pid=$!
+  for ((i = 0; i < 240; i++)); do
+    if [ -s "$png" ]; then
+      size="$(wc -c <"$png" | tr -d ' ')"
+      [ "$size" -eq "$last" ] && break
+      last="$size"
+    fi
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.25
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  if [ ! -s "$png" ]; then
+    echo "Chrome made no screenshot of $page. $OUT was not touched." >&2
+    exit 1
+  fi
+}
+
+scenes=()
+for spec in "${SAMPLES[@]}"; do
+  IFS=: read -r name theme seed _ _ <<<"$spec"
+  scenes+=("$name:$theme:$seed")
+done
+"$NODE_BIN" "$work/render.js" "$THUMBS" "$work" "${scenes[@]}"
+
+for spec in "${SAMPLES[@]}"; do
+  IFS=: read -r name _ _ _ _ <<<"$spec"
+  screenshot "$work/$name.html" "$work/$name.raw.png"
+  "$MAGICK_BIN" "$work/$name.raw.png" -crop 540x960+0+0 +repage -strip -alpha off \
+    "$work/$name.png"
+  if [ "$("$MAGICK_BIN" identify -format '%wx%h' "$work/$name.png")" != "540x960" ]; then
+    echo "the still for $name is not 540x960. $OUT was not touched." >&2
+    exit 1
+  fi
+done
+
+# 2. The clips.
+FPS=30
+
+# The filter for a good take: a push-in from 1.00 to 1.08 with a small pan.
+# The still is scaled up 4x first so zoompan's whole-pixel steps do not show as
+# a shimmer. The pan's direction alternates by clip.
+good_filter() { # frames direction(1|-1)
+  local n="$1" dir="$2"
+  local pan="(0.5+${dir}*0.12*(on/($n-1)-0.5))"
+  echo "scale=2160:3840:flags=lanczos,zoompan=z='1+0.08*on/($n-1)':x='(iw-iw/zoom)*$pan':y='(ih-ih/zoom)*(0.5+${dir}*0.08*(on/($n-1)-0.5))':d=1:s=540x960:fps=$FPS,format=yuv420p"
+}
+
+# The filter for the bad take: dark (.55 times the brightness, as .gd-bad's
+# brightness(.55); eq=brightness=-0.28 subtracts instead and turns the dark
+# night still black, so the tilt cannot be seen), flat (saturation .45), blurred, tilted -9 degrees with a
+# 5 Hz wobble of +-2.5 degrees, and shaking, scaled 1.35 so no corner shows
+# (a 540 x 960 window turned 11.5 degrees needs 720 x 1049 of 729 x 1296).
+BAD_FILTER="scale=729:1296:flags=lanczos,eq=saturation=0.45,lutrgb=r=val*0.55:g=val*0.55:b=val*0.55,gblur=sigma=6,rotate=a='(-9+2.5*sin(2*PI*5*t))*PI/180':ow=iw:oh=ih:c=black,crop=540:960:x='(iw-540)/2+3*sin(2*PI*7*t)':y='(ih-960)/2+3*sin(2*PI*5.3*t+1)',format=yuv420p"
+
+encode() { # encode STILL OUTFILE SECONDS FILTER CRF
+  local still="$1" outfile="$2" seconds="$3" filter="$4" crf="$5"
+  "$FFMPEG_BIN" -hide_banner -loglevel error -y \
+    -loop 1 -framerate "$FPS" -i "$still" \
+    -vf "$filter" -frames:v $((seconds * FPS)) -r "$FPS" -an \
+    -c:v libx264 -preset slow -crf "$crf" -profile:v high -pix_fmt yuv420p \
+    -threads 1 -x264-params "threads=1:sliced-threads=0" \
+    -fflags +bitexact -flags:v +bitexact -map_metadata -1 \
+    -movflags +faststart -f mp4 "$outfile"
+}
+
+index=0
+for spec in "${SAMPLES[@]}"; do
+  IFS=: read -r name _ _ seconds bad <<<"$spec"
+  frames=$((seconds * FPS))
+  if [ "$bad" = "1" ]; then
+    filter="$BAD_FILTER"
+  elif [ $((index % 2)) -eq 0 ]; then
+    filter="$(good_filter "$frames" 1)"
+  else
+    filter="$(good_filter "$frames" -1)"
+  fi
+  crf=30
+  while :; do
+    encode "$work/$name.png" "$work/out/$name.mp4" "$seconds" "$filter" "$crf"
+    size="$(wc -c <"$work/out/$name.mp4" | tr -d ' ')"
+    [ "$size" -le "$MAX_CLIP" ] && break
+    crf=$((crf + 2))
+    if [ "$crf" -gt 51 ]; then
+      echo "$name.mp4 is still $size bytes at CRF 51. $OUT was not touched." >&2
+      exit 1
+    fi
+  done
+  echo "  $name.mp4: CRF $crf, $size bytes"
+
+  # 3. Its poster: the clip at 0.5 s, 360 x 640, JPEG q 4.
+  "$FFMPEG_BIN" -hide_banner -loglevel error -y -ss 0.5 -i "$work/out/$name.mp4" \
+    -frames:v 1 -vf "scale=360:640:flags=lanczos" -q:v 4 -map_metadata -1 \
+    -fflags +bitexact "$work/out/$name.jpg"
+  index=$((index + 1))
+done
+
+# 4. Check what was built, then move it in only when all ten exist.
+if ! check_files "$work/out"; then
+  echo "The new clips failed their own check. $OUT was not touched." >&2
+  exit 1
+fi
+mkdir -p "$OUT"
+for spec in "${SAMPLES[@]}"; do
+  IFS=: read -r name _ _ _ _ <<<"$spec"
+  [ -f "$work/out/$name.mp4" ] && [ -f "$work/out/$name.jpg" ] || {
+    echo "$name was not made. $OUT was not touched." >&2
+    exit 1
+  }
+done
+for spec in "${SAMPLES[@]}"; do
+  IFS=: read -r name _ _ _ _ <<<"$spec"
+  mv "$work/out/$name.mp4" "$OUT/$name.mp4"
+  mv "$work/out/$name.jpg" "$OUT/$name.jpg"
+done
+echo "Wrote $OUT (ten files)"
