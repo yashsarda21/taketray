@@ -3459,3 +3459,73 @@ A log of the meaningful decisions behind TakeTray: what we chose, why, and what 
   - `AddVideosService` takes the `EditSessionsRepository` as its second argument (the copies lookup).
   - Goldens: the 2x left-out copy space image now shows the note; `copies_storage_both_roots_{1x,2x,dark_1x}` are new.
   - Patrol was not run (no phone): the Patrol flows read none of the changed strings except where noted in the report.
+
+### D-211 · A first-run practice guide: a 2-minute practice run on the real screens with 5 sample clips (one to skip), offered once at the end of setup and from Settings (design, not built yet)
+- Date: 2026-11-26 · Phase: design (to be built after D-185 to D-187, which it runs on) · Replaces the D-142 "Going out to shoot?" tip as the first thing after setup (the tip stays, and shows after Skip) · Design: hub screens 46–53 (group "Practice guide"), `design/prototype/assets/guide.js` and `guide.css`, prototype flow "Practice guide (first run)", handoff `design/handoff/practice-guide.md` · Numbered D-211 when brought into the Phase 14 branch (the design session's D-198 collided with Phase 13's D-198 to D-210).
+- What the owner asked: after the guide, a new person should understand how they will really use TakeTray: turn on Shooting mode, film, turn it off, tag the clips into a reel, and send the reel to their editing app. The steps are the priority, and each one teaches what to do and what it does in real life, in short, plain words.
+- Decision:
+  1. **Seven steps on the real screens** (the calm Home D-187, the full-screen tag player D-171, the edit flow D-185):
+     1. Shooting mode on;
+     2. film: no camera; a glowing "Add 5 sample clips" button in the note lands 5 sample clips, shown arriving on the lit Shooting mode card;
+     3. Shooting mode off;
+     4. To tag, then Start tagging;
+     5. tag the clips into "My first reel", and Skip clip 3, a bad take (dark, shaky, blurred);
+     6. open the reel, Edit video, then CapCut, then the hand-off page;
+     7. Done, with Finish.
+  2. **One lit control at a time.** At each beat only the control to tap is lit and glows (a marigold ring and a breathing halo). Everything else is dimmed (62 % light, 70 % dark, 38 % in the tag player) and blocked; a tap elsewhere nudges the note. Each note shows "Step n of 7", the dots, Skip guide, a title (what to do) and a body (what it does in real life), beside the control and never over it.
+  3. **Practice data only.** The guide uses a nested provider scope with an in-memory database (one reel, "My first reel"), 5 bundled sample clips, and stand-ins for the camera, editors, MediaStore, notifications and backups. The person's own reels, clips and Shooting mode are never read or changed, and the practice data is dropped when the guide ends. Nothing is sent to an editor: a hand-off page says what happens in real use.
+  4. **Offered once, replayable.**
+     - **Offer:** a "Take a 2-minute practice run?" card (Start / Skip) on Home the moment setup ends. Skip shows the D-142 tip as before.
+     - **Replay:** Settings › Help › Replay the guide, any time.
+     - **Leaving early:** Skip guide leaves at once; Back asks "Leave the practice run?".
+     - **Finishing:** Finish lands on the real Home.
+  5. **The beat is worked out from the practice state** (route, clips recorded, Shooting mode, tagging), not from a step counter.
+  6. **The editor step lets the person pick their own editor** (amended 26 Nov 2026): the whole list is lit, and every installed editor works. The hand-off page says what that editor does next (CapCut or Edits opens, VN copies first, Other app opens Android's share menu). The first version lit only CapCut, and tapping the others did nothing, which read as broken.
+  7. **Accessibility:**
+     - TalkBack reads the note, then moves to the lit control; Skip guide comes last.
+     - The dimmed screen is hidden from TalkBack, and the overlay re-exposes the lit control.
+     - Reduced motion: a still ring with no halo; the light jumps instead of gliding.
+     - At 2× text, notes wrap, cap their height and scroll, and never cover the control.
+- Why:
+  - **Doing teaches better than reading.** Each step is the real gesture on the real screen, so the first real day feels familiar.
+  - **Safe practice.** Practice data means nothing to clean up and nothing the person could break.
+  - **One lit control** keeps a new person from getting lost, and the note's "in real life" line explains why each step matters (especially turning Shooting mode off, the step people are most likely to miss).
+  - **Deriving the beat from the state** keeps the guide correct across Back, a resumed app and the gallery states.
+- Alternatives considered:
+  - **A swipeable intro carousel:** cheaper to build, but it explains rather than practises, and people skip it.
+  - **Coach marks over the person's real data:** nothing to tag on day one, and real changes to undo.
+  - **A video:** passive, not localised, and out of date at the first redesign.
+  - **A practice camera** (tap a shutter 4 times): tried first, and the owner found the step awkward and its highlight off (26 Nov 2026). It was a screen that real use never shows, so sample clips that simply arrive replace it, with a bad take added to teach Skip.
+  - **Opening the real camera and the real editor:** clips would land in the person's gallery and a real editor project would be created.
+- Consequences:
+  - A new `features/practice_guide/`, plus `TtCoachOverlay` and `TtCoachNote` in `taketray_ui`.
+  - Finder keys and two launch seams (the camera and editors) in existing screens.
+  - Five sample clips, about 1.8 MB, in `app/assets/practice/`.
+  - A `practiceGuideOffered` setting.
+  - New strings.
+  - `docs/flow.md` is updated when it is built.
+
+### D-212 · "Mark as Ready to edit?" after sending to an editor waits for the person's return, and is dropped if they have moved on (amends D-185 and the built 1.3 s delay)
+- Date: 2026-11-26 · Phase: design (amends the built `_offerReady` in `features/editors`, and D-185's "after picking an editor") · Found in the prototype, where sending clips "kept breaking": the question popped up 1.3 s later over whatever the person had tapped next and swallowed their taps · Design: `design/prototype/assets/editflow.js` (the prototype cancels the pending question on any other action), handoff `design/handoff/edit-flow.md`
+- Problem:
+  - The app asks "Mark {reel} as Ready to edit?" by a timer (`Future.delayed(1300 ms)`, then shows it if the root navigator is mounted; see `docs/flow.md`).
+  - When the editor opens, TakeTray is in the background, so the question is waiting on return, which is fine.
+  - But if the editor is slow to open, fails, or the person comes straight back, the dialog lands on whatever screen they are on: another reel, a sheet, or the selection bar. It blocks the tap they were making.
+  - The same timer pattern asks "Mark as Published?" 900 ms after Done editing.
+- Decision:
+  1. **Ask on return, not on a timer.** After handing clips to CapCut or Instagram Edits, TakeTray remembers a pending question for that reel. It shows the dialog on the next `AppLifecycleState.resumed`, and only when that reel's page is the top route with no sheet, dialog, menu or selection open.
+  2. **Drop it if they move on:** if the person navigates or opens anything else first, or the reel is no longer Collecting, the question is forgotten. Status can always be changed from the status pill.
+  3. **If the editor never took the foreground** (no `paused` within 2 s of the intent), don't ask: nothing was sent to edit.
+  4. **"Mark as Published?"** after Done editing keeps its short delay, because the person stays on the reel page, but gets the same rule: it is dropped if anything else opens or the page changes first.
+  5. **In the prototype,** which never leaves TakeTray, the question shows after 1.3 s only if the person is still on that reel with nothing open, and any other tap cancels it.
+- Why:
+  - A question must never steal a tap.
+  - Asking right after the person returns from editing is also when the answer is known: they have just started editing.
+- Alternatives considered:
+  - **A longer delay:** it still collides, just later.
+  - **A snackbar with "Mark as Ready" instead of a dialog:** gentler, but easy to miss, and it covers the bottom bar. It could be revisited if the dialog still feels pushy.
+- Consequences:
+  - `_offerReady` in `features/editors/views/editor_sheet.dart` listens for the lifecycle and checks the top route instead of using `Future.delayed`.
+  - The same guard applies to the published offer (`publishedOfferDelay` in `done_editing_dialog.dart`).
+  - Widget tests: no dialog after navigating away; no dialog when the editor never came to the front; the dialog shows on resume on that page.
+  - `docs/flow.md` is updated when it is built.

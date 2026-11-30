@@ -92,9 +92,9 @@ It slides up (`medium2`, emphasizedDecelerate) on `surfaceContainer`, with 28 dp
 - Remove the normal mode, its strings ("Pick clips to edit", "Tap the clips you want to edit" bottom bar, Continue), its route parameters and tests.
 - Hub screen 18 is retitled "Add clips to a VN edit".
 
-## After picking an editor (unchanged)
+## After picking an editor
 
-- **CapCut / Instagram Edits:** the snack "Sent {n} clips to {editor}", then the "Mark as Ready to edit?" prompt if the reel is Collecting.
+- **CapCut / Instagram Edits:** the snack "Sent {n} clips to {editor}", then the "Mark as Ready to edit?" prompt if the reel is Collecting. **When it shows (D-212):** when the person comes back to TakeTray from the editor, on that reel's page, with nothing else open. It is not a 1.3 s timer, and it is dropped if they have moved on. See D-212 in `docs/decisions.md`.
 - **VN:** the space check (screen 20) with those clips.
 - **Other app…:** Android's share menu.
 

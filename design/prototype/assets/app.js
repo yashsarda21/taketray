@@ -222,7 +222,7 @@
     const N = {
       n30: [0, 0, 30, 'New clips notification'], n31: [0, 1, 31, 'Evening reminder'],
       splash: [0, 3, 1, 'Splash'], welcome: [0, 4, 2, 'Welcome'], video: [0, 5, 3, 'Video access'], notif: [0, 6, 4, 'Notifications'], create: [0, 7, 5, 'Create your reels'],
-      perm: [0, 9, 29, 'Permission problem'], n32: [0, 11, 32, 'VN copies reminder'], n33: [0, 12, 33, 'Still shooting?'], share: [0, 13.4, null, 'Share from Instagram', 'sheet'],
+      guide: [0, 8, 46, 'Practice guide'], perm: [0, 9, 29, 'Permission problem'], n32: [0, 11, 32, 'VN copies reminder'], n33: [0, 12, 33, 'Still shooting?'], share: [0, 13.4, null, 'Share from Instagram', 'sheet'],
       saveref: [1, 13.4, 35, 'Save reference', 'sheet'], refsheet: [2, 7.6, 37, 'References sheet', 'sheet'], addref: [3, 9.2, 36, 'Add / edit reference', 'sheet'],
       totag: [1, 1, 11, 'To tag', 'tab'], home: [1, 5, 6, 'Reels (Home)', 'tab'], settings: [1, 10, 24, 'Settings', 'tab'],
       player: [2, 0, 12, 'Tag player'], picker: [2, 1, 13, 'Reel picker', 'sheet'], skipall: [2, 2, 14, 'Skip all', 'sheet'], skipped: [2, 3, 15, 'Skipped'],
@@ -236,7 +236,8 @@
       ['totag', 'player'], ['totag', 'picker'], ['totag', 'skipall'], ['totag', 'skipped'], ['totag', 'add'], ['home', 'camera'], ['home', 'form'], ['home', 'reel'], ['home', 'totag'],
       ['reel', 'viewer'], ['reel', 'status'], ['reel', 'del'], ['reel', 'edit'], ['reel', 'add'], ['reel', 'done'], ['reel', 'editor'], ['edit', 'space'], ['editor', 'space'], ['space', 'copy'], ['copy', 'ready'],
       ['settings', 'watched'], ['settings', 'vnst'], ['settings', 'help'], ['settings', 'backup'], ['vnst', 'done'], ['player', 'picker'],
-      ['totag', 'evsheet'], ['home', 'evsheet'], ['evsheet', 'evpick'], ['evpick', 'evres']];
+      ['totag', 'evsheet'], ['home', 'evsheet'], ['evsheet', 'evpick'], ['evpick', 'evres'],
+      ['create', 'guide'], ['guide', 'home'], ['settings', 'guide']];
     const W = 178, H = 38, CX = 214, RY = 52, X0 = 10, Y0 = 34;
     const pos = (k) => { const [c, r] = N[k]; return { x: X0 + c * CX, y: Y0 + r * RY }; };
     const edges = E.map(([a, b]) => {
@@ -270,6 +271,7 @@
     reference: { label: 'Save a reference from Instagram', steps: ['You start in Instagram (shown as a plain video app). Tap Share.', "In Android's share menu, pick TakeTray.", 'Choose an existing reel (or New reel), add an optional label, and Save.', 'Done returns to Instagram; Open reel shows the References section.', 'Try other shared content in the panel: a post, a YouTube Short, a duplicate, or plain text.'] },
     'reference-first': { label: 'Save a reference on first launch', steps: ['TakeTray is freshly installed and never opened. Share a reel to it from Instagram.', 'There are no reels yet, so the sheet asks for a new reel name. Save.', 'Done returns to Instagram. Open reel runs onboarding first.', 'In "Create your reels" the new reel is already listed, then you land on it.'] },
     earlier: { label: 'Add earlier videos', steps: ['On Reels, the Shooting mode card has an Add earlier videos row (it is also in To tag\'s ⋮ menu).', 'Today adds this morning\'s 3 videos at once. Or tap Choose dates….', 'Tap the first day, then the last (try 8 to 10 Oct, or 10 to 11 Oct for "No new videos"). Try the month name, the arrows and the quick ranges.', 'Find videos counts them; Add puts them in To tag. Undo on the snack takes them back.'] },
+    guide: { label: 'Practice guide (first run)', steps: ['Setup has just finished. On "Take a 2-minute practice run?", tap Start. (Skip shows the old "Going out to shoot?" tip.)', 'Follow the glow: turn on Shooting mode, tap Add 5 sample clips in the note (no camera), and turn Shooting mode off.', 'Tap To tag, Start tagging, then My first reel for each clip, except clip 3, a bad take: Skip it.', 'See your reels, open My first reel, Edit video, CapCut, Next, Finish: you are back on your own Home, untouched.', 'Also try: tapping anything that isn\'t glowing (the note nudges), Back (asks before leaving), Skip guide, "Remove animations", and Settings › Replay the guide.'] },
     explore: { label: 'Free explore', steps: ['Everything works: reels, To tag, settings, the camera, notifications.', 'Use the simulator buttons to shoot clips or jump in time.'] },
   };
 

@@ -175,3 +175,28 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
 - **Copy right after a restart can jump to another reel's page first (Phase 8 final re-review N-1).** After a restart, before recovery has run, tapping Copy on a reel whose copy job is held jumps to the reel page a moment before the Copying stopped screen opens; wait for recovery instead. (Cause: `CopyProgressScreen._gone` reads the engine once, finds no job and leaves silently; the controller has no job yet. Nothing is stuck or lost. The fix: when the job is unknown but its plan is saved, wait for the controller.)
 - **Move clips into a reel album instead of copying (owner idea, 2026-11-12, parked).** An opt-in "Move into an album" for editors: the reel's original videos move out of Camera into `Movies/<Reel>`, so an editor can add later clips from that album with no copies and no extra space, and the album is kept (it is not a copy). Not in v1: it breaks the promise that originals are never modified, moved or deleted (spec §1 and every "Your videos stay in your gallery" line); a clip in two reels can live in only one folder; moved clips leave the Camera album and cloud backup may see them as deleted and re-added; other editor projects that point at the old place may show "media missing"; Android shows a "modify these videos" prompt for each move. If users ask for it: opt-in only, with a clear warning, skip clips that are in other reels, and record the spec change first.
 - **Copy in the background with a foreground service (owner's call, 2026-11-12, parked).** Phase 8 copies with the app open and the screen kept on (D-118, decision 2), so the user must stay on the copy screen. A foreground service would let the user leave the app while it copies. It needs the `FOREGROUND_SERVICE` permission plus a typed one (`dataSync` or similar), a Play Console declaration for it, a progress notification, and a decision on `WAKE_LOCK` for a copy that outlasts the screen being off. `tool/check_release_permissions` forbids `FOREGROUND_SERVICE` and `WAKE_LOCK` today, so the check changes with it. Do it only if users ask.
+
+## Next: the first-run practice guide (owner, 2026-11-26)
+
+- **Build D-211** after D-185 to D-187, because it runs on those screens.
+  - **Spec:** `design/handoff/practice-guide.md`.
+  - **Reference:** hub screens 46–53 and the prototype flow "Practice guide (first run)".
+  - **Covers:**
+    - the practice scope (an in-memory database, sample clips, and stand-ins for the camera, editors, MediaStore, notifications and backups);
+    - `TtCoachOverlay` and `TtCoachNote`;
+    - the 14 beats, derived from the practice state;
+    - step 2's "Add 5 sample clips" (no camera) and step 5's Skip on the bad take;
+    - step 6: every installed editor works, with a hand-off page for each;
+    - the hand-off and done pages;
+    - the start card at the end of setup;
+    - Settings › Replay the guide;
+    - Skip guide and the Leave dialog;
+    - the CapCut fallback;
+    - TalkBack order and the proxy for the lit control;
+    - reduced motion and 2× text;
+    - the isolation test (the real database is byte-identical before and after).
+
+
+## Fix: "Mark as Ready to edit?" steals a tap (owner, 2026-11-26)
+
+- **Build D-212:** ask on return from the editor (app resumed, that reel's page on top, nothing open), not after `Future.delayed(1300 ms)`. Drop the question if the person moved on or the editor never took the foreground. Apply the same guard to the "Mark as Published?" offer after Done editing.
