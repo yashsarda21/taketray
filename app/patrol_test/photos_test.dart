@@ -30,9 +30,11 @@ import 'package:taketray/platform/media_bridge.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import 'support/editors_hooks.dart';
+import 'support/lifecycle.dart';
 import 'support/onboarded.dart';
 import 'support/photo_finders.dart';
 import 'support/player_finders.dart' show tapTarget;
+import 'support/ready_question.dart';
 import 'support/reel_finders.dart';
 import 'support/test_media.dart';
 import 'support/waiting.dart';
@@ -59,6 +61,10 @@ import 'support/waiting.dart';
 /// - **No editor, store or share sheet ever opens.** The editors hook records
 ///   every intent instead of starting it, and shows CapCut, Instagram Edits
 ///   and VN as installed. Both are put back at the end of every flow.
+/// - **The Ready to edit question waits for the person's return** (D-212,
+///   D-213): with the recorder on the editor never takes the front, so a send
+///   to CapCut or Instagram Edits asks nothing until the flow sends the
+///   editor's round trip itself (`simulateEditorRoundTrip`).
 /// - **The copies** are made by the real copy engine into
 ///   `Pictures/TakeTray/<test reel>/` (every new session copies under
 ///   Pictures, D-204), which only TakeTray Dev writes to. `ownRowsIn` lists
@@ -449,17 +455,25 @@ Future<void> _vnCopyWithPhoto(PatrolIntegrationTester $, _Env env) async {
 /// read grant) and the photo is a copy in the session's `Pictures/TakeTray`
 /// folder, in the same tap. The snack says where to add the photo from. The
 /// session records the video as sent and the photo as its one copy, and no
-/// second share is made.
+/// second share is made. The photo's copy is held back, and the editor's
+/// round trip is simulated (`simulateEditorRoundTrip`, D-224): the copy's
+/// progress screen opens on the return, then "Ready to add in CapCut", the
+/// Ready to edit question is held under both (R14-7), and it is asked on the
+/// reel's page once **Done** closes the ready screen.
 Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
   final reel = await env.reelWithPhoto(videos: 1, photoAfter: 1);
   await _openReel($, reel);
+  // The photo's copy is held back, so it is still running when the editor's
+  // round trip ends: the app's own copy screen opens then (the copy engine's
+  // result would otherwise open it before the person is back).
+  await env.copy.setThrottleMs(_slowCopyMs);
   await _editAll($, reel);
   await tapWhenStill($, _editorRow(EditorApp.capcut));
 
-  // The share is recorded before the snack. The snack and the copy screens
-  // can come in either order (the ~2 KB photo may be copied before the first
-  // poll, and the copy's result then opens its screen over the page), so
-  // either one shows the send went through.
+  // The share is recorded before the snack. With the copy held back nothing
+  // else opens before the return, so the snack with the sheet gone is the
+  // sign that the send went through (and that the Ready to edit question is
+  // armed).
   final snack = _l10n.editorSentPhotosAsCopies(
     _l10n.reelCardClips(1),
     _l10n.editorNameCapcut,
@@ -468,14 +482,17 @@ Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
   );
   await waitFor(
     $,
-    () =>
-        (_count(find.text(snack)) == 1 && _count(_sheetTitle(reel)) == 0) ||
-        _count(find.byType(CopyProgressScreen)) > 0 ||
-        _count(find.byType(CopyReadyScreen)) > 0,
+    () => _count(find.text(snack)) == 1 && _count(_sheetTitle(reel)) == 0,
     what:
         'the "Sent 1 clip to CapCut. Add the 1 photo from Pictures › '
-        'TakeTray" snack, or a copy screen',
+        'TakeTray" snack, with the editor sheet gone',
   );
+
+  // The editor takes the front and TakeTray comes back (simulated, D-224):
+  // the copy that still runs opens its own screen (D-127), and the Ready to
+  // edit question is held while the copy screens show (R14-7, D-213).
+  await simulateEditorRoundTrip($);
+  await _expectCopyScreensHoldTheQuestion($, reel);
 
   // The share: the video alone, as one send; the photo is not in it.
   final recorded = await _takeIntents($, env, what: 'the share to CapCut');
@@ -539,10 +556,20 @@ Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
     reason: 'the photo is not shared',
   );
 
-  // Leave a known state: the Ready to edit question answered, the copy's
-  // screens left, then Done editing deletes the one copy (the same road as
-  // `editors_test.dart`'s CapCut send).
-  await _settleAfterCapcut($, reel);
+  // Leave a known state: the reel's page with its banner (the question was
+  // answered and the copy's screens left above), then Done editing deletes
+  // the one copy (the same road as `editors_test.dart`'s CapCut send).
+  await env.copy.setThrottleMs(0);
+  await waitFor(
+    $,
+    () =>
+        _count(_dialog) == 0 &&
+        _count(find.byType(CopyProgressScreen)) == 0 &&
+        _count(find.byType(CopyReadyScreen)) == 0 &&
+        _count(reelPageOf(reel.id, reel.name)) == 1 &&
+        _count(_banner) == 1,
+    what: "the reel's page with its banner and nothing over it",
+  );
   await _doneEditing($, env, reel, withCopies: true);
   expect(
     (await env.rowsIn(folder)).length,
@@ -555,7 +582,10 @@ Future<void> _capcutSplit(PatrolIntegrationTester $, _Env env) async {
 /// the three clips go in one `SEND_MULTIPLE` of type `*/*`, in shooting order
 /// (the photo between the videos, labelled `picker`), with the read grant and
 /// a ClipData of 3. The snack is "Sent 2 clips and 1 photo to Instagram
-/// Edits"; the session records all three as sent and copies nothing.
+/// Edits"; the session records all three as sent and copies nothing. The
+/// recorder keeps Edits from taking the front, so no Ready to edit question
+/// is asked (D-212); a second send, with the editor's round trip simulated,
+/// asks it on the reel's page.
 Future<void> _editsMixedShare(PatrolIntegrationTester $, _Env env) async {
   final reel = await env.reelWithPhoto(videos: 2, photoAfter: 1);
   await _openReel($, reel);
@@ -606,19 +636,37 @@ Future<void> _editsMixedShare(PatrolIntegrationTester $, _Env env) async {
     reason: 'no copy in the Pictures folder',
   );
 
-  // Leave a known state: Ready to edit answered (Not now), the banner, then
-  // Done editing and the Published question (Not now).
-  await _answerMarkDialog(
-    $,
-    title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
-    what: 'the Ready to edit question',
-  );
+  // The recorder keeps Edits from taking the front, so no Ready to edit
+  // question is asked (D-212).
   await waitFor(
     $,
     () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameEdits))) == 1,
     what: 'the Instagram Edits banner',
   );
+  await expectNoReadyQuestion($, reel.name);
+
+  // Done editing and the Published question (Not now), then a second send
+  // with the editor's round trip simulated: the question is asked on the
+  // reel's page (Not now).
   await _doneEditing($, env, reel, withCopies: false);
+  await _editAll($, reel);
+  await tapWhenStill($, _editorRow(EditorApp.edits));
+  await waitFor(
+    $,
+    () => _count(find.text(snack)) == 1 && _count(_sheetTitle(reel)) == 0,
+    what: 'the "Sent" snack of the second send, with the editor sheet gone',
+  );
+  await simulateEditorRoundTrip($);
+  await _answerMarkDialog(
+    $,
+    title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
+    what: 'the Ready to edit question on the return',
+  );
+  await waitFor(
+    $,
+    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameEdits))) == 1,
+    what: 'the Instagram Edits banner after the second send',
+  );
 }
 
 /// Other app… with two videos and a photo (D-206). Android's chooser around
@@ -1279,54 +1327,58 @@ Future<void> _answerMarkDialog(
   );
 }
 
-/// After CapCut's split send, the screens come in no fixed order: the Ready to
-/// edit question (about a second after the send), and, when the photo's copy
-/// ends, its progress screen and then "Ready to add in CapCut". This answers
-/// the question with **Not now** and leaves the ready screen with **Done**,
-/// whichever comes first, until the reel's page is showing with its banner
-/// and nothing over it.
-Future<void> _settleAfterCapcut(
+/// How long the copy engine pauses after each chunk in the split flow: the
+/// photo's copy (one chunk) keeps running for this long after the send, so the
+/// editor's round trip (about 3 s) ends while it still runs.
+const int _slowCopyMs = 8000;
+
+/// After CapCut's split send and the simulated return (R14-7, D-213): the
+/// photo's copy still runs, so its progress screen opens when TakeTray comes
+/// back; while the progress screen and then "Ready to add in CapCut" show,
+/// the Ready to edit question is held (it is checked on every frame of the
+/// wait, never asked over them); **Done** on the ready screen closes it, and
+/// the question comes on the reel's page. It is answered with **Not now**.
+Future<void> _expectCopyScreensHoldTheQuestion(
   PatrolIntegrationTester $,
   _TestReel reel,
 ) async {
-  final readyTitle = _l10n.markStatusTitle(reel.name, _l10n.statusReady);
-  final readyQuestion = find.descendant(
-    of: _dialog,
-    matching: find.text(readyTitle),
+  final question = readyQuestionOf(reel.name);
+  Future<void> waitHolding(bool Function() done, {required String what}) =>
+      waitFor(
+        $,
+        () {
+          expect(
+            _count(question),
+            0,
+            reason: 'the question is held while the copy screens are up',
+          );
+          return done();
+        },
+        what: what,
+        timeout: const Duration(seconds: 90),
+      );
+
+  await waitHolding(
+    () => _count(find.byType(CopyProgressScreen)) > 0,
+    what: "the copy's progress screen to open on the return",
   );
-  var answered = false;
-  var leftReady = false;
-  await waitFor(
+  await waitHolding(
+    () => _count(find.byType(CopyReadyScreen)) > 0,
+    what: 'the progress screen to hand over to "Ready to add in CapCut"',
+  );
+  // Still held under the ready screen, a moment on.
+  await expectNoReadyQuestion($, reel.name, within: const Duration(seconds: 1));
+  expect(
+    _count(find.byType(CopyReadyScreen)),
+    1,
+    reason: 'the ready screen is still up',
+  );
+
+  await tapWhenStill($, find.widgetWithText(TtButton, _l10n.copyDone));
+  await _answerMarkDialog(
     $,
-    () async {
-      if (!answered && _count(readyQuestion) == 1) {
-        await tapWhenStill(
-          $,
-          find.descendant(
-            of: _dialog,
-            matching: find.text(_l10n.markStatusNotNow),
-          ),
-        );
-        answered = true;
-        return false;
-      }
-      if (!leftReady && _count(find.byType(CopyReadyScreen)) == 1) {
-        await tapWhenStill($, find.widgetWithText(TtButton, _l10n.copyDone));
-        leftReady = true;
-        return false;
-      }
-      return answered &&
-          leftReady &&
-          _count(_dialog) == 0 &&
-          _count(find.byType(CopyProgressScreen)) == 0 &&
-          _count(find.byType(CopyReadyScreen)) == 0 &&
-          _count(reelPageOf(reel.id, reel.name)) == 1 &&
-          _count(_banner) == 1;
-    },
-    what:
-        'the Ready to edit question answered, the copy screens left and the '
-        "reel's page with its banner",
-    timeout: const Duration(seconds: 90),
+    title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
+    what: "the Ready to edit question once the reel's page is back",
   );
 }
 

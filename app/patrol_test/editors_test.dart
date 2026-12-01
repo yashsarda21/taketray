@@ -29,8 +29,10 @@ import 'package:taketray/platform/media_bridge.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import 'support/editors_hooks.dart';
+import 'support/lifecycle.dart';
 import 'support/onboarded.dart';
 import 'support/own_texts.dart';
+import 'support/ready_question.dart';
 import 'support/reel_finders.dart';
 import 'support/shade.dart';
 import 'support/system_dialogs.dart';
@@ -55,6 +57,12 @@ import 'support/waiting.dart';
 ///   intent instead of starting it, and shows CapCut, Instagram Edits and VN
 ///   as installed (`setInstalledOverride`) whatever the phone has. Both are
 ///   put back at the end of every flow, also a failed one.
+/// - **The Ready to edit question waits for the person's return** (D-212,
+///   D-213). With the recorder on, the editor never takes the front, so a
+///   send to CapCut or Instagram Edits asks nothing; a flow that wants the
+///   question sends the editor's round trip itself
+///   (`simulateEditorRoundTrip`, `support/lifecycle.dart`: inactive, hidden,
+///   paused within 2 s, then hidden, inactive, resumed).
 /// - **The copies** are made by the real copy engine, from the test videos
 ///   into `Pictures/TakeTray/<test reel>/` (every new session copies under
 ///   Pictures, D-204; `photos_test.dart` proves the old Movies root is left
@@ -163,9 +171,12 @@ void main() {
 /// with every clip: "Edit all 3 clips in…"), **CapCut**: one
 /// `ACTION_SEND_MULTIPLE` to CapCut with the 3
 /// clips in shooting order, the read grant and a ClipData of 3; the snack, the
-/// Ready to edit question (Not now), the banner and "In your edit"; then Done
-/// editing (the banner's, then the dialog's) and the Published question (Not
-/// now).
+/// banner and "In your edit". The recorder keeps the editor from taking the
+/// front, so **no** Ready to edit question is asked within 3 s (D-212). Then
+/// Done editing (the banner's, then the dialog's) and the Published question
+/// (Not now). A second send to CapCut, with the editor's round trip simulated
+/// (`simulateEditorRoundTrip`, D-224), asks the Ready to edit question on the
+/// reel's page (Not now).
 Future<void> _capcutSend(PatrolIntegrationTester $, _Env env) async {
   final reel = await env.reelWithClips(3);
   await _openReel($, reel);
@@ -197,13 +208,6 @@ Future<void> _capcutSend(PatrolIntegrationTester $, _Env env) async {
   expect(intent.clipDataCount, 3);
   expect(intent.data, isNull, reason: 'not the store');
 
-  // The reel is still Collecting, so it offers Ready to edit; Not now.
-  await _answerMarkDialog(
-    $,
-    title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
-    what: 'the Ready to edit question',
-  );
-
   // The page: the banner and "In your edit" (no copies: the originals went).
   await waitFor(
     $,
@@ -218,7 +222,35 @@ Future<void> _capcutSend(PatrolIntegrationTester $, _Env env) async {
   expect(state.copies.length, 0, reason: 'CapCut gets the originals');
   expect(state.sentIds.length, 3);
 
+  // D-212: the recorder keeps the editor from ever coming to the front, so
+  // nothing was sent to edit and the Ready to edit question is never asked.
+  await expectNoReadyQuestion($, reel.name);
+
+  // Done editing; the Published question keeps its 900 ms (D-213), and is
+  // asked with no return from anywhere.
   await _doneEditing($, env, reel);
+
+  // A second send, this time with the editor taking the front and TakeTray
+  // coming back (simulated, `simulateEditorRoundTrip`): the question is asked
+  // on the reel's page, with nothing else open.
+  await _editAll($, 3);
+  await tapWhenStill($, _editorRow(EditorApp.capcut));
+  await _simulateReturnFromEditor($, reel, snack: snack);
+  expect(
+    (await env.editors.takeRecordedIntents()).length,
+    1,
+    reason: 'the second send was recorded too',
+  );
+  await _answerMarkDialog(
+    $,
+    title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
+    what: 'the Ready to edit question on the return',
+  );
+  await waitFor(
+    $,
+    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameCapcut))) == 1,
+    what: 'the CapCut banner after the second send',
+  );
 }
 
 /// Choose clips. 3 test clips; a hold on the first clip starts choosing (the
@@ -227,7 +259,8 @@ Future<void> _capcutSend(PatrolIntegrationTester $, _Env env) async {
 /// ("Edit 2 clips in…", not the every-clip one) and **CapCut** sends exactly
 /// them, the first and the third, in shooting order. After Done editing the
 /// next **Edit video** opens the sheet of every clip with CapCut first and the
-/// "Last used" tag on it only.
+/// "Last used" tag on it only. The send asks no Ready to edit question: the
+/// editor never takes the front (D-212).
 Future<void> _chooseClips(PatrolIntegrationTester $, _Env env) async {
   final reel = await env.reelWithClips(3);
   await _openReel($, reel);
@@ -312,18 +345,15 @@ Future<void> _chooseClips(PatrolIntegrationTester $, _Env env) async {
   expect(state!.session.editor, EditorApp.capcut);
   expect(state.sentIds.length, 2, reason: 'two clips were sent, not three');
 
-  // The reel is Collecting, so it offers Ready to edit; Not now. Then the
-  // session ends (Edit is not offered during one, R1), as in the first flow.
-  await _answerMarkDialog(
-    $,
-    title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
-    what: 'the Ready to edit question',
-  );
+  // The editor never came to the front (the recorder), so no Ready to edit
+  // question is asked (D-212). Then the session ends (Edit is not offered
+  // during one, R1), as in the first flow.
   await waitFor(
     $,
     () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameCapcut))) == 1,
     what: 'the CapCut banner',
   );
+  await expectNoReadyQuestion($, reel.name);
   await _doneEditing($, env, reel);
 
   // The next Edit video: every clip, CapCut first and the only "Last used".
@@ -1243,6 +1273,26 @@ Future<String> _startVnSession(
   expect(state, isNotNull, reason: 'the copy started a session');
   return state!.session.folderName;
 }
+
+/// Right after a tap on an editor's row: waits for the send's own signs (the
+/// snack, the sheet gone: the question is armed by then), then the editor
+/// takes the front and TakeTray comes back (`simulateEditorRoundTrip`).
+Future<void> _simulateReturnFromEditor(
+  PatrolIntegrationTester $,
+  _TestReel reel, {
+  required String snack,
+}) async {
+  await waitFor(
+    $,
+    () => _count(find.text(snack)) == 1 && _count(_sheetOf(reel)) == 0,
+    what: 'the "Sent" snack, with the editor sheet gone',
+  );
+  await simulateEditorRoundTrip($);
+}
+
+/// The editor sheet of every clip of [reel] (its title).
+Finder _sheetOf(_TestReel reel) =>
+    find.text(_l10n.editorSheetTitleAll(reel.videos.length));
 
 /// Waits for a dialog titled [title], not asking about a name in its message.
 Future<void> _waitForDialog(

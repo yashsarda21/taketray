@@ -6,6 +6,11 @@ import 'package:taketray/features/onboarding/view_models/onboarding_controller.d
 /// app's onboarding flags are fixed at done, so it opens on Reels and never
 /// on the welcome, whatever the phone's own database says (it is cleared
 /// before each run). The flows of onboarding itself (Task 10) do not use it.
+///
+/// The practice guide counts as offered (`practiceGuideOffered`, D-222, F13),
+/// so the start card never opens over these flows. A flow about the card
+/// builds its own `FixedOnboarding(practiceGuideOffered: false)`, or uses the
+/// real flags as `onboarding_test.dart` and `practice_guide_test.dart` do.
 final List<Override> onboardedOverrides = [
   onboardingControllerProvider.overrideWith(
     () => FixedOnboarding(done: true, introPlayed: true, homeTipSeen: true),

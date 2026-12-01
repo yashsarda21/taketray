@@ -671,3 +671,19 @@ The hand checks are yours, on the S24 in **TakeTray Dev** (never the real TakeTr
 19. **Release permissions.** `cd app && ../tool/check_release_permissions` ends `RELEASE PERMISSIONS OK`, with the printed permission list unchanged from 5651f80 (no `READ_MEDIA_IMAGES`, no `INTERNET`). **Passes** when the list is the same.
 
 If a step does not behave like this, write down the step number and what you saw. After the run, the controller reinstalls the normal debug build and clears TakeTray Dev's data. The results go in this section when the owner has answered (Task 14 of Phase 13, Step 5).
+
+## Phase 14 check
+
+### Running `practice_guide_test.dart` (the controller does this)
+
+```
+tool/patrol test -d RZCY80PHWCZ -t patrol_test/practice_guide_test.dart
+```
+
+Phase 14 (D-224). Three flows: **From setup to Finish** (the setup's steps in Manual mode, the start card, **Start**, every beat by its lit control, **Finish**; then the real Home with no tip and no snack, the real database as it was, no intent recorded and nothing in the test folders), **Replay from Settings, Back, Keep going, then Skip guide**, and **Every installed editor opens its hand-off** (each enabled editor row has a replay of its own; the phone's own answer says which rows are enabled).
+
+The phone must be unlocked, on the home screen, with USB debugging allowed, and in English. The run takes about 10 minutes (the third flow replays the guide once per installed editor, about a minute each). The guide makes no video and no photo: its sample clips are the app's own, in `<cache>/practice/` of TakeTray Dev, and are deleted when the guide ends. The test asks the debug hook for TakeTray Dev's own rows in `Movies/TakeTray Test/` and `Pictures/TakeTray Test/` and expects none. No editor, store or share sheet opens (the editors hook records intents), no permission dialog is expected (the first flow answers the setup's own with "Don't allow"), and no screenshot is made. A greyed-out editor row is only exercised when the phone really lacks that editor (R14-17: Patrol cannot uninstall one).
+
+`editors_test.dart`, `photos_test.dart` and `onboarding_test.dart` changed with it (D-224): their sends no longer wait for the Ready to edit question (the editor never takes the front) and send the editor's round trip themselves, and the setup flows meet the practice start card. Run each of them once as before.
+
+**After the run, reinstall the normal debug build and clear TakeTray Dev's data.** The three commands are in "After a Patrol run" above. Do them after **every** run, also when you start another run straight away.

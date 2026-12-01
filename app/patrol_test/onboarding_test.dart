@@ -28,7 +28,10 @@ import 'support/test_media.dart';
 import 'support/waiting.dart';
 
 /// First launch on the S24 (Phase 10A, Task 10, D-143): the welcome, the video
-/// access step, the notifications step, the reels step and the Home tip.
+/// access step, the notifications step, the reels step, the practice start
+/// card (Phase 14, D-222: the end of setup meets it before the tip, and flows
+/// 1 and 2 answer it with Skip; flow 4 starts with it already answered) and
+/// the Home tip.
 ///
 /// This is the only Patrol file that sees onboarding: every other file pumps
 /// the app with `onboardedOverrides` (`support/onboarded.dart`). Here the real
@@ -228,10 +231,13 @@ Future<void> _freshFullAccess(PatrolIntegrationTester $) async {
     isFalse,
     reason: 'the reels step is gone once Reels shows',
   );
+  // The end of setup meets the practice start card first (D-222): the tip
+  // waits for its answer. Skip answers it and the tip shows.
+  await _skipStartCard($, home);
   await waitFor(
     $,
     () => home.$(_l10n.shootingTipTitle).exists,
-    what: 'the one-time tip under the Shooting mode card',
+    what: 'the one-time tip under the Shooting mode card, after Skip',
   );
 
   // 6. Got it hides the tip for good: the flag is stored, and a restart
@@ -342,10 +348,13 @@ Future<void> _manualMode(PatrolIntegrationTester $) async {
     reelsBefore,
     reason: 'Skip for now makes no reel',
   );
+  // The practice start card comes first, also in Manual mode; Skip, then the
+  // tip.
+  await _skipStartCard($, home);
   await waitFor(
     $,
     () => home.$(_l10n.shootingTipTitle).exists,
-    what: 'the one-time tip, also in Manual mode',
+    what: 'the one-time tip, also in Manual mode, after Skip',
   );
 }
 
@@ -580,6 +589,10 @@ Future<void> _prepare(_Prep prep, {required bool onboarded}) =>
         final phone = c.read(phoneStateRepositoryProvider);
         await phone.markOnboardingDone();
         await phone.markIntroPlayed();
+        // The practice start card was answered (D-222, R14-3): the flow that
+        // starts here is about the Home tip, which only shows once it was.
+        // The card itself is the subject of flows 1 and 2.
+        await phone.markPracticeGuideOffered();
       }
     });
 
@@ -831,6 +844,45 @@ EditableTextState _editable(PatrolIntegrationTester $) =>
     $.tester.state<EditableTextState>(
       find.descendant(of: _field.first, matching: find.byType(EditableText)),
     );
+
+/// Answers the practice start card with **Skip** (D-222): it comes on Reels
+/// when setup has just ended, before the tip. Checks what it offers (Start and
+/// Skip, its title), that nothing is stored while it shows, and that Skip
+/// stores the guide as offered. A positive wait comes before every absence.
+Future<void> _skipStartCard(
+  PatrolIntegrationTester $,
+  PatrolFinder home,
+) async {
+  final card = $(TtSheet);
+  await waitFor(
+    $,
+    () => card.$(_l10n.guideStartTitle).exists,
+    what: 'the practice start card after setup ends',
+  );
+  expect(card.$(_l10n.guideStart).exists, isTrue, reason: 'Start is offered');
+  expect(card.$(_l10n.guideSkip).exists, isTrue, reason: 'Skip is offered');
+  expect(
+    home.$(_l10n.shootingTipTitle).exists,
+    isFalse,
+    reason: 'the tip waits for the card to be answered',
+  );
+  expect(
+    await _phone($).practiceGuideOffered(),
+    isFalse,
+    reason: 'nothing is stored while the card shows',
+  );
+  await card.$(_l10n.guideSkip).tap();
+  await waitFor(
+    $,
+    () => !card.$(_l10n.guideStartTitle).exists,
+    what: 'the practice start card to close on Skip',
+  );
+  await _eventually(
+    $,
+    () => _phone($).practiceGuideOffered(),
+    what: 'the practice guide to be stored as offered after Skip',
+  );
+}
 
 /// Waits until [check] (an async read of the app's database) is true.
 Future<void> _eventually(
