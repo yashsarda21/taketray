@@ -175,10 +175,21 @@ Future<void> _tap(WidgetTester tester, PracticeHarness p, Finder target) async {
   await p.settle(tester);
 }
 
-/// Waits (real time) until a run is on, after a start that began in the
-/// test's zone.
+/// Waits until a run is on, after a start that began in the test's zone, and
+/// until it has shown: the run is set before the app swaps to the practice
+/// router, draws its Home and the first note, and before the offered flag is
+/// written (the start does not wait for it). A test that looks at the screen
+/// or the flags right after must not depend on how many frames and turns of
+/// the real event loop that took, which a busy machine stretches.
+///
+/// Each wait is bounded (20 settles), so a start that fails, or one that
+/// never shows, fails where the test asserts on it.
 Future<void> _untilRun(WidgetTester tester, PracticeHarness p) async {
-  for (var i = 0; i < 20 && p.run == null; i++) {
+  bool shown() =>
+      p.run != null &&
+      find.byKey(const ValueKey('tt-coach-note')).evaluate().isNotEmpty &&
+      _flags(p).practiceGuideOffered;
+  for (var i = 0; i < 20 && !shown(); i++) {
     await p.settle(tester);
   }
 }

@@ -1118,11 +1118,25 @@ void main() {
         writeLog('a line\n');
         final s = await pumpFull(tester, logFolders: folders);
 
+        int shares() => s.files.methods.where((m) => m == 'shareFile').length;
+
         await tapRow(tester);
+        // The first send ends on the phone's real disk (the log is read and
+        // bundled), however long that takes: wait for its share, then for
+        // the row's window to open (it opens when the send is done, so the
+        // second tap is not a double tap), instead of a fixed real wait.
+        for (var i = 0; i < 40 && shares() < 1; i++) {
+          await letFilesWork(tester);
+        }
+        expect(shares(), 1);
+        await letFilesWork(tester);
         await tester.pump(const Duration(seconds: 1));
         await tapRow(tester);
 
-        expect(s.files.methods.where((m) => m == 'shareFile'), hasLength(2));
+        for (var i = 0; i < 40 && shares() < 2; i++) {
+          await letFilesWork(tester);
+        }
+        expect(shares(), 2);
       });
     });
 

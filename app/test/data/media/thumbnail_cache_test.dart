@@ -554,6 +554,58 @@ void main() {
     );
   });
 
+  group('idle', () {
+    test('answers at once when nothing is loading', () async {
+      await cacheWith().idle();
+    });
+
+    test('waits until every load, its write included, is finished, '
+        'however many are running or start meanwhile', () async {
+      bridge.thumbnails[('external_primary', 42)] = bytesOf(10);
+      bridge.thumbnails[('external_primary', 43)] = bytesOf(11);
+      final finish = Completer<void>();
+      final cache = cacheWith(
+        renameFile: (temp, finalPath) async {
+          await finish.future; // the temp file is written, not yet in place
+          await temp.rename(finalPath);
+        },
+      );
+      final first = cache.load(clipOf(), 300);
+      var idle = false;
+      final waiting = cache.idle().whenComplete(() => idle = true);
+      // A load that starts while idle waits is waited for as well.
+      final second = cache.load(clipOf(id: 2, mediaStoreId: 43), 300);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(idle, isFalse, reason: 'a write is still going on');
+
+      finish.complete();
+      await waiting;
+
+      expect(idle, isTrue);
+      expect(
+        names().where((n) => n.endsWith('.tmp')),
+        isEmpty,
+        reason: 'no temp file is left to be renamed after idle',
+      );
+      expect(names(), hasLength(2));
+      expect(await first, bytesOf(10));
+      expect(await second, bytesOf(11));
+    });
+
+    test('a failed write does not keep it waiting or make it throw', () async {
+      bridge.thumbnails[('external_primary', 42)] = bytesOf(10);
+      final cache = cacheWith(
+        renameFile: (temp, finalPath) async =>
+            throw const FileSystemException('disk full'),
+      );
+      unawaited(cache.load(clipOf(), 300));
+
+      await cache.idle();
+
+      expect(names().where((n) => n.endsWith('.tmp')), isEmpty);
+    });
+  });
+
   group('picked clips (D-74 amended in Phase 7)', () {
     List<LogRecord> captureLogs() {
       final records = <LogRecord>[];

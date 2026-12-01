@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/app.dart';
 import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/database/connection.dart';
+import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/data/repositories/clips_repository.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
@@ -119,10 +120,11 @@ class PracticeHarness {
     );
     final folder =
         cache ?? Directory.systemTemp.createTempSync('practice_run_test');
+    // The run's thumbnail caches, so the tear-down can wait for their writes
+    // (see [_quiesce]).
+    final caches = <ThumbnailCache>[];
     if (cache == null) {
-      addTearDown(() {
-        if (folder.existsSync()) folder.deleteSync(recursive: true);
-      });
+      addTearDown(() => _removeFolder(tester, folder));
     }
     before?.call(folder);
     final messenger = tester.binding.defaultBinaryMessenger
@@ -151,7 +153,19 @@ class PracticeHarness {
       ],
     );
     addTearDown(real.dispose);
+    real.listen<PracticeRun?>(practiceRunnerProvider, (_, run) {
+      if (run == null) return;
+      // Resolved by the time a tile asks for a thumbnail, so a write that is
+      // running has its cache here. A cache that never resolved never wrote.
+      unawaited(
+        run.container
+            .read(thumbnailCacheProvider.future)
+            .then(caches.add, onError: (Object _) {}),
+      );
+    });
     final harness = PracticeHarness._(h, folder, real, share, realFile);
+    // Registered after the folder's tear-down, so it runs before it.
+    addTearDown(() => harness._quiesce(tester, caches));
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
         harness.frameworkHandlesBack.add(call.arguments as bool);
@@ -181,6 +195,30 @@ class PracticeHarness {
     }
     await tester.runAsync(_turns);
     await tester.pump();
+  }
+
+  /// Ends the file work the run's thumbnail loads may still be doing when a
+  /// test is over, before the cache folder is deleted ([_removeFolder]).
+  ///
+  /// A run's thumbnails are written to `<cache>/practice/thumbs` by loads
+  /// that were started in the test's zone. Their steps (create the folder,
+  /// write the temp file, rename it) each wait for the real disk, then for
+  /// the next pump to go on, so a test that ends mid-load leaves one under
+  /// way, with a disk call in flight on another thread. Deleting the folder
+  /// then puts a file into the folder being deleted ("Directory not empty"),
+  /// or makes the folder again afterwards. So the loads are pumped until
+  /// they are done, as [waitFor] does for any work of the test.
+  Future<void> _quiesce(
+    WidgetTester tester,
+    List<ThumbnailCache> caches,
+  ) async {
+    // A load starts from a tile, and the tree is gone by now, so one round
+    // ends them all; the loop is for a cache that was added meanwhile.
+    for (var round = 0; round < 3; round++) {
+      final waiting = [...caches];
+      await waitFor(tester, Future.wait([for (final c in waiting) c.idle()]));
+      if (waiting.length == caches.length) break;
+    }
   }
 
   /// Starts a run from [from] and lets it show.
@@ -582,6 +620,22 @@ class PracticeHarness {
     expect(practiceFolder.existsSync(), isFalse);
     await settle(tester);
   }
+}
+
+/// Deletes the test's cache folder, after the harness's quiesce. The delete
+/// is retried once, in case a file still turned up while it ran; a second
+/// failure fails the test.
+Future<void> _removeFolder(WidgetTester tester, Directory folder) async {
+  await tester.runAsync(() async {
+    for (var attempt = 1; folder.existsSync(); attempt++) {
+      try {
+        await folder.delete(recursive: true);
+      } on FileSystemException {
+        if (attempt > 1) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+  });
 }
 
 /// Stops [PracticeHarness.runWholeGuide] at its `until` beat.

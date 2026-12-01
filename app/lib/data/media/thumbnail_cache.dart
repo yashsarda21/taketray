@@ -217,6 +217,21 @@ class ThumbnailCache {
   static Future<void> _renameTo(File temp, String finalPath) =>
       temp.rename(finalPath);
 
+  /// Completes when no load is running any more, the writes of the loads
+  /// that were running (and of any that started meanwhile) included. A load
+  /// that fails does not make it throw. For a test that is about to delete
+  /// the folder: a write that is still going on would put a file into it
+  /// while it is being deleted, or make the folder again afterwards.
+  @visibleForTesting
+  Future<void> idle() async {
+    while (_inFlight.isNotEmpty) {
+      await Future.wait([
+        for (final load in _inFlight.values)
+          load.then<void>((_) {}, onError: (Object _) {}),
+      ]);
+    }
+  }
+
   /// The JPEG bytes of [clip]'s thumbnail at [sizePx] on both sides (1 to
   /// [maxThumbnailPx]; larger counts as [maxThumbnailPx]), or null.
   ///
