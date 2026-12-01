@@ -3883,5 +3883,6 @@ A log of the meaningful decisions behind TakeTray: what we chose, why, and what 
 - Consequences:
   - Task 14 runs `tool/patrol test -d RZCY80PHWCZ -t patrol_test/practice_guide_test.dart`, and each of the other edited files once.
   - A host test (`practice_guide_source_test.dart`) guards what the flows promise, because they cannot run here: names, the tear-down, nothing sent, raw taps, the positive waits before absences, the round trip's order and window, and the flows that meet the card.
+  - `patrol_test_names_test.dart` (Phase 13's, merged in) reads the flow titles of `practice_guide_test.dart` too: its scan knows the file's `_guideTest` wrapper and pins the three titles. A "/" put in one practice title fails it, and was reverted.
   - Mutation checks of that test (applied, run and reverted): a "/" in a flow name; the tear-down call removed; the front sent after 3 s; the 3 s absence check removed from Choose clips.
 
