@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show FlutterMemoryAllocations, ObjectCreated, ObjectDisposed, ObjectEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -567,6 +569,90 @@ void main() {
         expect(anyQuestion(), findsNothing);
       });
 
+      testApp('two returns in a row while the first reel is read: one '
+          'question, the later one (T1-M3)', (tester) async {
+        final goa = await goaReel(tester);
+        final gatedReels = _GatedReels(h);
+        final app = await pumpApp(
+          tester,
+          goa.id,
+          overrides: [reelsRepositoryProvider.overrideWithValue(gatedReels)],
+        );
+        app.ready(goa.id);
+
+        final read = gatedReels.hold();
+        await roundTripToEditor(tester);
+        await settleApp(tester);
+        // The first question is judged "ask" and ended; its read is out.
+        expect(app.offers.pending, isNull);
+        expect(gatedReels.waiting, isTrue);
+
+        // A second send and return while that read is still out.
+        app.ready(goa.id);
+        await roundTripToEditor(tester);
+        await settleApp(tester);
+        expect(app.offers.pending, isNull);
+
+        read.complete();
+        await settleApp(tester);
+
+        // One question only: the first was given up when the second armed.
+        expect(question('Goa'), findsOneWidget);
+        await notNow(tester);
+        expect(anyQuestion(), findsNothing);
+      });
+
+      testApp('a new send while the first question is read for: the first '
+          'is given up at once, the new one waits (T1-M3)', (tester) async {
+        final goa = await goaReel(tester);
+        final gatedReels = _GatedReels(h);
+        final app = await pumpApp(
+          tester,
+          goa.id,
+          overrides: [reelsRepositoryProvider.overrideWithValue(gatedReels)],
+        );
+        app.ready(goa.id);
+        final read = gatedReels.hold();
+        await roundTripToEditor(tester);
+        await settleApp(tester);
+        expect(gatedReels.waiting, isTrue);
+
+        // The second send is armed but its editor has not come back yet.
+        app.ready(goa.id);
+        read.complete();
+        await settleApp(tester);
+
+        expect(anyQuestion(), findsNothing);
+        expect(app.offers.pending?.reelId, goa.id);
+        // And it asks, once, when its own return comes.
+        await roundTripToEditor(tester);
+        await settleApp(tester);
+        expect(question('Goa'), findsOneWidget);
+        await notNow(tester);
+      });
+
+      testApp('a question asked while its reel is read ends when the '
+          'container goes: nothing shows after (T1-M3)', (tester) async {
+        final goa = await goaReel(tester);
+        final gatedReels = _GatedReels(h);
+        final app = await pumpApp(
+          tester,
+          goa.id,
+          overrides: [reelsRepositoryProvider.overrideWithValue(gatedReels)],
+        );
+        app.ready(goa.id);
+        final read = gatedReels.hold();
+        await roundTripToEditor(tester);
+        await settleApp(tester);
+        expect(gatedReels.waiting, isTrue);
+
+        app.offers.dispose();
+        read.complete();
+        await settleApp(tester);
+
+        expect(anyQuestion(), findsNothing);
+      });
+
       testApp('choosing starts after the send: dropped', (tester) async {
         final goa = await goaReel(tester);
         final app = await pumpApp(tester, goa.id);
@@ -748,6 +834,95 @@ void main() {
         expect(app.offers.pending, isNull);
         // ignore: invalid_use_of_protected_member, the test looks inside
         expect(popups.hasListeners, isFalse);
+      });
+
+      group('the lifecycle listener (T1-M5)', () {
+        /// How many `AppLifecycleListener`s were made and not disposed since
+        /// [watch] was called.
+        late int Function() alive;
+
+        void watch() {
+          final live = <Object>{};
+          void heard(ObjectEvent event) {
+            if (event is ObjectCreated &&
+                event.className == 'AppLifecycleListener') {
+              live.add(event.object);
+            } else if (event is ObjectDisposed) {
+              live.remove(event.object);
+            }
+          }
+
+          FlutterMemoryAllocations.instance.addListener(heard);
+          addTearDown(
+            () => FlutterMemoryAllocations.instance.removeListener(heard),
+          );
+          alive = () => live.length;
+        }
+
+        testApp('armed: one; dropped by moving on: none', (tester) async {
+          final goa = await goaReel(tester);
+          final app = await pumpApp(tester, goa.id);
+          watch();
+
+          app.ready(goa.id);
+          expect(alive(), 1);
+          app.router.go('/');
+          await tester.pump();
+
+          expect(app.offers.pending, isNull);
+          expect(alive(), 0);
+        });
+
+        testApp('replaced: still one; the container going: none and '
+            'nothing asked after', (tester) async {
+          final goa = await goaReel(tester);
+          final app = await pumpApp(tester, goa.id);
+          watch();
+
+          app
+            ..ready(goa.id)
+            ..ready(goa.id);
+          expect(alive(), 1);
+          app.offers.dispose();
+
+          expect(app.offers.pending, isNull);
+          expect(alive(), 0);
+          // A pause and resume now ask nothing.
+          await roundTripToEditor(tester);
+          await settleApp(tester);
+          expect(anyQuestion(), findsNothing);
+        });
+
+        testApp('the container disposed with a question waiting: none '
+            'left', (tester) async {
+          final goa = await goaReel(tester);
+          final app = await pumpApp(tester, goa.id);
+          watch();
+          app.ready(goa.id);
+          expect(alive(), 1);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          app.container.dispose();
+
+          expect(alive(), 0);
+        });
+
+        testApp('asked: none left, and a pause and resume ask no second '
+            'time', (tester) async {
+          final goa = await goaReel(tester);
+          final app = await pumpApp(tester, goa.id);
+          watch();
+          app.ready(goa.id);
+          await roundTripToEditor(tester);
+          await settleApp(tester);
+          expect(question('Goa'), findsOneWidget);
+          expect(alive(), 0);
+
+          await notNow(tester);
+          await roundTripToEditor(tester);
+          await settleApp(tester);
+          expect(anyQuestion(), findsNothing);
+        });
       });
 
       testApp('the question asked leaves no listener behind', (tester) async {

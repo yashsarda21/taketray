@@ -10,6 +10,7 @@ import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/done_editing_dialog.dart';
+import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../support/accessibility.dart';
@@ -350,6 +351,51 @@ void main() {
       expect(offers().pending, isNull);
       await flushOffer(tester);
       expect(find.textContaining('Mark Kerala'), findsNothing);
+    });
+
+    testApp('with no router above the page the lookup never throws: Done '
+        'editing runs and no question is armed (T1-M4)', (tester) async {
+      final (goa, ids) = await goaReel(tester);
+      await real(
+        tester,
+        () => startEditing(h, goa.id, EditorApp.capcut, sent: ids),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          ...h.appOverrides,
+          editSessionServiceProvider.overrideWithValue(spy),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: TakeTrayTheme.light(),
+            home: Consumer(
+              builder: (context, ref, _) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showDoneEditingDialog(context, ref, goa.id),
+                  child: const Text('go'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settleApp(tester);
+
+      await ask(tester);
+      await confirm(tester, 'Done editing');
+
+      expect(tester.takeException(), isNull);
+      expect(spy.calls, ['done ${goa.id}']);
+      expect(find.text('Done editing Goa'), findsOneWidget);
+      expect(container.read(statusOffersProvider).pending, isNull);
+      await flushOffer(tester);
+      expect(find.textContaining('Mark Goa'), findsNothing);
     });
 
     testApp('a reel that is Published already is not asked', (tester) async {

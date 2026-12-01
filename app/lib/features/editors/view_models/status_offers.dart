@@ -178,6 +178,11 @@ class StatusOffers {
 
   _Question? _question;
 
+  /// The question that has been asked and is being read for (the reel's read
+  /// before the dialog shows), or null. Only one question is ever on its way
+  /// to the screen: arming another, or [dispose], gives this one up (T1-M3).
+  Object? _asking;
+
   /// The question waiting, or null (tests and logs).
   PendingStatusOffer? get pending => _question?.offer;
 
@@ -207,8 +212,12 @@ class StatusOffers {
   }) =>
       _arm(reelId, ReelStatus.published, router: router, navigator: navigator);
 
-  /// Forgets the question waiting, if any (the container is going).
-  void dispose() => _end();
+  /// Forgets the question waiting, and gives up the one being read for, if any
+  /// (the container is going).
+  void dispose() {
+    _asking = null;
+    _end();
+  }
 
   void _arm(
     int reelId,
@@ -217,6 +226,9 @@ class StatusOffers {
     required NavigatorState navigator,
     String? copyJobId,
   }) {
+    // One question at a time, strictly: the newest wins over one that is
+    // still being read for.
+    _asking = null;
     _end();
     try {
       final question = _Question(
@@ -394,8 +406,9 @@ class _Question {
       switch (judgeOffer(offer, _scene(full: true))) {
         case OfferVerdict.ask:
           final asked = offer;
+          final token = _owner._asking = Object();
           _owner._end();
-          unawaited(_ask(asked));
+          unawaited(_ask(asked, token));
         case OfferVerdict.hold:
           break;
         case OfferVerdict.drop:
@@ -409,7 +422,11 @@ class _Question {
 
   /// Shows the question [asked], which has ended already: no other question
   /// waits behind it.
-  Future<void> _ask(PendingStatusOffer asked) async {
+  ///
+  /// [token] is [StatusOffers._asking] while this question is the one on its
+  /// way: arming another question or disposing gives it up.
+  Future<void> _ask(PendingStatusOffer asked, Object token) async {
+    bool given() => !identical(_owner._asking, token);
     try {
       if (asked.status == ReelStatus.ready) {
         final reel = await _ref
@@ -417,6 +434,7 @@ class _Question {
             .getById(asked.reelId);
         if (reel == null || reel.status != ReelStatus.collecting) return;
       }
+      if (given()) return;
       // The navigator's own context has no navigator above it; the overlay is
       // below it.
       final overlay = _navigator.overlay;
@@ -429,6 +447,9 @@ class _Question {
         choosingReelId: _ref.read(choosingReelProvider),
       );
       if (judgeOffer(asked, now) != OfferVerdict.ask) return;
+      // From here the dialog is on its way: it is no longer given up by
+      // another question (that one meets its popup).
+      _owner._asking = null;
       await showMarkStatusDialogIn(
         overlay.context,
         ProviderScope.containerOf(overlay.context, listen: false),
@@ -440,6 +461,8 @@ class _Question {
         'The ${asked.status.name} offer for reel ${asked.reelId} failed: '
         '${error.runtimeType}',
       );
+    } finally {
+      if (identical(_owner._asking, token)) _owner._asking = null;
     }
   }
 }

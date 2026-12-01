@@ -214,12 +214,7 @@ Future<EditorSheetOutcome> showEditorSheet(
     ),
   );
   if (chosen == null) return EditorSheetOutcome.dismissed;
-  // A practice run goes to the hand-off page, before anything is sent,
-  // shared, routed, stored or asked (R14-5, D-220).
-  if (chosen case _Practiced(:final row)) {
-    handOff?.call(row);
-    return EditorSheetOutcome.practiced;
-  }
+  // A practice run's row has no pick, so nothing is remembered for it.
   final pick = chosen.pick;
   // Not awaited: the hand-off never waits for a write.
   if (pick != null) unawaited(_rememberPick(container, pick));
@@ -238,8 +233,10 @@ Future<EditorSheetOutcome> showEditorSheet(
         photoCount: photoCount,
       );
       return EditorSheetOutcome.shared;
-    case _Practiced():
-      // Handled above, before anything else.
+    case _Practiced(:final row):
+      // A practice run goes to the hand-off page, before anything is sent,
+      // shared, routed, stored or asked (R14-5, D-220).
+      handOff?.call(row);
       return EditorSheetOutcome.practiced;
     case _Sent(:final editor, :final outcome):
       // A photo copy that did not start, or photos an old edit cannot take,

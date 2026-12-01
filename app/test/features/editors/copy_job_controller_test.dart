@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
@@ -251,6 +254,38 @@ void main() {
 
     await notifier().onResume();
     expect(h.copy.calls.where((c) => c == 'current').length, before + 2);
+  });
+
+  test('a shared onResume read that never answers ends after '
+      'copyReadTimeout, and the next one reads again (T1-M2)', () {
+    fakeAsync((async) {
+      read();
+      async.flushMicrotasks();
+      final before = h.copy.calls.where((c) => c == 'current').length;
+      // The platform never replies to this read.
+      h.copy.gate('current');
+
+      var first = false;
+      var second = false;
+      unawaited(notifier().onResume().then((_) => first = true));
+      unawaited(notifier().onResume().then((_) => second = true));
+      async.flushMicrotasks();
+      expect(h.copy.calls.where((c) => c == 'current').length, before + 1);
+
+      async.elapse(copyReadTimeout - const Duration(milliseconds: 1));
+      expect(first || second, isFalse);
+      async.elapse(const Duration(milliseconds: 2));
+      expect(first && second, isTrue);
+
+      // A later resume reads again instead of joining the hung read.
+      h.copy.job = job('1-2000');
+      var third = false;
+      unawaited(notifier().onResume().then((_) => third = true));
+      async.flushMicrotasks();
+      expect(h.copy.calls.where((c) => c == 'current').length, before + 2);
+      expect(third, isTrue);
+      expect(read(), h.copy.job);
+    });
   });
 
   test('a shared onResume read that fails lets the next one read '

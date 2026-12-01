@@ -76,7 +76,8 @@ Future<void> showDoneEditingDialog(
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
   // Looked up now: the page that asked may be gone when Done editing ends.
-  final router = suggestPublished ? GoRouter.of(context) : null;
+  // With no router above it nothing is armed (it never throws, T1-M4).
+  final router = suggestPublished ? GoRouter.maybeOf(context) : null;
   final asking = _asking[container] ??= <int>{};
   if (!asking.add(reelId)) return;
   final NavigatorState? navigator;
