@@ -34,8 +34,9 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// screen, clear of the status bar and the nav pill, the page it is on
 /// scrolls it to the middle (D-216), and its ring lights only when it is
 /// there (until then it is lit as `look`: no ring, no halo, nothing passes).
-/// It is looked at again when the Leave dialog closes. Not on the tag
-/// player, whose controls never scroll.
+/// It is looked at again when the Leave dialog closes and when the window or
+/// the text size changes (a rotation can push a lit control off screen). Not
+/// on the tag player, whose controls never scroll.
 class PracticeCoachLayer extends ConsumerStatefulWidget {
   const new({super.key});
 
@@ -60,9 +61,14 @@ class _PracticeCoachLayerState extends ConsumerState<PracticeCoachLayer> {
   // The control whose scroll into view is under way.
   String? _bringing;
 
-  // The Leave dialog just closed: the lit control may have been moved out of
+  // The Leave dialog just closed, or the window or the text size changed (a
+  // rotation, a font setting): the lit control may have been moved out of
   // view meanwhile, so it is checked once more.
   var _recheck = false;
+
+  // The window and the text scale the control was last checked against.
+  Size? _size;
+  TextScaler? _scaler;
 
   var _watching = false;
 
@@ -77,6 +83,18 @@ class _PracticeCoachLayerState extends ConsumerState<PracticeCoachLayer> {
     _lit(ref.read(practiceFactsProvider));
     SchedulerBinding.instance.addPostFrameCallback(_frame);
     _watching = true;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    if (_size != null && (size != _size || scaler != _scaler)) {
+      _recheck = true;
+    }
+    _size = size;
+    _scaler = scaler;
   }
 
   @override

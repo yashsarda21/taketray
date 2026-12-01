@@ -21,8 +21,11 @@ part of 'practice_run.dart';
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack; a failure of either is logged by type and the swap happens
-///   all the same, so the person is never kept in the guide;
+///   no snack; but when something moved the real router during the guide (a
+///   finished copy's result screen, a notification tap), that screen is left
+///   where it is and shows instead, as after Skip (R14-2); a failure of
+///   either step is logged by type and the swap happens all the same, so the
+///   person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip
@@ -50,8 +53,11 @@ final practiceRunnerProvider = PracticeRunnerProvider._();
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack; a failure of either is logged by type and the swap happens
-///   all the same, so the person is never kept in the guide;
+///   no snack; but when something moved the real router during the guide (a
+///   finished copy's result screen, a notification tap), that screen is left
+///   where it is and shows instead, as after Skip (R14-2); a failure of
+///   either step is logged by type and the swap happens all the same, so the
+///   person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip
@@ -77,8 +83,11 @@ final class PracticeRunnerProvider
   /// **End** runs once, however many callers ask:
   /// - finish: Home's tip is marked seen and the real router goes to Reels,
   ///   both before the swap, so the real Home shows at once, with no tip and
-  ///   no snack; a failure of either is logged by type and the swap happens
-  ///   all the same, so the person is never kept in the guide;
+  ///   no snack; but when something moved the real router during the guide (a
+  ///   finished copy's result screen, a notification tap), that screen is left
+  ///   where it is and shows instead, as after Skip (R14-2); a failure of
+  ///   either step is logged by type and the swap happens all the same, so the
+  ///   person is never kept in the guide;
   /// - then the state is null, so the app shows the real router in the next
   ///   frame;
   /// - after that frame, when no practice widget is mounted any more: skip
@@ -116,7 +125,7 @@ final class PracticeRunnerProvider
   }
 }
 
-String _$practiceRunnerHash() => r'5f84e18869bdb804f12ad3946ef6e42187242ff2';
+String _$practiceRunnerHash() => r'd33072204885fca4a48d25a75a091d139c0660c7';
 
 /// Starts and ends the practice run, in the real container (D-219). Its state
 /// is the run, or null when none is on.
@@ -131,8 +140,11 @@ String _$practiceRunnerHash() => r'5f84e18869bdb804f12ad3946ef6e42187242ff2';
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack; a failure of either is logged by type and the swap happens
-///   all the same, so the person is never kept in the guide;
+///   no snack; but when something moved the real router during the guide (a
+///   finished copy's result screen, a notification tap), that screen is left
+///   where it is and shows instead, as after Skip (R14-2); a failure of
+///   either step is logged by type and the swap happens all the same, so the
+///   person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip

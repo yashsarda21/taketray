@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import 'package:taketray/features/editors/views/copy_ready_screen.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/practice_guide/practice_samples.dart';
 import 'package:taketray/features/practice_guide/practice_scope.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray/platform/copy_bridge.dart';
@@ -416,75 +418,83 @@ void main() {
     expect(await tester.runAsync(p.h.media.skipped), skipped);
   });
 
-  testApp('a copy result arriving mid-guide waits on the real router and '
-      'shows after the guide ends', (tester) async {
-    FakeVideoPlayerPlatform.install();
-    tester.view
-      ..physicalSize = _phone * 3
-      ..devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final h = reelHarness();
-    h.copy.allowAll();
-    h.editors
-      ..allow({
-        'freeBytes',
-        'copyFolderNames',
-        'filesInCopyFolders',
-        'existingCopies',
-        'deleteCopies',
-      })
-      ..bytesFree = 64000 * 1000000;
-    final p = await PracticeHarness.pump(tester, vm: h);
-    final (reel, ids) = await reelWithClips(tester, h);
-    // Started in the test's zone and pumped (not in `runAsync`): the app's
-    // own streams are listening on the same database.
-    final service = p.real.read(editSessionServiceProvider);
-    late final VnJob job;
-    await p.waitFor(
-      tester,
-      Future(() async {
-        final plan = await service.planCopy(reel.id, EditorApp.vn, ids);
-        final jobId = await service.startCopy(plan);
-        job = VnJob(reel, plan.clipIds, jobId, h.copy.starts.last);
-      }),
-    );
-    await p.settle(tester);
-    // A running job's own events never open a screen.
-    expect(find.byType(CopyProgressScreen), findsNothing);
+  for (final how in PracticeEnd.values) {
+    testApp('a copy result arriving mid-guide waits on the real router and '
+        'shows after the guide ends (${how.name})', (tester) async {
+      FakeVideoPlayerPlatform.install();
+      tester.view
+        ..physicalSize = _phone * 3
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final h = reelHarness();
+      h.copy.allowAll();
+      h.editors
+        ..allow({
+          'freeBytes',
+          'copyFolderNames',
+          'filesInCopyFolders',
+          'existingCopies',
+          'deleteCopies',
+        })
+        ..bytesFree = 64000 * 1000000;
+      final p = await PracticeHarness.pump(tester, vm: h);
+      final (reel, ids) = await reelWithClips(tester, h);
+      // Started in the test's zone and pumped (not in `runAsync`): the app's
+      // own streams are listening on the same database.
+      final service = p.real.read(editSessionServiceProvider);
+      late final VnJob job;
+      await p.waitFor(
+        tester,
+        Future(() async {
+          final plan = await service.planCopy(reel.id, EditorApp.vn, ids);
+          final jobId = await service.startCopy(plan);
+          job = VnJob(reel, plan.clipIds, jobId, h.copy.starts.last);
+        }),
+      );
+      await p.settle(tester);
+      // A running job's own events never open a screen.
+      expect(find.byType(CopyProgressScreen), findsNothing);
 
-    await p.start(tester);
-    await p.tapAndSettle(tester, PracticeHarness.shootingSwitch);
-    expect(p.beat, PracticeBeat.film);
+      await p.start(tester);
+      await p.tapAndSettle(tester, PracticeHarness.shootingSwitch);
+      expect(p.beat, PracticeBeat.film);
 
-    // The copy finishes while the guide is on.
-    h.copy.emit(job.report(state: CopyState.finished, copied: [0, 1, 2, 3]));
-    await p.settle(tester);
+      // The copy finishes while the guide is on.
+      h.copy.emit(job.report(state: CopyState.finished, copied: [0, 1, 2, 3]));
+      await p.settle(tester);
 
-    // It waits on the real router; the guide goes on, undisturbed.
-    // (The real router's information provider: its Router is not mounted
-    // while the practice router is shown, and reads it when it is again.)
-    expect(
-      p.real
-          .read(appRouterProvider)
-          .routeInformationProvider
-          .value
-          .uri
-          .toString(),
-      Routes.copyProgressOf(job.jobId),
-    );
-    expect(find.byType(CopyProgressScreen), findsNothing);
-    expect(find.byType(CopyReadyScreen), findsNothing);
-    expect(p.beat, PracticeBeat.film);
-    expect(find.text('Now film like you normally do.'), findsOneWidget);
+      // It waits on the real router; the guide goes on, undisturbed.
+      // (The real router's information provider: its Router is not mounted
+      // while the practice router is shown, and reads it when it is again.)
+      expect(
+        p.real
+            .read(appRouterProvider)
+            .routeInformationProvider
+            .value
+            .uri
+            .toString(),
+        Routes.copyProgressOf(job.jobId),
+      );
+      expect(find.byType(CopyProgressScreen), findsNothing);
+      expect(find.byType(CopyReadyScreen), findsNothing);
+      expect(p.beat, PracticeBeat.film);
+      expect(find.text('Now film like you normally do.'), findsOneWidget);
 
-    await tester.tap(find.text('Skip guide'));
-    await p.untilEnded(tester);
+      if (how == PracticeEnd.skip) {
+        await tester.tap(find.text('Skip guide'));
+      } else {
+        unawaited(
+          p.run!.container.read(practiceEnderProvider).end(PracticeEnd.finish),
+        );
+      }
+      await p.untilEnded(tester);
 
-    // The finished copy's screen: Ready for VN.
-    expect(find.byType(CopyReadyScreen), findsOneWidget);
-    expect(find.text('Ready for VN'), findsOneWidget);
-    expect(find.text('My first reel'), findsNothing);
-  });
+      // The finished copy's screen: Ready for VN.
+      expect(find.byType(CopyReadyScreen), findsOneWidget);
+      expect(find.text('Ready for VN'), findsOneWidget);
+      expect(find.text('My first reel'), findsNothing);
+    });
+  }
 
   for (final e in EditorPick.values) {
     testApp('the whole guide picking ${e.name}: byte-identical', (

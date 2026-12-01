@@ -66,8 +66,14 @@ class PracticeRun {
 }
 
 /// What a run holds besides what the app is given: its database and its
-/// sample copies, closed and deleted when it ends.
-typedef _Held = ({PracticeRun run, AppDatabase db, PracticeSampleFiles files});
+/// sample copies, closed and deleted when it ends, and where the real router
+/// was when the run started (what a Finish compares it with).
+typedef _Held = ({
+  PracticeRun run,
+  AppDatabase db,
+  PracticeSampleFiles files,
+  String realAt,
+});
 
 /// Starts and ends the practice run, in the real container (D-219). Its state
 /// is the run, or null when none is on.
@@ -82,8 +88,11 @@ typedef _Held = ({PracticeRun run, AppDatabase db, PracticeSampleFiles files});
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack; a failure of either is logged by type and the swap happens
-///   all the same, so the person is never kept in the guide;
+///   no snack; but when something moved the real router during the guide (a
+///   finished copy's result screen, a notification tap), that screen is left
+///   where it is and shows instead, as after Skip (R14-2); a failure of
+///   either step is logged by type and the swap happens all the same, so the
+///   person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip
@@ -145,7 +154,7 @@ class PracticeRunner extends _$PracticeRunner {
         targets: targets,
         messengerKey: messengerKey,
       );
-      _held = (run: run, db: db, files: files);
+      _held = (run: run, db: db, files: files, realAt: _realLocation());
       state = run;
       _log.info('A practice run started from ${from.name}');
       // However the run was asked for (the start card or Settings), the guide
@@ -198,11 +207,13 @@ class PracticeRunner extends _$PracticeRunner {
           () =>
               ref.read(onboardingControllerProvider.notifier).markHomeTipSeen(),
         );
-        await guarded(
-          _log,
-          'Going to the real Home',
-          () async => ref.read(appRouterProvider).go(Routes.reels),
-        );
+        // Only when nothing arrived on the real router meanwhile: a copy
+        // result or a notification tap that did stays and shows.
+        await guarded(_log, 'Going to the real Home', () async {
+          if (_realLocation() == held.realAt) {
+            ref.read(appRouterProvider).go(Routes.reels);
+          }
+        });
       }
       state = null;
       await _swapFrame();
@@ -216,6 +227,11 @@ class PracticeRunner extends _$PracticeRunner {
       _ending = false;
     }
   }
+
+  /// Where the real router is now. Its own information provider, because its
+  /// `Router` is not mounted while the practice router is shown.
+  String _realLocation() =>
+      ref.read(appRouterProvider).routeInformationProvider.value.uri.toString();
 
   /// The frame in which the app shows the real router again: done when its
   /// post-frame callbacks run, so every practice widget is unmounted.
@@ -259,6 +275,9 @@ class PracticeRunner extends _$PracticeRunner {
   /// Keep going, a tap outside or Back again keeps the run where it was.
   Future<void> _back(ProviderContainer practice, GoRouter router) async {
     if (state?.container != practice) return;
+    // An exit is running (a Finish waiting for its writes, a Skip): the swap
+    // takes the navigator away, and a dialog opened now would never answer.
+    if (practice.read(practiceEnderProvider).ending) return;
     final navigator = router.routerDelegate.navigatorKey.currentState;
     if (navigator == null || !navigator.mounted) return;
     final leaving = practice.read(practiceLeavingProvider.notifier);

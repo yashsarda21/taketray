@@ -26,6 +26,7 @@ import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
+import 'package:taketray/features/tagging/views/to_tag_screen.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 import 'package:taketray/platform/editors_bridge.dart';
@@ -63,6 +64,21 @@ class _BrokenTip extends FixedOnboarding {
 
   @override
   Future<void> markHomeTipSeen() => Future.error(StateError('no flags'));
+}
+
+/// Onboarding whose Home tip mark waits for [gate]: a Finish that is still
+/// running.
+class _SlowTip extends FixedOnboarding {
+  _SlowTip(this.gate)
+    : super(done: true, introPlayed: true, homeTipSeen: false);
+
+  final Completer<void> gate;
+
+  @override
+  Future<void> markHomeTipSeen() async {
+    await gate.future;
+    await super.markHomeTipSeen();
+  }
 }
 
 /// The person's own reel, on the real database.
@@ -682,6 +698,88 @@ void main() {
     expect(find.text('Goa'), findsWidgets);
     expect(find.text('My first reel'), findsNothing);
   });
+  testApp('Back while a Finish is running opens no Leave dialog, and the '
+      'Finish completes (R-M3)', (tester) async {
+    final gate = Completer<void>();
+    final p = await PracticeHarness.pump(
+      tester,
+      onboarding: () => _SlowTip(gate),
+    );
+    p.real.read(appRouterProvider).go(Routes.settings);
+    await p.settle(tester);
+    await p.start(tester, PracticeFrom.settings);
+    final run = p.run!;
+
+    // Finish is under way: it waits for the tip mark.
+    final finishing = run.container
+        .read(practiceEnderProvider)
+        .end(PracticeEnd.finish);
+    await p.settle(tester);
+    expect(p.run, same(run));
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await p.settle(tester);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(run.container.read(practiceLeavingProvider), isFalse);
+
+    gate.complete();
+    await p.waitFor(tester, finishing);
+    expect(p.run, isNull);
+    expect(find.byType(ReelsScreen), findsOneWidget);
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(p.practiceFolder.existsSync(), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testApp('a push onto the real router during the guide shows after a '
+      'Finish too (R-M1)', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    final goa = await _realReel(tester, p, 'Goa');
+    await p.start(tester);
+
+    unawaited(p.real.read(appRouterProvider).push(Routes.reel(goa)));
+    await p.settle(tester);
+    expect(find.byType(ReelDetailScreen), findsNothing);
+
+    await p.end(tester, PracticeEnd.finish);
+
+    expect(find.byType(ReelDetailScreen), findsOneWidget);
+    expect(find.text('Goa'), findsWidgets);
+    expect(find.text('My first reel'), findsNothing);
+  });
+
+  testApp('a notification tap (a go to another screen) during the guide '
+      'shows after a Finish from Settings (R-M1)', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    p.real.read(appRouterProvider).go(Routes.settings);
+    await p.settle(tester);
+    await p.start(tester, PracticeFrom.settings);
+
+    // The To tag reminder's tap: the real router goes to To tag.
+    p.real.read(appRouterProvider).go(Routes.toTag);
+    await p.settle(tester);
+    expect(find.byType(SettingsScreen), findsNothing);
+
+    await p.end(tester, PracticeEnd.finish);
+
+    expect(find.byType(ToTagScreen), findsOneWidget);
+    expect(find.byType(ReelsScreen), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testApp('a Finish with nothing arrived still goes to the real Home, from '
+      'setup too (R-M1)', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await _realReel(tester, p, 'Goa');
+    await p.start(tester);
+
+    await p.end(tester, PracticeEnd.finish);
+
+    expect(find.byType(ReelsScreen), findsOneWidget);
+    expect(find.text('Goa'), findsOneWidget);
+    expect(find.text('My first reel'), findsNothing);
+  });
+
   testApp('the practice router: its two pages, and an unknown location or a '
       'hand-off for no editor goes to Reels', (tester) async {
     final p = await PracticeHarness.pump(tester);

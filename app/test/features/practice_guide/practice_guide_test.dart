@@ -354,6 +354,40 @@ class _ShootingOn extends ShootingModeController {
       Stream.value(const ShootingState(on: true, baselines: {}));
 }
 
+/// Android's predictive-back swipe, as the engine sends it: start, update,
+/// commit on `flutter/backgesture`. A page route that takes the gesture
+/// (the Material page transition) would pop the page by itself; the practice
+/// guide's pages must fall back to Back, which opens Leave (R14-10).
+Future<void> _predictiveBack(WidgetTester tester) async {
+  const codec = StandardMethodCodec();
+  Future<void> send(String method, Map<String, Object?> arguments) async {
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'flutter/backgesture',
+      codec.encodeMethodCall(MethodCall(method, arguments)),
+      (_) {},
+    );
+  }
+
+  Map<String, Object?> event(double progress) => {
+    'touchOffset': <double>[4, 400],
+    'progress': progress,
+    'swipeEdge': 0,
+  };
+  await send('startBackGesture', event(0));
+  await tester.pump();
+  await send('updateBackGestureProgress', event(0.5));
+  await tester.pump();
+  await send('commitBackGesture', event(0.5));
+  await _pumpAfter(tester);
+}
+
+Future<void> _pumpAfter(WidgetTester tester) async {
+  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   testApp('step 1: the switch is lit, 62 % dim; the note "Going out to '
       'film? …", Step 1 of 7', (tester) async {
@@ -1370,6 +1404,98 @@ void main() {
 
     expect(tester.getRect(card).bottom, lessThanOrEqualTo(pill.top));
     expect(_overlay(tester).light, TtCoachLight.tap);
+  });
+
+  testApp('a rotation or a window change that pushes the lit control out of '
+      'view brings it back and lights it again (R-M2)', (tester) async {
+    // Tall enough for the card to be in view when it is lit.
+    final p = await _start(tester);
+    await _toSorted(tester, p);
+    await _tap(tester, p, _lit(PracticeTargets.seeReels));
+    expect(_beat(p), PracticeBeat.reel);
+    final card = _lit(PracticeTargets.reelCard(_reelId(p)));
+    expect(_overlay(tester).light, TtCoachLight.tap);
+
+    // The phone turns: the same window, now short, as in landscape.
+    tester.view.physicalSize = const Size(360, 560) * 3;
+    await tester.pump();
+    await p.settle(tester);
+
+    final pill = tester.getRect(find.byType(TtNavPill));
+    expect(tester.getRect(card).bottom, lessThanOrEqualTo(pill.top));
+    expect(tester.getRect(card).top, greaterThanOrEqualTo(0));
+    expect(_overlay(tester).light, TtCoachLight.tap);
+    // And it acts.
+    await _tap(tester, p, card);
+    expect(_beat(p), PracticeBeat.edit);
+  });
+
+  testApp('a text size change that pushes the lit control out of view brings '
+      'it back and lights it again (R-M2)', (tester) async {
+    // At 1x the card is in view; at 2x it is twice as tall and runs past the
+    // nav pill.
+    final p = await _start(tester);
+    await _toSorted(tester, p);
+    await _tap(tester, p, _lit(PracticeTargets.seeReels));
+    expect(_beat(p), PracticeBeat.reel);
+    final card = _lit(PracticeTargets.reelCard(_reelId(p)));
+    expect(_overlay(tester).light, TtCoachLight.tap);
+
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pump();
+    await p.settle(tester);
+
+    final pill = tester.getRect(find.byType(TtNavPill));
+    expect(tester.getRect(card).bottom, lessThanOrEqualTo(pill.top));
+    expect(tester.getRect(card).top, greaterThanOrEqualTo(0));
+    expect(_overlay(tester).light, TtCoachLight.tap);
+  });
+
+  group("Android's predictive-back swipe (R14-10)", () {
+    // Each page is a go_router custom transition page, which does not take
+    // the gesture; if a later change gave them Material page transitions the
+    // gesture would pop the page and skip Leave. These pin it.
+    for (final (name, open)
+        in <(String, Future<void> Function(WidgetTester, PracticeHarness))>[
+          ('the tag player', _toPlayer),
+          (
+            'the reel page',
+            (tester, p) async {
+              p.run!.router.go(Routes.reel(_reelId(p)));
+              await p.settle(tester);
+            },
+          ),
+          (
+            'the hand-off page',
+            (tester, p) async {
+              unawaited(
+                p.run!.router.push(Routes.practiceSendOf(EditorPick.capcut)),
+              );
+              await p.settle(tester);
+            },
+          ),
+        ]) {
+      testApp('on $name it opens Leave and the page stays', (tester) async {
+        final p = await _start(tester);
+        await open(tester, p);
+        final run = p.run!;
+        final at = _location(p);
+
+        await _predictiveBack(tester);
+
+        expect(find.text('Leave the practice run?'), findsOneWidget);
+        expect(_c(p).read(practiceLeavingProvider), isTrue);
+        expect(_location(p), at);
+        expect(p.run, same(run));
+
+        await tester.tap(find.text('Keep going'));
+        await p.settle(tester);
+        expect(find.text('Leave the practice run?'), findsNothing);
+        expect(_location(p), at);
+        expect(p.run, same(run));
+      });
+    }
   });
 
   testApp('Skip guide on any note ends the run (practiceExit(skip) once)', (
