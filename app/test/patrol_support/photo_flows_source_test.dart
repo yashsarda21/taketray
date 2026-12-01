@@ -98,8 +98,9 @@ void main() {
       expect(
         titles,
         hasCode(
-          "'VN copy with a photo: 3 own rows in <root>/TakeTray/<reel>/, the "
-          "photo named .jpg, in shooting order; Done editing deletes all 3'",
+          "'VN copy with a photo: 3 own rows in <root> › TakeTray › <reel>, "
+          'the photo named .jpg, in shooting order; Done editing deletes '
+          "all 3'",
         ),
       );
       expect(
