@@ -1,22 +1,44 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/app.dart';
+import 'package:taketray/data/database/app_database.dart';
+import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/data/repositories/clips_repository.dart';
+import 'package:taketray/data/repositories/edit_sessions_repository.dart';
+import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/data/repositories/references_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/clip_fingerprint.dart';
+import 'package:taketray/domain/models/editor_app.dart';
+import 'package:taketray/domain/rules/media_clip.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/practice_guide/practice_samples.dart';
 import 'package:taketray/features/practice_guide/practice_scope.dart';
 import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_guide_controller.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
+import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/copy_bridge.dart';
+import 'package:taketray/platform/editors_bridge.dart';
+import 'package:taketray/platform/files_bridge.dart';
+import 'package:taketray/platform/links_bridge.dart';
+import 'package:taketray/platform/media_bridge.dart';
 import 'package:taketray/platform/share_bridge.dart';
+import 'package:taketray/router/routes.dart';
+import 'package:taketray_ui/taketray_ui.dart';
 
+import '../../support/fake_media_bridge.dart';
 import '../../support/fixed_onboarding.dart';
 import '../../support/statement_log.dart';
 import '../../support/vm_harness.dart';
@@ -44,7 +66,7 @@ const MethodChannel _pathProvider = MethodChannel(
 ///   stand-in passes through (read only); any other real editors call still
 ///   fails the test.
 class PracticeHarness {
-  PracticeHarness._(this.h, this.cache, this.real, this.share);
+  PracticeHarness._(this.h, this.cache, this.real, this.share, [this.realFile]);
 
   final VmHarness h;
 
@@ -52,6 +74,10 @@ class PracticeHarness {
   final RecordingShareBridge share;
   final Directory cache;
   final ProviderContainer real;
+
+  /// The real database's file, in a harness [withRealData] made; null
+  /// otherwise (the real database is then in memory).
+  final File? realFile;
 
   /// The values the app sent with `SystemNavigator.setFrameworkHandlesBack`.
   final List<bool> frameworkHandlesBack = [];
@@ -71,10 +97,15 @@ class PracticeHarness {
   /// practice runner (a test's spy on how the run ends). [vm] is a harness
   /// (its database, bridges and clock) that an earlier pump of the same test
   /// used, so a second app start sees what the first one left on the phone
-  /// (a kill and a restart); [onboarding] is then the harness's own.
+  /// (a kill and a restart); [onboarding] is then the harness's own. [cache]
+  /// is an app cache folder an earlier pump of the test made (the same
+  /// phone), instead of a new one. [realFile] is the file [vm]'s database is
+  /// on, when it is one ([withRealData]).
   static Future<PracticeHarness> pump(
     WidgetTester tester, {
     VmHarness? vm,
+    Directory? cache,
+    File? realFile,
     OnboardingController Function()? onboarding,
     AssetBundle? bundle,
     void Function(Directory cache)? before,
@@ -86,14 +117,17 @@ class PracticeHarness {
     addTearDown(
       () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false,
     );
-    final cache = Directory.systemTemp.createTempSync('practice_run_test');
-    addTearDown(() {
-      if (cache.existsSync()) cache.deleteSync(recursive: true);
-    });
-    before?.call(cache);
+    final folder =
+        cache ?? Directory.systemTemp.createTempSync('practice_run_test');
+    if (cache == null) {
+      addTearDown(() {
+        if (folder.existsSync()) folder.deleteSync(recursive: true);
+      });
+    }
+    before?.call(folder);
     final messenger = tester.binding.defaultBinaryMessenger
       ..setMockMethodCallHandler(_pathProvider, (call) async {
-        if (call.method == 'getApplicationCacheDirectory') return cache.path;
+        if (call.method == 'getApplicationCacheDirectory') return folder.path;
         throw MissingPluginException(call.method);
       });
     addTearDown(() => messenger.setMockMethodCallHandler(_pathProvider, null));
@@ -117,7 +151,7 @@ class PracticeHarness {
       ],
     );
     addTearDown(real.dispose);
-    final harness = PracticeHarness._(h, cache, real, share);
+    final harness = PracticeHarness._(h, folder, real, share, realFile);
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
         harness.frameworkHandlesBack.add(call.arguments as bool);
@@ -204,6 +238,355 @@ class PracticeHarness {
     await settle(tester);
     return ids!;
   }
+
+  // ---------------------------------------------------------------------
+  // Real data (Task 11, D-223): the person's own database is a file.
+
+  /// The whole app over a real `AppDatabase(NativeDatabase(File))` in a
+  /// temp folder, opened as the app opens it (WAL), and seeded with a
+  /// person's own data ([seedRealData]): 3 reels, 12 clips (2 in To tag, 1
+  /// skipped), an edit session, references and real Shooting mode on. The
+  /// phone has CapCut, Instagram Edits and VN. The first-launch flags are a
+  /// [RecordingOnboarding]'s: setup has just ended, so Home shows the start
+  /// card.
+  ///
+  /// [restartOf] is a harness of the same test whose app was [kill]ed: the
+  /// app starts again on the same file, phone and cache folder, with no new
+  /// seed, the guide offered and Home's tip not seen.
+  static Future<PracticeHarness> withRealData(
+    WidgetTester tester, {
+    PracticeHarness? restartOf,
+  }) async {
+    final File file;
+    if (restartOf == null) {
+      final folder = Directory.systemTemp.createTempSync('practice_real_db');
+      addTearDown(() {
+        if (folder.existsSync()) folder.deleteSync(recursive: true);
+      });
+      file = File('${folder.path}/taketray.sqlite');
+    } else {
+      file = restartOf.realFile!;
+    }
+    final h = VmHarness(
+      database: openRealDatabase(file),
+      bridge: restartOf?.h.bridge,
+      onboarding: restartOf == null
+          ? RecordingOnboarding.new
+          : () => FixedOnboarding(
+              done: true,
+              introPlayed: true,
+              homeTipSeen: false,
+            ),
+    );
+    if (restartOf == null) await tester.runAsync(() => seedRealData(h));
+    h.editors.installed = {
+      for (final editor in EditorApp.values) editor.packageName: true,
+    };
+    // A picture an earlier test of the file decoded is still in Flutter's
+    // image cache, under the same key, and would never be asked of the
+    // thumbnail cache: start this phone with none.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    final p = await pump(
+      tester,
+      vm: h,
+      cache: restartOf?.cache,
+      realFile: file,
+    );
+    // The real Home writes its thumbnails (the reels' covers, Shooting
+    // mode's newest clip) a moment after it shows: wait until the cache
+    // folder holds them and stops changing, so a listing taken now is the
+    // one to compare with.
+    var last = p.cacheListing();
+    for (var i = 0; i < 20; i++) {
+      await p.settle(tester);
+      final now = p.cacheListing();
+      final thumbs = now.where(
+        (e) => e.startsWith('thumbs/') && e.endsWith('B)'),
+      );
+      if (thumbs.isNotEmpty && listEquals(now, last)) break;
+      last = now;
+    }
+    return p;
+  }
+
+  /// The first-launch flags of the real app, when [withRealData] made it.
+  RecordingOnboarding get realOnboarding =>
+      real.read(onboardingControllerProvider.notifier) as RecordingOnboarding;
+
+  /// The real database file's bytes, after its WAL was checkpointed into it
+  /// and truncated (F22), so a write that still sits in the `-wal` file is
+  /// not missed and a file that only differs by its WAL is not a change.
+  /// Run it with `tester.runAsync`.
+  Future<Uint8List> realDatabaseBytes() async {
+    await _checkpoint();
+    return await realFile!.readAsBytes();
+  }
+
+  /// The real database's `-wal` file after the same checkpoint: empty when
+  /// every write is in the main file (none when the file is not there).
+  Future<Uint8List> realWalBytes() async {
+    await _checkpoint();
+    final wal = File('${realFile!.path}-wal');
+    return wal.existsSync() ? await wal.readAsBytes() : Uint8List(0);
+  }
+
+  Future<void> _checkpoint() async {
+    final rows = await h.media.db
+        .customSelect('PRAGMA wal_checkpoint(TRUNCATE)')
+        .get();
+    // busy, log frames, checkpointed frames: busy must be 0, or the WAL
+    // was not folded in.
+    expect(rows.single.data.values.first, 0, reason: 'the checkpoint was busy');
+  }
+
+  /// Every table of the real database, each row as a column map, in rowid
+  /// order; plus the schema (`(schema)`) and `PRAGMA user_version`
+  /// (`(user_version)`). The main assertion of "byte-identical" (D-223).
+  /// Run it with `tester.runAsync`.
+  Future<Map<String, List<Map<String, Object?>>>> realDump() =>
+      dumpDatabase(h.media.db);
+
+  /// Every file and folder under the app's cache folder, as paths relative
+  /// to it, sorted (with each file's size), so a listing taken before a run
+  /// can be compared with one taken after.
+  List<String> cacheListing() {
+    final root = cache.path.length + 1;
+    final out = <String>[];
+    for (final entity in cache.listSync(recursive: true)) {
+      final path = entity.path.substring(root);
+      out.add(entity is File ? '$path (${entity.lengthSync()} B)' : '$path/');
+    }
+    return out..sort();
+  }
+
+  /// The app process dies in the middle of a run (R14-18): the tree and
+  /// both containers go, the practice's memory database with them, and the
+  /// real database file is closed. Nothing of the practice is cleaned up:
+  /// `<cache>/practice/` stays where the run left it.
+  Future<void> kill(WidgetTester tester) async {
+    final run = this.run;
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Closing waits for the statements the app's streams queued in the
+    // test's zone, so it is started here and pumped until it is done (a
+    // close awaited inside `runAsync` would wait forever).
+    if (run != null) {
+      final memory = run.container.read(appDatabaseProvider);
+      run.container.dispose();
+      run.targets.dispose();
+      await waitFor(tester, memory.close());
+    }
+    real.dispose();
+    await waitFor(tester, h.media.db.close());
+  }
+
+  // ---------------------------------------------------------------------
+  // The guide, beat by beat, with the lit controls' finders (Task 11).
+
+  /// The run's container.
+  ProviderContainer get practice => run!.container;
+
+  /// The beat the guide is on.
+  PracticeBeat get beat => practice.read(practiceBeatProvider);
+
+  /// "My first reel".
+  int get practiceReelId => practice.read(practiceReelIdProvider);
+
+  /// The run's seven stand-ins, by bridge name: each one's `refused` list is
+  /// what it turned down. Read them at any time, the run's end included.
+  Map<String, PracticeRefusals> standIns() => {
+    'media': practice.read(mediaBridgeProvider) as PracticeMediaBridge,
+    'editors': practice.read(editorsBridgeProvider) as PracticeEditorsBridge,
+    'background':
+        practice.read(backgroundBridgeProvider) as PracticeBackgroundBridge,
+    'copy': practice.read(copyBridgeProvider) as PracticeCopyBridge,
+    'files': practice.read(filesBridgeProvider) as PracticeFilesBridge,
+    'links': practice.read(linksBridgeProvider) as PracticeLinksBridge,
+    'share': practice.read(shareBridgeProvider) as PracticeShareBridge,
+  };
+
+  /// Starts the run the way a person does after setup: **Start** on Home's
+  /// start card.
+  Future<void> startFromCard(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(TtButton, 'Start'));
+    await settle(tester);
+    for (var i = 0; i < 30 && run == null; i++) {
+      await settle(tester);
+    }
+    expect(run, isNotNull, reason: 'the run did not start');
+    // The practice Home draws a moment after the run is on (slower when the
+    // machine is busy): wait for step 1's lit switch.
+    await untilShown(tester, shootingSwitch);
+  }
+
+  /// Settles until [target] is on screen (at most 20 times), for a screen
+  /// that comes a moment after the tap that asked for it, as the real event
+  /// loop allows. A target that never shows fails the test where it is
+  /// used.
+  Future<void> untilShown(WidgetTester tester, Finder target) async {
+    for (var i = 0; i < 20 && target.evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
+  }
+
+  /// The Shooting mode switch on Home.
+  static Finder get shootingSwitch => find.descendant(
+    of: find.byType(TtShootingModeCard),
+    matching: find.byType(TtSwitch),
+  );
+
+  /// A lit control, by its target id ([PracticeTargets]).
+  static Finder lit(String id) => find.byKey(ValueKey(id));
+
+  Future<void> tapAndSettle(WidgetTester tester, Finder target) async {
+    await untilShown(tester, target);
+    await tester.tap(target);
+    await settle(tester);
+  }
+
+  /// Step 2: **Add 5 sample clips**; the five land one every 450 ms (all at
+  /// once in reduced motion), then step 3 comes by itself 1.6 s later.
+  Future<void> addSampleClips(
+    WidgetTester tester, {
+    bool reduced = false,
+  }) async {
+    await tester.tap(lit(PracticeTargets.addSamples));
+    if (reduced) {
+      await tester.pump();
+    } else {
+      await tester.pump(const Duration(milliseconds: 300));
+      for (var k = 1; k < practiceSampleCount; k++) {
+        await tester.pump(const Duration(milliseconds: 450));
+      }
+    }
+    await tester.pump(const Duration(milliseconds: 1600));
+    await settle(tester);
+  }
+
+  /// The row of [editor] in the editor sheet's lit list: its name (the last
+  /// match: VN's icon is the letters "VN" too).
+  static Finder editorRow(EditorPick editor) => find
+      .descendant(
+        of: lit(PracticeTargets.editorList),
+        matching: find.text(switch (editor) {
+          EditorPick.capcut => 'CapCut',
+          EditorPick.edits => 'Instagram Edits',
+          EditorPick.vn => 'VN',
+          EditorPick.other => 'Other app…',
+        }),
+      )
+      .last;
+
+  /// Taps through the whole guide from step 1, every beat with its lit
+  /// control's finder, as a person does: the switch on, **Add 5 sample
+  /// clips**, the switch off, the To tag tab, **Start tagging**, the reel
+  /// chip twice, **Skip** on the bad take, the reel chip twice, **See your
+  /// reels**, the reel card, **Edit video**, [editor]'s row, **Next** and
+  /// **Finish**; then waits until the run has ended and its folder is gone.
+  ///
+  /// Each beat is checked on arrival, and [onBeat] (when given) runs there,
+  /// with the run still on: a test looks at the screen at every beat.
+  ///
+  /// [until] stops the run on arrival at that beat (its [occurrence]-th
+  /// arrival: the tag beat comes on clips 1, 2, 4 and 5), before its control
+  /// is tapped, and leaves the run on.
+  Future<void> runWholeGuide(
+    WidgetTester tester, {
+    EditorPick editor = EditorPick.capcut,
+    FutureOr<void> Function(PracticeBeat beat)? onBeat,
+    PracticeBeat? until,
+    int occurrence = 1,
+  }) async {
+    final reelId = practiceReelId;
+    final seen = <PracticeBeat, int>{};
+    Future<void> at(PracticeBeat expected) async {
+      // The beat follows the practice database's streams, which run on the
+      // real event loop: give a busy machine a few more turns.
+      for (var i = 0; i < 10 && beat != expected; i++) {
+        await settle(tester);
+      }
+      expect(beat, expected, reason: 'the guide is not on $expected');
+      await onBeat?.call(expected);
+      final count = seen[expected] = (seen[expected] ?? 0) + 1;
+      if (expected == until && count == occurrence) throw const _Stop();
+    }
+
+    try {
+      await _guide(tester, editor, reelId, at);
+    } on _Stop {
+      return;
+    }
+    await untilEnded(tester);
+  }
+
+  Future<void> _guide(
+    WidgetTester tester,
+    EditorPick editor,
+    int reelId,
+    Future<void> Function(PracticeBeat expected) at,
+  ) async {
+    await at(PracticeBeat.on);
+    await tapAndSettle(tester, shootingSwitch);
+    await at(PracticeBeat.film);
+    await addSampleClips(tester);
+    await at(PracticeBeat.off);
+    await tapAndSettle(tester, shootingSwitch);
+    await at(PracticeBeat.tab);
+    await tapAndSettle(tester, lit(PracticeTargets.toTagTab));
+    await at(PracticeBeat.startTagging);
+    await tapAndSettle(tester, lit(PracticeTargets.startTagging));
+    for (final next in [
+      PracticeBeat.tag,
+      PracticeBeat.tag,
+      PracticeBeat.skip,
+      PracticeBeat.tag,
+      PracticeBeat.tag,
+    ]) {
+      await at(next);
+      await tapAndSettle(
+        tester,
+        lit(
+          next == PracticeBeat.skip
+              ? PracticeTargets.skip
+              : PracticeTargets.reelChip(reelId),
+        ),
+      );
+      await settle(tester);
+    }
+    await at(PracticeBeat.sorted);
+    await tapAndSettle(tester, lit(PracticeTargets.seeReels));
+    await at(PracticeBeat.reel);
+    await tapAndSettle(tester, lit(PracticeTargets.reelCard(reelId)));
+    await at(PracticeBeat.edit);
+    await tapAndSettle(tester, lit(PracticeTargets.editVideo));
+    await at(PracticeBeat.editor);
+    await tapAndSettle(tester, editorRow(editor));
+    expect(run!.router.state.uri.toString(), Routes.practiceSendOf(editor));
+    await at(PracticeBeat.send);
+    await tapAndSettle(tester, find.text('Next'));
+    await at(PracticeBeat.done);
+    await tester.tap(find.text('Finish'));
+  }
+
+  /// Settles until the run has ended: no run, and its folder deleted.
+  Future<void> untilEnded(WidgetTester tester) async {
+    for (
+      var i = 0;
+      i < 20 && (run != null || practiceFolder.existsSync());
+      i++
+    ) {
+      await settle(tester);
+    }
+    expect(run, isNull, reason: 'the run never ended');
+    expect(practiceFolder.existsSync(), isFalse);
+    await settle(tester);
+  }
+}
+
+/// Stops [PracticeHarness.runWholeGuide] at its `until` beat.
+class _Stop implements Exception {
+  const _Stop();
 }
 
 /// The real event loop, many turns (the harness's `settle`).
@@ -230,4 +613,160 @@ class RecordingShareBridge implements ShareBridge {
     calls.add('openReel');
     return false;
   }
+}
+
+/// The first-launch flags of a phone where setup has just ended (done, the
+/// intro played, Home's tip not seen, the guide not offered: the start card
+/// is due), with no database, recording each mark the app asks for, in
+/// order, by its flag's name.
+class RecordingOnboarding extends FixedOnboarding {
+  RecordingOnboarding()
+    : super(
+        done: true,
+        introPlayed: true,
+        homeTipSeen: false,
+        practiceGuideOffered: false,
+      );
+
+  final List<String> marks = [];
+
+  @override
+  Future<void> finish() {
+    marks.add('done');
+    return super.finish();
+  }
+
+  @override
+  Future<void> markIntroPlayed() {
+    marks.add('introPlayed');
+    return super.markIntroPlayed();
+  }
+
+  @override
+  Future<void> markHomeTipSeen() {
+    marks.add('homeTipSeen');
+    return super.markHomeTipSeen();
+  }
+
+  @override
+  Future<void> markPracticeGuideOffered() {
+    marks.add('practiceGuideOffered');
+    return super.markPracticeGuideOffered();
+  }
+}
+
+/// The real database on [file], in WAL mode as the app opens
+/// `taketray.sqlite` (`appDatabaseOptions`), so a write may sit in the
+/// `-wal` file.
+AppDatabase openRealDatabase(File file) => AppDatabase(
+  NativeDatabase(file, setup: (db) => db.execute('PRAGMA journal_mode = WAL')),
+);
+
+/// The person's own reels in [seedRealData].
+const List<String> realReelNames = ['Goa', 'Sunday market', 'Birthday'];
+
+/// What [seedRealData] made: the reels' ids (in [realReelNames]' order),
+/// the two clips in To tag and the skipped one.
+typedef RealSeed = ({List<int> reels, List<int> toTag, int skipped});
+
+/// A small slate-blue JPEG (8 x 14 px): every real clip's thumbnail, so
+/// the real Home writes the real thumbnail cache (`<cache>/thumbs`).
+final Uint8List realThumbnail = base64Decode(
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQO'
+  'DwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcH'
+  'BwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo'
+  'KCgoKCgoKCgoKCgoKCj/wAARCAAOAAgDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAA'
+  'AAAAAAAAAAQG/8QAGRABAAIDAAAAAAAAAAAAAAAAAAIUFWFi/8QAFAEBAAAAAAAA'
+  'AAAAAAAAAAAABP/EABURAQEAAAAAAAAAAAAAAAAAAAAR/9oADAMBAAIRAxEAPwCb'
+  'KdDFX57DhI//2Q==',
+);
+
+/// Seeds [h]'s database with a person's own data, the way the app would
+/// have stored it:
+/// - 12 videos on the phone (in [h]'s media bridge, each with a thumbnail),
+///   found by a scan: all 12 in To tag;
+/// - 3 reels ([realReelNames]); 9 clips tagged into them (3 each, one also
+///   in a second reel), 1 skipped, 2 left in To tag;
+/// - an edit session (CapCut) on Goa with two clips sent, and two
+///   references on Goa and one on Birthday;
+/// - Shooting mode on, with a baseline for the phone's storage.
+///
+/// A plain function, so a `test()` with no widget tester can seed the same
+/// data. Run it with `tester.runAsync` in a widget test.
+Future<RealSeed> seedRealData(VmHarness h) async {
+  final c = h.container;
+  final videos = [
+    for (var i = 1; i <= 12; i++)
+      fakeVideo(
+        id: i,
+        generation: i,
+        dateTakenMs: DateTime.utc(2026, 5, 30, 8 + i).millisecondsSinceEpoch,
+        sizeBytes: 1000000 + i,
+      ),
+  ];
+  h.bridge.put(videos);
+  for (final v in videos) {
+    h.bridge.thumbnails[(v.volumeName, v.mediaStoreId)] = realThumbnail;
+  }
+  final clips = c.read(clipsRepositoryProvider);
+  final ids = (await clips.addCheckedClips([
+    for (final v in videos)
+      newClipFrom(v, now: h.media.clock.now(), zoneId: 'UTC'),
+  ], sameVideo: (_, _) => true)).ids;
+  final reels = c.read(reelsRepositoryProvider);
+  final made = [for (final name in realReelNames) await reels.create(name)];
+  for (var k = 0; k < 9; k++) {
+    await clips.tagClip(ids[k], {made[k ~/ 3].id, if (k == 4) made[0].id});
+  }
+  await clips.skipClips([ids[9]]);
+  await c
+      .read(editSessionsRepositoryProvider)
+      .startSession(made[0].id, EditorApp.capcut, 'Goa');
+  await c
+      .read(editSessionsRepositoryProvider)
+      .recordSent(made[0].id, ids.take(2));
+  final references = c.read(referencesRepositoryProvider);
+  await references.add(made[0].id, 'https://www.instagram.com/reel/goa1/');
+  await references.add(
+    made[0].id,
+    'https://www.youtube.com/shorts/goa2',
+    label: 'Sunset cut',
+  );
+  await references.add(made[2].id, 'https://www.tiktok.com/@a/video/123');
+  await h.media.turnOnNow();
+  return (
+    reels: [for (final r in made) r.id],
+    toTag: ids.sublist(10),
+    skipped: ids[9],
+  );
+}
+
+/// Every table of [db] in rowid order, the schema and the user version.
+Future<Map<String, List<Map<String, Object?>>>> dumpDatabase(
+  AppDatabase db,
+) async {
+  final schema = await db
+      .customSelect(
+        'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY name',
+      )
+      .get();
+  final dump = <String, List<Map<String, Object?>>>{
+    '(schema)': [for (final row in schema) row.data],
+    '(user_version)': [
+      for (final row in await db.customSelect('PRAGMA user_version').get())
+        row.data,
+    ],
+  };
+  for (final row in schema) {
+    if (row.data['type'] != 'table') continue;
+    final name = row.data['name']! as String;
+    dump[name] = [
+      for (final r
+          in await db
+              .customSelect('SELECT * FROM "$name" ORDER BY rowid')
+              .get())
+        r.data,
+    ];
+  }
+  return dump;
 }
