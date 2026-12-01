@@ -68,9 +68,13 @@ class PracticeHarness {
   /// Pumps the app. [before] runs on the cache folder before the app starts
   /// (a leftover practice folder); [bundle] replaces the app's assets for
   /// the samples' copy; [runner], when given, is the real container's
-  /// practice runner (a test's spy on how the run ends).
+  /// practice runner (a test's spy on how the run ends). [vm] is a harness
+  /// (its database, bridges and clock) that an earlier pump of the same test
+  /// used, so a second app start sees what the first one left on the phone
+  /// (a kill and a restart); [onboarding] is then the harness's own.
   static Future<PracticeHarness> pump(
     WidgetTester tester, {
+    VmHarness? vm,
     OnboardingController Function()? onboarding,
     AssetBundle? bundle,
     void Function(Directory cache)? before,
@@ -94,10 +98,12 @@ class PracticeHarness {
       });
     addTearDown(() => messenger.setMockMethodCallHandler(_pathProvider, null));
 
-    final h = VmHarness(
-      onboarding: onboarding ?? FixedOnboarding.onboarded,
-      database: realLog == null ? null : loggedTestDatabase(realLog),
-    );
+    final h =
+        vm ??
+        VmHarness(
+          onboarding: onboarding ?? FixedOnboarding.onboarded,
+          database: realLog == null ? null : loggedTestDatabase(realLog),
+        );
     h.editors.allow({'apps'});
     final share = RecordingShareBridge();
     final real = ProviderContainer(

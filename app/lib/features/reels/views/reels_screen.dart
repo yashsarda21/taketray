@@ -7,6 +7,7 @@ import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/notifications/views/still_shooting_dialog.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
+import 'package:taketray/features/practice_guide/views/practice_start_host.dart';
 import 'package:taketray/features/reels/view_models/home_controller.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/view_models/reel_filters.dart';
@@ -29,7 +30,9 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// 2. the access banner and the compact Shooting mode card
 ///    (`ShootingModeSection`, D-196); once Shooting mode has been on for 14
 ///    days, the "Still shooting?" dialog opens over the screen
-///    (`StillShootingPromptHost`, D-107);
+///    (`StillShootingPromptHost`, D-107); once, when setup has just ended,
+///    the practice guide's start card opens over it
+///    (`PracticeStartHost`, D-222);
 /// 3. when at least one reel exists, the quiet tabs: All, Collecting, Ready
 ///    and Published, each with how many reels it shows (a group read "Show
 ///    reels"; each tab read "{status}, {n} reels");
@@ -121,6 +124,8 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
         children: [
           // Asks "Still shooting?" when it is due (D-107); draws nothing.
           const StillShootingPromptHost(),
+          // Offers the practice guide once, when setup has just ended (D-222).
+          const PracticeStartHost(),
           CustomScrollView(
             slivers: [
               TtLargeSliverAppBar(

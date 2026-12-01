@@ -12,10 +12,11 @@ part of 'practice_run.dart';
 /// is the run, or null when none is on.
 ///
 /// **Start** copies the five samples to `<cache>/practice/`, opens a memory
-/// database with "My first reel" (Collecting) and nothing else, and builds
-/// the run's container and router. It answers false, leaving nothing behind
-/// (no folder, no container, no state) and logging the error's type, when it
-/// cannot; and false when a run is on or starting.
+/// database with "My first reel" (Collecting) and nothing else, builds the
+/// run's container and router and marks the guide offered, from either origin
+/// (D-222), so the start card never shows later. It answers false, leaving
+/// nothing behind (no folder, no container, no state, no mark) and logging
+/// the error's type, when it cannot; and false when a run is on or starting.
 ///
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
@@ -40,10 +41,11 @@ final practiceRunnerProvider = PracticeRunnerProvider._();
 /// is the run, or null when none is on.
 ///
 /// **Start** copies the five samples to `<cache>/practice/`, opens a memory
-/// database with "My first reel" (Collecting) and nothing else, and builds
-/// the run's container and router. It answers false, leaving nothing behind
-/// (no folder, no container, no state) and logging the error's type, when it
-/// cannot; and false when a run is on or starting.
+/// database with "My first reel" (Collecting) and nothing else, builds the
+/// run's container and router and marks the guide offered, from either origin
+/// (D-222), so the start card never shows later. It answers false, leaving
+/// nothing behind (no folder, no container, no state, no mark) and logging
+/// the error's type, when it cannot; and false when a run is on or starting.
 ///
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
@@ -66,10 +68,11 @@ final class PracticeRunnerProvider
   /// is the run, or null when none is on.
   ///
   /// **Start** copies the five samples to `<cache>/practice/`, opens a memory
-  /// database with "My first reel" (Collecting) and nothing else, and builds
-  /// the run's container and router. It answers false, leaving nothing behind
-  /// (no folder, no container, no state) and logging the error's type, when it
-  /// cannot; and false when a run is on or starting.
+  /// database with "My first reel" (Collecting) and nothing else, builds the
+  /// run's container and router and marks the guide offered, from either origin
+  /// (D-222), so the start card never shows later. It answers false, leaving
+  /// nothing behind (no folder, no container, no state, no mark) and logging
+  /// the error's type, when it cannot; and false when a run is on or starting.
   ///
   /// **End** runs once, however many callers ask:
   /// - finish: Home's tip is marked seen and the real router goes to Reels,
@@ -113,16 +116,17 @@ final class PracticeRunnerProvider
   }
 }
 
-String _$practiceRunnerHash() => r'3b1c3216833fa81215463707bdeb4eb597209770';
+String _$practiceRunnerHash() => r'c6fa5c56287cb9838ab635e60fbe9161a7bbd8fa';
 
 /// Starts and ends the practice run, in the real container (D-219). Its state
 /// is the run, or null when none is on.
 ///
 /// **Start** copies the five samples to `<cache>/practice/`, opens a memory
-/// database with "My first reel" (Collecting) and nothing else, and builds
-/// the run's container and router. It answers false, leaving nothing behind
-/// (no folder, no container, no state) and logging the error's type, when it
-/// cannot; and false when a run is on or starting.
+/// database with "My first reel" (Collecting) and nothing else, builds the
+/// run's container and router and marks the guide offered, from either origin
+/// (D-222), so the start card never shows later. It answers false, leaving
+/// nothing behind (no folder, no container, no state, no mark) and logging
+/// the error's type, when it cannot; and false when a run is on or starting.
 ///
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,

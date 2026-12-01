@@ -10,9 +10,15 @@ const _notDone = OnboardingFlags(
   done: false,
   introPlayed: false,
   homeTipSeen: false,
+  practiceGuideOffered: false,
 );
 
-const _done = OnboardingFlags(done: true, introPlayed: true, homeTipSeen: true);
+const _done = OnboardingFlags(
+  done: true,
+  introPlayed: true,
+  homeTipSeen: true,
+  practiceGuideOffered: true,
+);
 
 void main() {
   group('Routes for onboarding', () {
@@ -85,26 +91,33 @@ void main() {
       });
     }
 
-    test('only "done" decides; the other two flags never do', () {
+    test('only "done" decides; the other three flags never do', () {
       for (final introPlayed in [false, true]) {
         for (final homeTipSeen in [false, true]) {
-          final notDone = OnboardingFlags(
-            done: false,
-            introPlayed: introPlayed,
-            homeTipSeen: homeTipSeen,
-          );
-          final done = OnboardingFlags(
-            done: true,
-            introPlayed: introPlayed,
-            homeTipSeen: homeTipSeen,
-          );
-          expect(
-            onboardingRedirect(Uri.parse('/to-tag'), notDone),
-            Routes.welcome,
-          );
-          expect(onboardingRedirect(Uri.parse('/welcome'), notDone), isNull);
-          expect(onboardingRedirect(Uri.parse('/welcome'), done), Routes.reels);
-          expect(onboardingRedirect(Uri.parse('/to-tag'), done), isNull);
+          for (final offered in [false, true]) {
+            final notDone = OnboardingFlags(
+              done: false,
+              introPlayed: introPlayed,
+              homeTipSeen: homeTipSeen,
+              practiceGuideOffered: offered,
+            );
+            final done = OnboardingFlags(
+              done: true,
+              introPlayed: introPlayed,
+              homeTipSeen: homeTipSeen,
+              practiceGuideOffered: offered,
+            );
+            expect(
+              onboardingRedirect(Uri.parse('/to-tag'), notDone),
+              Routes.welcome,
+            );
+            expect(onboardingRedirect(Uri.parse('/welcome'), notDone), isNull);
+            expect(
+              onboardingRedirect(Uri.parse('/welcome'), done),
+              Routes.reels,
+            );
+            expect(onboardingRedirect(Uri.parse('/to-tag'), done), isNull);
+          }
         }
       }
     });
@@ -181,6 +194,7 @@ void main() {
         done: false,
         introPlayed: true,
         homeTipSeen: false,
+        practiceGuideOffered: false,
       );
       expect(notified, 1, reason: 'introPlayed alone');
       expect(gate.value!.introPlayed, isTrue, reason: 'but the value follows');
@@ -189,9 +203,19 @@ void main() {
         done: false,
         introPlayed: true,
         homeTipSeen: true,
+        practiceGuideOffered: false,
       );
       expect(notified, 1, reason: 'homeTipSeen alone');
       expect(gate.value!.homeTipSeen, isTrue);
+
+      gate.value = const OnboardingFlags(
+        done: false,
+        introPlayed: true,
+        homeTipSeen: true,
+        practiceGuideOffered: true,
+      );
+      expect(notified, 1, reason: 'practiceGuideOffered alone');
+      expect(gate.value!.practiceGuideOffered, isTrue);
 
       gate.value = _done;
       expect(notified, 2, reason: 'done turns true');
@@ -239,9 +263,11 @@ void main() {
 
       await onboarding.markIntroPlayed();
       await onboarding.markHomeTipSeen();
+      await onboarding.markPracticeGuideOffered();
       expect(notified, 0);
       expect(gate.value!.introPlayed, isTrue);
       expect(gate.value!.homeTipSeen, isTrue);
+      expect(gate.value!.practiceGuideOffered, isTrue);
 
       await onboarding.finish();
       expect(notified, 1);

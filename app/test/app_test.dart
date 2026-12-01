@@ -60,12 +60,14 @@ const _doneFlags = OnboardingFlags(
   done: true,
   introPlayed: true,
   homeTipSeen: true,
+  practiceGuideOffered: true,
 );
 
 const _freshFlags = OnboardingFlags(
   done: false,
   introPlayed: false,
   homeTipSeen: false,
+  practiceGuideOffered: false,
 );
 
 /// The app on [harness], one pump in: the first frame is built, not settled.

@@ -543,14 +543,16 @@ class _Prep {
 }
 
 /// The rows of the `settings` table that say what the app remembers about the
-/// first launch (the three onboarding flags), about asking, and about the
-/// media it has seen (the volume versions, the re-match windows) and a copy it
-/// planned: all put back to "never" so the flow starts as a fresh install
-/// would, with nothing left over from an earlier run on this phone.
+/// first launch (the onboarding flags and the practice guide offer), about
+/// asking, and about the media it has seen (the volume versions, the re-match
+/// windows) and a copy it planned: all put back to "never" so the flow starts
+/// as a fresh install would, with nothing left over from an earlier run on
+/// this phone.
 const List<String> _firstLaunchKeys = [
   PhoneStateRepository.onboardingDoneKey,
   PhoneStateRepository.introPlayedKey,
   PhoneStateRepository.homeTipSeenKey,
+  PhoneStateRepository.practiceGuideOfferedKey,
   PhoneStateRepository.notificationsAskedKey,
   PhoneStateRepository.mediaAccessWasFullKey,
   PhoneStateRepository.folderTipSeenKey,

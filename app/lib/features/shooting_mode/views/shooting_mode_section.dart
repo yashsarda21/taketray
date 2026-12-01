@@ -83,10 +83,11 @@ class ShootingModeSection extends ConsumerWidget {
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final controller = ref.read(shootingModeControllerProvider.notifier);
     final full = access?.level == MediaAccessLevel.full;
-    // The one-time tip (D-142): after onboarding, until Got it or the first
-    // time Shooting mode is on. An unread flag is "not due".
+    // The one-time tip (D-142): after onboarding and the start card (D-222),
+    // until Got it or the first time Shooting mode is on. An unread flag is
+    // "not due".
     final flags = ref.watch(onboardingControllerProvider).value;
-    final tipDue = flags != null && flags.done && !flags.homeTipSeen;
+    final tipDue = flags != null && flags.homeTipDue;
     final showTip = tipDue && shooting != null && !shooting.on;
     // Shooting mode is on: the tip has done its job (`_MarkTipSeen`).
     final markTipSeen = tipDue && shooting != null && shooting.on;

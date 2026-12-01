@@ -407,12 +407,16 @@ class PracticeShootingModeController extends ShootingModeController {
 /// The first-launch flags in a practice run: all set, and kept in memory
 /// only. Onboarding is done, the intro has played and the Home tip was
 /// seen, so nothing of onboarding shows inside the guide; a mark sets its
-/// flag in the state and writes nothing (F5). Task 10 adds
-/// `practiceGuideOffered`, also set.
+/// flag in the state and writes nothing (F5). The guide counts as offered
+/// too, so the start card never shows inside it (D-222).
 class PracticeOnboarding extends OnboardingController {
   @override
-  Future<OnboardingFlags> build() async =>
-      const OnboardingFlags(done: true, introPlayed: true, homeTipSeen: true);
+  Future<OnboardingFlags> build() async => const OnboardingFlags(
+    done: true,
+    introPlayed: true,
+    homeTipSeen: true,
+    practiceGuideOffered: true,
+  );
 
   @override
   Future<void> finish() async {}
@@ -422,6 +426,9 @@ class PracticeOnboarding extends OnboardingController {
 
   @override
   Future<void> markHomeTipSeen() async {}
+
+  @override
+  Future<void> markPracticeGuideOffered() async {}
 }
 
 /// The practice run's own root `ScaffoldMessenger` (D-219): every snack is

@@ -23,17 +23,23 @@ class FixedOnboarding extends OnboardingController {
     required this.done,
     required this.introPlayed,
     required this.homeTipSeen,
+    this.practiceGuideOffered = true,
   });
 
   final bool done;
   final bool introPlayed;
   final bool homeTipSeen;
 
+  /// True unless a test is about the start card (R14-3): the tip tests then
+  /// stay tip tests.
+  final bool practiceGuideOffered;
+
   @override
   Future<OnboardingFlags> build() async => OnboardingFlags(
     done: done,
     introPlayed: introPlayed,
     homeTipSeen: homeTipSeen,
+    practiceGuideOffered: practiceGuideOffered,
   );
 
   @override
@@ -45,7 +51,15 @@ class FixedOnboarding extends OnboardingController {
   @override
   Future<void> markHomeTipSeen() => _set(homeTipSeen: true);
 
-  Future<void> _set({bool? done, bool? introPlayed, bool? homeTipSeen}) async {
+  @override
+  Future<void> markPracticeGuideOffered() => _set(practiceGuideOffered: true);
+
+  Future<void> _set({
+    bool? done,
+    bool? introPlayed,
+    bool? homeTipSeen,
+    bool? practiceGuideOffered,
+  }) async {
     await future;
     final now = state.requireValue;
     state = AsyncData(
@@ -53,6 +67,7 @@ class FixedOnboarding extends OnboardingController {
         done: done ?? now.done,
         introPlayed: introPlayed ?? now.introPlayed,
         homeTipSeen: homeTipSeen ?? now.homeTipSeen,
+        practiceGuideOffered: practiceGuideOffered ?? now.practiceGuideOffered,
       ),
     );
   }

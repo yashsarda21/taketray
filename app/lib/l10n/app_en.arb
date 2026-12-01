@@ -5247,5 +5247,33 @@
   "guideClosed": "Guide closed. Replay it any time from Settings.",
   "@guideClosed": {
     "description": "Practice guide (D-219). Snackbar on the person's own screen after Skip guide or Leave."
+  },
+  "guideStartTitle": "Take a 2-minute practice run?",
+  "@guideStartTitle": {
+    "description": "Practice guide (D-222). The title of the start card that shows once on Home when setup ends."
+  },
+  "guideStartBody": "Film, tag and send to your editor, with 5 sample clips. Your own videos and reels aren't touched.",
+  "@guideStartBody": {
+    "description": "Practice guide (D-222). The start card's text: what the run covers and that the person's own data is safe."
+  },
+  "guideStart": "Start",
+  "@guideStart": {
+    "description": "Practice guide (D-222). The start card's button that begins the practice run."
+  },
+  "guideSkip": "Skip",
+  "@guideSkip": {
+    "description": "Practice guide (D-222). The start card's button that closes it without a run; Home's tip shows instead."
+  },
+  "guideStartFoot": "You can replay it any time from Settings.",
+  "@guideStartFoot": {
+    "description": "Practice guide (D-222). The small line under the start card's buttons."
+  },
+  "settingsReplayGuide": "Replay the guide",
+  "@settingsReplayGuide": {
+    "description": "Practice guide (D-222). The title of the Settings row, first in Help, that starts the practice run again."
+  },
+  "settingsReplayGuideSub": "A 2-minute practice run with sample clips",
+  "@settingsReplayGuideSub": {
+    "description": "Practice guide (D-222). The second line of the Replay the guide row in Settings."
   }
 }

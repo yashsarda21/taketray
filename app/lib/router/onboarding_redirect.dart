@@ -29,6 +29,7 @@ const OnboardingFlags notOnboarded = OnboardingFlags(
   done: false,
   introPlayed: false,
   homeTipSeen: false,
+  practiceGuideOffered: false,
 );
 
 /// The onboarding flags the app acts on (D-136): null until

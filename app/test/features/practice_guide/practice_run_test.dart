@@ -453,7 +453,12 @@ void main() {
     );
     expect(
       flags,
-      const OnboardingFlags(done: true, introPlayed: true, homeTipSeen: true),
+      const OnboardingFlags(
+        done: true,
+        introPlayed: true,
+        homeTipSeen: true,
+        practiceGuideOffered: true,
+      ),
     );
   });
 

@@ -3020,6 +3020,42 @@ abstract final class TtMetrics {
   // guide.css:119: .gd-small { gap: 8px }
   static const double practiceSafeGap = 8;
 
+  // ---- The practice guide's start card (D-222, `guide.css`) ----
+
+  /// The start card's text area: 12 dp above the loop, 24 dp at the sides,
+  /// 20 dp under the footnote, with 10 dp between the pieces.
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartPadTop = 12;
+
+  /// The start card's side padding (text, buttons and footnote).
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartPadSide = 24;
+
+  /// The start card's padding under the footnote.
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartPadBottom = 20;
+
+  /// The gap between the start card's loop, title, text, buttons and
+  /// footnote.
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartGap = 10;
+
+  /// The gap between the start card's Start and Skip buttons.
+  // guide.css:160: .gd-start .gd-acts { gap: 4px; margin-top: 10px }
+  static const double practiceStartActionsGap = 4;
+
+  /// The extra space above the start card's buttons.
+  // guide.css:160: .gd-start .gd-acts { gap: 4px; margin-top: 10px }
+  static const double practiceStartActionsTop = 10;
+
+  /// The space above the start card's small loop.
+  // guide.css:157: .gd-start .gd-loop { margin: 4px 0 8px }
+  static const double practiceStartLoopTop = 4;
+
+  /// The space under the start card's small loop.
+  // guide.css:157: .gd-start .gd-loop { margin: 4px 0 8px }
+  static const double practiceStartLoopBottom = 8;
+
   // ---- The practice guide's step 2, the sample clips (D-221) ----
 
   /// The time between one sample clip landing and the next, in milliseconds.

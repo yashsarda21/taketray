@@ -39,6 +39,7 @@ class _SpyOnboarding extends FixedOnboarding {
     required super.done,
     required super.homeTipSeen,
     super.introPlayed = true,
+    super.practiceGuideOffered = true,
   });
 
   int marked = 0;
@@ -81,6 +82,7 @@ Future<_Pumped> _pump(
   WidgetTester tester, {
   bool done = true,
   bool seen = false,
+  bool offered = true,
   ShootingState shooting = ShootingState.off,
   MediaAccessLevel access = MediaAccessLevel.full,
   List<Clip> pending = const [],
@@ -89,7 +91,13 @@ Future<_Pumped> _pump(
   _SpyOnboarding? onboarding,
 }) async {
   final fakeShooting = _SwitchingShooting(shooting);
-  final spy = onboarding ?? _SpyOnboarding(done: done, homeTipSeen: seen);
+  final spy =
+      onboarding ??
+      _SpyOnboarding(
+        done: done,
+        homeTipSeen: seen,
+        practiceGuideOffered: offered,
+      );
   await pumpScreen(
     tester,
     const Scaffold(body: SingleChildScrollView(child: ShootingModeSection())),
@@ -143,6 +151,15 @@ void main() {
       tester,
     ) async {
       await _pump(tester, seen: true);
+
+      expect(_tip, findsNothing);
+      expect(find.text(_title), findsNothing);
+      expect(_highlight, findsNothing);
+    });
+
+    testWidgets('the guide not offered yet: nothing, the start card goes first '
+        '(R14-3)', (tester) async {
+      await _pump(tester, offered: false);
 
       expect(_tip, findsNothing);
       expect(find.text(_title), findsNothing);

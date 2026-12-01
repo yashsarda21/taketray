@@ -31,7 +31,7 @@ part 'practice_run.g.dart';
 final Logger _log = Logger('practiceRun');
 
 /// Where a practice run was started: the end of setup (the start card,
-/// Task 10) or Settings' Replay the guide.
+/// D-222) or Settings' Replay the guide.
 enum PracticeFrom { setup, settings }
 
 /// A practice run while it lasts (Phase 14, D-219).
@@ -73,10 +73,11 @@ typedef _Held = ({PracticeRun run, AppDatabase db, PracticeSampleFiles files});
 /// is the run, or null when none is on.
 ///
 /// **Start** copies the five samples to `<cache>/practice/`, opens a memory
-/// database with "My first reel" (Collecting) and nothing else, and builds
-/// the run's container and router. It answers false, leaving nothing behind
-/// (no folder, no container, no state) and logging the error's type, when it
-/// cannot; and false when a run is on or starting.
+/// database with "My first reel" (Collecting) and nothing else, builds the
+/// run's container and router and marks the guide offered, from either origin
+/// (D-222), so the start card never shows later. It answers false, leaving
+/// nothing behind (no folder, no container, no state, no mark) and logging
+/// the error's type, when it cannot; and false when a run is on or starting.
 ///
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
@@ -147,6 +148,20 @@ class PracticeRunner extends _$PracticeRunner {
       _held = (run: run, db: db, files: files);
       state = run;
       _log.info('A practice run started from ${from.name}');
+      // However the run was asked for (the start card or Settings), the guide
+      // has been offered: the card never shows later, and Home's tip comes
+      // after a Skip (R14-3, F21). A run that cannot start marks nothing, so
+      // the card asks again at the next Home. Not awaited: the run never
+      // waits for a write, and a failed one is logged by type.
+      unawaited(
+        guarded(
+          _log,
+          'Marking the practice guide offered',
+          () => ref
+              .read(onboardingControllerProvider.notifier)
+              .markPracticeGuideOffered(),
+        ),
+      );
       return true;
     } on Object catch (error) {
       final cause = error is PracticeSamplesUnavailable

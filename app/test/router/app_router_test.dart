@@ -1492,6 +1492,12 @@ void main() {
       expect(find.byType(ReelsStepScreen), findsNothing);
       expect(find.byType(WelcomeScreen), findsNothing);
       expect(find.byType(TtNavPill), findsOneWidget);
+      // Setup has just ended, so Home asks about the practice run (D-222);
+      // Skip closes the card.
+      expect(find.text('Take a 2-minute practice run?'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('Take a 2-minute practice run?'), findsNothing);
       // The onboarding pages are gone: Back is the app's own on Reels.
       expect(await tester.binding.handlePopRoute(), isFalse);
     });
