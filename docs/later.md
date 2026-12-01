@@ -131,6 +131,7 @@ Each Minor a Phase 14 step review parked and the Minors batch did not fix is lis
 - **Whole-app tests that finish setup on `FixedOnboarding.fresh()` meet the start card** (T10, harness default `practiceGuideOffered: true`): a checklist item for every later author.
 - **The isolation run proves writes, not reads, over the real file** (T11, `practice_isolation_test.dart`): Task 7's partial run proves no select either, but the whole file-backed run does not. A statement log on the file-backed database asserting no select would close it.
 - **Patrol support is partly duplicated** (T12): `shootingCardTarget()` is only listed in the source guard, `readyQuestionOf` repeats `photos_test`'s dialog finder, `_setUpInManualMode` repeats `onboarding_test`'s Manual-mode road without its notifications-step guard, and `share_test` flow 4's tear-down does not clear the guide-offered flag (the next `_prepare` and `pm clear` do). The source guard of the flows was written after them (no red-first; the flows cannot run here), with four mutants run.
+- **The coach layer's recheck flag stays set on the tag player's beats after a rotation** (whole-phase re-review nit, `practice_coach_layer.dart` `_bringIntoView`). A cheap lookup then runs every frame until the next control is lit; the Leave recheck already did the same. Clear the flag in the tag player branch of `_bringIntoView` when the layer is next touched.
 
 ## Phase 10 (onboarding and settings)
 
