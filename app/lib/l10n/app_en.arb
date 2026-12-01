@@ -5268,6 +5268,10 @@
   "@guideStartFoot": {
     "description": "Practice guide (D-222). The small line under the start card's buttons."
   },
+  "guideStartFailed": "Couldn't start the practice run. Try again.",
+  "@guideStartFailed": {
+    "description": "Practice guide (R14-22, D-222). Snackbar when the practice run could not start, from the start card's Start or Settings' Replay the guide."
+  },
   "settingsReplayGuide": "Replay the guide",
   "@settingsReplayGuide": {
     "description": "Practice guide (D-222). The title of the Settings row, first in Help, that starts the practice run again."

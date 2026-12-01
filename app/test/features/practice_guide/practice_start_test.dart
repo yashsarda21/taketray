@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/features/notifications/views/still_shooting_dialog.dart';
@@ -72,6 +73,40 @@ class _Late extends FixedOnboarding {
       practiceGuideOffered: false,
     ),
   );
+}
+
+const _failed = "Couldn't start the practice run. Try again.";
+
+/// How a [_FailingRunner] fails.
+enum _Fail { returnsFalse, throws }
+
+/// A runner whose `start` fails while [failing] is true: it answers false, or
+/// throws an error that carries a path (only the type may reach the log).
+class _FailingRunner extends PracticeRunner {
+  _FailingRunner(this.how);
+
+  final _Fail how;
+  bool failing = true;
+  int starts = 0;
+
+  @override
+  Future<bool> start(PracticeFrom from) {
+    starts++;
+    if (!failing) return super.start(from);
+    if (how == _Fail.throws) throw StateError('/storage/secret/path');
+    return Future.value(false);
+  }
+}
+
+/// A bundle that refuses the bad take, the way a missing asset fails.
+class _BrokenBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) {
+    if (key.contains('bad_take')) {
+      return Future.error(FlutterError('Unable to load asset: "$key".'));
+    }
+    return rootBundle.load(key);
+  }
 }
 
 /// A runner that counts the starts it is asked for.
@@ -180,11 +215,20 @@ void main() {
     expect(start.expand, isTrue);
     expect(skip.kind, TtButtonKind.text);
     expect(skip.expand, isTrue);
+    // Both buttons keep a 48 dp target at 1x too.
+    expect(tester.getRect(_start).height, greaterThanOrEqualTo(48));
+    expect(tester.getRect(_skip).height, greaterThanOrEqualTo(48));
     // The title is the sheet's heading for a screen reader.
+    final handle = tester.ensureSemantics();
     expect(
-      find.ancestor(of: _card, matching: find.byType(Semantics)),
-      findsWidgets,
+      tester.getSemantics(_card),
+      matchesSemantics(
+        label: _title,
+        isHeader: true,
+        textDirection: TextDirection.ltr,
+      ),
     );
+    handle.dispose();
   });
 
   testApp('Start: offered marked, the guide starts at step 1', (tester) async {
@@ -203,11 +247,15 @@ void main() {
     expect(_noteTitle(tester), _onTitle);
   });
 
-  testApp('Start twice fast: one run', (tester) async {
+  testApp('Start twice, a frame apart: one start, and the page under the '
+      'card is not popped (the route ignores taps while it slides away)', (
+    tester,
+  ) async {
     final counting = _CountingRunner();
     final p = await _pump(tester, runner: () => counting);
 
     await tester.tap(_start);
+    await tester.pump(const Duration(milliseconds: 20));
     await tester.tap(_start, warnIfMissed: false);
     await p.settle(tester);
     await _untilRun(tester, p);
@@ -389,6 +437,119 @@ void main() {
 
       expect(_card, findsOneWidget);
       expect(find.byType(TtSheet), findsOneWidget);
+    });
+  });
+
+  group('a start that cannot start (R14-22)', () {
+    // The card and Replay with a start that answers false or throws: the
+    // offer stays unmarked, a short snack says so, the person stays where
+    // they were, and a second try works.
+    for (final how in _Fail.values) {
+      testApp('Start on the card, start ${how.name}: not marked, the snack '
+          'shows, the card asks again at the next Home', (tester) async {
+        final logs = captureLogs();
+        final vm = VmHarness(onboarding: OnboardingController.new);
+        await vm.media.phoneState.markOnboardingDone();
+        await vm.media.phoneState.markIntroPlayed();
+        final runner = _FailingRunner(how);
+        final p = await _pump(tester, vm: vm, runner: () => runner);
+        expect(_card, findsOneWidget);
+
+        await _tap(tester, p, _start);
+
+        expect(runner.starts, 1);
+        expect(p.run, isNull);
+        expect(_card, findsNothing);
+        expect(find.byType(ReelsScreen), findsOneWidget);
+        expect(find.text(_failed), findsOneWidget);
+        expect(_flags(p).practiceGuideOffered, isFalse);
+        expect(await vm.media.phoneState.practiceGuideOffered(), isFalse);
+        // No tip either: the guide was never offered.
+        expect(_tip, findsNothing);
+        if (how == _Fail.throws) {
+          final text = logs.map((r) => r.message).join('\n');
+          expect(text, contains('StateError'));
+          expect(text, isNot(contains('/storage/secret')));
+        }
+
+        // The next Home asks again, and that start works.
+        await tester.pumpWidget(const SizedBox.shrink());
+        p.real.dispose();
+        final second = await _pump(tester, vm: vm);
+        expect(_card, findsOneWidget);
+        await _tap(tester, second, _start);
+        await _untilRun(tester, second);
+        expect(second.run, isNotNull);
+        expect(find.text(_failed), findsNothing);
+      });
+
+      testApp('Replay, start ${how.name}: not marked, the snack shows, '
+          'Settings stays, and a second tap works at once', (tester) async {
+        final logs = captureLogs();
+        final runner = _FailingRunner(how);
+        final p = await _pump(
+          tester,
+          onboarding: () => FixedOnboarding(
+            done: true,
+            introPlayed: true,
+            homeTipSeen: true,
+            practiceGuideOffered: false,
+          ),
+          runner: () => runner,
+        );
+        p.real.read(appRouterProvider).go(Routes.settings);
+        await p.settle(tester);
+        await tester.ensureVisible(find.text('Replay the guide'));
+
+        await tester.tap(find.text('Replay the guide'));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+
+        expect(runner.starts, 1);
+        expect(p.run, isNull);
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(find.text(_failed), findsOneWidget);
+        expect(_flags(p).practiceGuideOffered, isFalse);
+        if (how == _Fail.throws) {
+          final text = logs.map((r) => r.message).join('\n');
+          expect(text, contains('StateError'));
+          expect(text, isNot(contains('/storage/secret')));
+        }
+
+        // The window was released: a tap in the same instant starts again.
+        runner.failing = false;
+        await tester.tap(find.text('Replay the guide'));
+        await _untilRun(tester, p);
+        expect(runner.starts, 2);
+        expect(p.run, isNotNull);
+        expect(_flags(p).practiceGuideOffered, isTrue);
+      });
+    }
+
+    testApp('a sample copy that fails, from the card: the real runner answers '
+        'false, the snack shows, nothing is marked', (tester) async {
+      FakeVideoPlayerPlatform.install();
+      tester.view
+        ..physicalSize = _phone * 3
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final p = await PracticeHarness.pump(
+        tester,
+        onboarding: _justSetUp,
+        bundle: _BrokenBundle(),
+      );
+
+      await _tap(tester, p, _start);
+      for (var i = 0; i < 20 && find.text(_failed).evaluate().isEmpty; i++) {
+        await p.settle(tester);
+      }
+
+      expect(p.run, isNull);
+      expect(p.practiceFolder.existsSync(), isFalse);
+      expect(find.text(_failed), findsOneWidget);
+      expect(_flags(p).practiceGuideOffered, isFalse);
     });
   });
 

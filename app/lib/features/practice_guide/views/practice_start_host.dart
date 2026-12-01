@@ -2,10 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logging/logging.dart';
+import 'package:taketray/core/guarded.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/practice_guide/views/practice_start_sheet.dart';
+import 'package:taketray/features/shell/views/root_messenger.dart';
+import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/router/popup_route_tracker.dart';
+import 'package:taketray_ui/taketray_ui.dart';
+
+// Error types only, never a path (D-10).
+final Logger _log = Logger('practiceStart');
 
 /// Shows the start card once on Home, when setup has just ended (D-222,
 /// R14-3). It draws nothing.
@@ -95,10 +103,22 @@ class _PracticeStartHostState extends ConsumerState<PracticeStartHost> {
     // gone.
     final runner = ref.read(practiceRunnerProvider.notifier);
     final onboarding = ref.read(onboardingControllerProvider.notifier);
+    final messenger = rootMessengerOf(context);
+    final failedText = AppLocalizations.of(context).guideStartFailed;
     try {
       final start = await showPracticeStartSheet(context);
       if (start ?? false) {
-        await runner.start(PracticeFrom.setup);
+        // A run that cannot start (it answers false, or throws) marks
+        // nothing: the card asks again at the next Home, and a short snack
+        // says so now (R14-22). The person stays on Home.
+        final started = await guarded(
+          _log,
+          'Starting the practice run',
+          () => runner.start(PracticeFrom.setup),
+        );
+        if (started != true && messenger.mounted) {
+          showTtSnackOn(messenger, message: failedText);
+        }
       } else {
         await onboarding.markPracticeGuideOffered();
       }

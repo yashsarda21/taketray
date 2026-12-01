@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:logging/logging.dart';
+import 'package:taketray/core/guarded.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/reels/views/open_once.dart';
 import 'package:taketray/features/settings/view_models/send_log.dart';
@@ -8,6 +10,9 @@ import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
+
+// Error types only, never a path (D-10).
+final Logger _replayLog = Logger('practiceStart');
 
 /// The Help group: "Replay the guide" (starts the practice run again from
 /// Settings, D-222), "Notifications not arriving?" (opens the help screen,
@@ -48,10 +53,23 @@ class _HelpGroupState extends ConsumerState<HelpGroup> {
 
   void _replayGuide() {
     final runner = ref.read(practiceRunnerProvider.notifier);
-    // A slow open: the samples are copied before the guide shows.
+    final messenger = rootMessengerOf(context);
+    final failedText = AppLocalizations.of(context).guideStartFailed;
+    // A slow open: the samples are copied before the guide shows. A run that
+    // cannot start (it answers false, or throws) leaves the window open for
+    // another tap, marks nothing and says so in a snack; the person stays
+    // in Settings (R14-22).
     _replay.openSlow((pushing) async {
-      final started = await runner.start(PracticeFrom.settings);
-      if (started) pushing();
+      final started = await guarded(
+        _replayLog,
+        'Starting the practice run',
+        () => runner.start(PracticeFrom.settings),
+      );
+      if (started ?? false) {
+        pushing();
+      } else if (messenger.mounted) {
+        showTtSnackOn(messenger, message: failedText);
+      }
     });
   }
 
