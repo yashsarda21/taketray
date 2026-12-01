@@ -5223,5 +5223,29 @@
   "guideLoopLabel": "Shooting mode on, film, off, tag, edit",
   "@guideLoopLabel": {
     "description": "Practice guide (D-218). What a screen reader says for the whole loop."
+  },
+  "guideReelName": "My first reel",
+  "@guideReelName": {
+    "description": "Practice guide (D-219). The name of the one reel in the practice run's own database."
+  },
+  "guideLeaveTitle": "Leave the practice run?",
+  "@guideLeaveTitle": {
+    "description": "Practice guide (D-219). Title of the dialog that Back opens during the guide."
+  },
+  "guideLeaveBody": "The practice reel and clips will be cleared. You can replay the guide from Settings.",
+  "@guideLeaveBody": {
+    "description": "Practice guide (D-219). Body of the Leave dialog."
+  },
+  "guideKeepGoing": "Keep going",
+  "@guideKeepGoing": {
+    "description": "Practice guide (D-219). The Leave dialog's button that closes it and goes on with the guide."
+  },
+  "guideLeave": "Leave",
+  "@guideLeave": {
+    "description": "Practice guide (D-219). The Leave dialog's button that ends the guide, as Skip guide does."
+  },
+  "guideClosed": "Guide closed. Replay it any time from Settings.",
+  "@guideClosed": {
+    "description": "Practice guide (D-219). Snackbar on the person's own screen after Skip guide or Leave."
   }
 }

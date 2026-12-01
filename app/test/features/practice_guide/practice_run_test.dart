@@ -1,0 +1,571 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taketray/data/database/connection.dart';
+import 'package:taketray/data/repositories/phone_state_repository.dart';
+import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/editor_app.dart';
+import 'package:taketray/domain/models/enums.dart';
+import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
+import 'package:taketray/features/practice_guide/practice_samples.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
+import 'package:taketray/features/practice_guide/views/practice_done_screen.dart';
+import 'package:taketray/features/practice_guide/views/practice_handoff_screen.dart';
+import 'package:taketray/features/reels/views/reel_detail_screen.dart';
+import 'package:taketray/features/reels/views/reels_screen.dart';
+import 'package:taketray/features/reels/views/undo_snacks.dart';
+import 'package:taketray/features/settings/views/settings_screen.dart';
+import 'package:taketray/platform/media_bridge.dart';
+import 'package:taketray/router/app_router.dart';
+import 'package:taketray/router/routes.dart';
+import 'package:taketray_ui/taketray_ui.dart';
+
+import '../../support/fixed_onboarding.dart';
+import '../../support/statement_log.dart';
+import '../../support/test_app.dart';
+import '../../support/vm_harness.dart';
+import 'practice_support.dart';
+
+const _closed = 'Guide closed. Replay it any time from Settings.';
+const _leaveTitle = 'Leave the practice run?';
+
+/// A bundle that refuses the bad take, the way a missing asset fails.
+class _BrokenBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) {
+    if (key.contains('bad_take')) {
+      return Future.error(FlutterError('Unable to load asset: "$key".'));
+    }
+    return rootBundle.load(key);
+  }
+}
+
+/// The person's own reel, on the real database.
+Future<int> _realReel(
+  WidgetTester tester,
+  PracticeHarness p,
+  String name,
+) async {
+  final reel = await tester.runAsync(
+    () => p.real.read(reelsRepositoryProvider).create(name),
+  );
+  await p.settle(tester);
+  return reel!.id;
+}
+
+Future<List<String>> _reelNames(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  final reels = await tester.runAsync(
+    () => container.read(reelsRepositoryProvider).watchAll().first,
+  );
+  return [for (final r in reels!) r.name];
+}
+
+/// Pumps until [done] holds, letting the real event loop run in between.
+Future<void> _until(
+  WidgetTester tester,
+  PracticeHarness p,
+  bool Function() done,
+) async {
+  for (var i = 0; i < 20 && !done(); i++) {
+    await p.settle(tester);
+  }
+}
+
+void main() {
+  testApp('start: the practice Home with "My first reel" and no other reel; '
+      'the real reels are not shown', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await _realReel(tester, p, 'Goa');
+    expect(find.text('Goa'), findsOneWidget);
+
+    expect(await p.start(tester), isTrue);
+
+    expect(find.byType(ReelsScreen), findsOneWidget);
+    expect(find.text('My first reel'), findsOneWidget);
+    expect(find.text('Goa'), findsNothing);
+    final reels = await tester.runAsync(
+      () => p.run!.container.read(reelsRepositoryProvider).watchAll().first,
+    );
+    expect(
+      [for (final r in reels!) (r.name, r.status)],
+      [('My first reel', ReelStatus.collecting)],
+    );
+    expect(p.run!.from, PracticeFrom.setup);
+    expect([
+      for (final f in p.practiceFolder.listSync()) f.uri.pathSegments.last,
+    ], unorderedEquals([for (final s in practiceSamples) '${s.name}.mp4']));
+  });
+
+  testApp('the practice container has no parent: reelsRepositoryProvider '
+      'reads the memory database', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await _realReel(tester, p, 'Goa');
+    await p.start(tester);
+    final practice = p.run!.container;
+
+    expect(
+      identical(practice.read(appDatabaseProvider), p.h.media.db),
+      isFalse,
+    );
+    expect(await _reelNames(tester, practice), ['My first reel']);
+    await tester.runAsync(
+      () => practice.read(reelsRepositoryProvider).create('Practice two'),
+    );
+
+    expect(
+      await _reelNames(tester, practice),
+      unorderedEquals(['My first reel', 'Practice two']),
+    );
+    expect(await _reelNames(tester, p.real), ['Goa']);
+  });
+
+  testApp('practice Shooting mode on: the memory database is on; the real one '
+      'is unchanged; no access or notification ask', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final mediaCalls = p.h.bridge.calls.length;
+    final backgroundCalls = p.h.background.calls.length;
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TtShootingModeCard),
+        matching: find.byType(TtSwitch),
+      ),
+    );
+    await p.settle(tester);
+    await p.settle(tester);
+
+    final practice = p.run!.container;
+    final inPractice = await tester.runAsync(
+      () => practice.read(phoneStateRepositoryProvider).loadShooting(),
+    );
+    final inReal = await tester.runAsync(
+      () => p.real.read(phoneStateRepositoryProvider).loadShooting(),
+    );
+    expect(inPractice!.on, isTrue);
+    expect(inReal!.on, isFalse);
+    expect(
+      tester.widget<TtShootingModeCard>(find.byType(TtShootingModeCard)).on,
+      isTrue,
+    );
+    final newMedia = p.h.bridge.calls.sublist(mediaCalls);
+    expect(newMedia, isNot(contains('requestAccess')));
+    expect(newMedia, isNot(contains('volumes')));
+    expect(newMedia, isNot(contains('videosAddedAfter')));
+    expect(
+      p.h.background.calls.sublist(backgroundCalls),
+      isNot(contains('requestNotificationAccess')),
+    );
+    final stand = practice.read(mediaBridgeProvider) as PracticeMediaBridge;
+    expect(stand.refused, isEmpty);
+  });
+
+  testApp('practice thumbnails are written only under the practice folder; '
+      'the real cache folder is untouched', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final thumbs = Directory('${p.practiceFolder.path}/thumbs');
+
+    await p.putSamplesInReel(tester);
+    bool written() =>
+        thumbs.existsSync() &&
+        thumbs.listSync().any((f) => f.path.endsWith('.jpg'));
+    await _until(tester, p, written);
+
+    expect(written(), isTrue, reason: 'the cover is cached in practice');
+    expect(
+      p.realThumbs.existsSync()
+          ? p.realThumbs.listSync()
+          : const <FileSystemEntity>[],
+      isEmpty,
+    );
+  });
+
+  testApp('a snack shown in practice is gone at once: no SnackBar in the '
+      'tree', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final context = tester.element(find.byType(ReelsScreen));
+
+    ReelSnacks.of(context).show('Created My first reel');
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Hello')));
+    await tester.pump();
+
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('Hello'), findsNothing);
+  });
+
+  testApp('Back on the practice Home opens Leave and Android is told Flutter '
+      'handles Back', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+
+    expect(p.frameworkHandlesBack, isNotEmpty);
+    expect(p.frameworkHandlesBack.last, isTrue);
+
+    final handled = await tester.binding.handlePopRoute();
+    await p.settle(tester);
+
+    expect(handled, isTrue);
+    expect(find.text(_leaveTitle), findsOneWidget);
+    expect(
+      find.text(
+        'The practice reel and clips will be cleared. You can replay the guide '
+        'from Settings.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Keep going'), findsOneWidget);
+    expect(find.text('Leave'), findsOneWidget);
+    expect(p.run, isNotNull);
+    expect(p.run!.container.read(practiceLeavingProvider), isTrue);
+  });
+
+  testApp('Back over the editor sheet opens Leave; the sheet stays', (
+    tester,
+  ) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    await p.putSamplesInReel(tester);
+    final reelId = p.run!.container.read(practiceReelIdProvider);
+    p.run!.router.go(Routes.reel(reelId));
+    await p.settle(tester);
+    await tester.tap(find.text('Edit video'));
+    await p.settle(tester);
+    expect(find.text('CapCut'), findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await p.settle(tester);
+
+    expect(find.text(_leaveTitle), findsOneWidget);
+    expect(find.text('CapCut'), findsOneWidget);
+    expect(find.byType(ReelDetailScreen), findsOneWidget);
+  });
+
+  testApp('Back again closes Leave; Keep going closes it; the beat is '
+      'unchanged', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final run = p.run!;
+    String location() =>
+        run.router.routerDelegate.currentConfiguration.uri.toString();
+    expect(location(), Routes.reels);
+
+    await tester.binding.handlePopRoute();
+    await p.settle(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await p.settle(tester);
+
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(run.container.read(practiceLeavingProvider), isFalse);
+    expect(p.run, same(run));
+    expect(location(), Routes.reels);
+
+    await tester.binding.handlePopRoute();
+    await p.settle(tester);
+    await tester.tap(find.text('Keep going'));
+    await p.settle(tester);
+
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(run.container.read(practiceLeavingProvider), isFalse);
+    expect(p.run, same(run));
+    expect(location(), Routes.reels);
+    expect(find.text('My first reel'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testApp('Leave from setup: the real Home, "Guide closed. Replay it any time '
+      'from Settings."', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await _realReel(tester, p, 'Goa');
+    await p.start(tester);
+
+    await tester.binding.handlePopRoute();
+    await p.settle(tester);
+    await tester.tap(find.text('Leave'));
+    await _until(tester, p, () => find.text(_closed).evaluate().isNotEmpty);
+
+    expect(p.run, isNull);
+    expect(find.byType(ReelsScreen), findsOneWidget);
+    expect(find.text('Goa'), findsOneWidget);
+    expect(find.text('My first reel'), findsNothing);
+    expect(find.text(_closed), findsOneWidget);
+    expect(p.practiceFolder.existsSync(), isFalse);
+  });
+
+  testApp('skip from settings: the real Settings again, with the snack', (
+    tester,
+  ) async {
+    final p = await PracticeHarness.pump(tester);
+    p.real.read(appRouterProvider).go(Routes.settings);
+    await p.settle(tester);
+    await p.start(tester, PracticeFrom.settings);
+    expect(find.text('My first reel'), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsNothing);
+
+    unawaited(
+      p.run!.container.read(practiceEnderProvider).end(PracticeEnd.skip),
+    );
+    await _until(tester, p, () => find.text(_closed).evaluate().isNotEmpty);
+
+    expect(p.run, isNull);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text(_closed), findsOneWidget);
+  });
+
+  testApp('finish: the real Home, no snack, homeTipSeen marked', (
+    tester,
+  ) async {
+    final p = await PracticeHarness.pump(
+      tester,
+      onboarding: () =>
+          FixedOnboarding(done: true, introPlayed: true, homeTipSeen: false),
+    );
+    p.real.read(appRouterProvider).go(Routes.settings);
+    await p.settle(tester);
+    await p.start(tester, PracticeFrom.settings);
+
+    unawaited(
+      p.run!.container.read(practiceEnderProvider).end(PracticeEnd.finish),
+    );
+    await _until(tester, p, () => p.run == null);
+    await p.settle(tester);
+
+    expect(find.byType(ReelsScreen), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.text('My first reel'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(
+      p.real.read(onboardingControllerProvider).value!.homeTipSeen,
+      isTrue,
+    );
+  });
+
+  testApp('end: the container and router are disposed after the swap frame; '
+      'the practice folder is gone', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final run = p.run!;
+    final db = run.container.read(appDatabaseProvider);
+
+    final ending = p.runner.end(PracticeEnd.skip);
+
+    // The app shows the real router at once...
+    expect(p.run, isNull);
+    // ...but the practice is still alive until that frame is drawn.
+    expect(run.container.read(practiceModeProvider), isTrue);
+    expect(
+      ChangeNotifier.debugAssertNotDisposed(run.router.routerDelegate),
+      isTrue,
+    );
+    await tester.pump();
+    expect(find.text('My first reel'), findsNothing);
+    expect(find.byType(ReelsScreen), findsOneWidget);
+    await p.waitFor(tester, ending);
+
+    expect(tester.takeException(), isNull);
+    expect(() => run.container.read(practiceModeProvider), throwsStateError);
+    expect(
+      () => ChangeNotifier.debugAssertNotDisposed(run.router.routerDelegate),
+      throwsFlutterError,
+    );
+    expect(p.practiceFolder.existsSync(), isFalse);
+    final afterClose = await tester.runAsync(() async {
+      try {
+        await db.customSelect('SELECT 1').get();
+        return 'open';
+      } on Object {
+        return 'closed';
+      }
+    });
+    expect(afterClose, 'closed');
+  });
+
+  testApp('end twice: one snack, one dispose', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    final logs = captureLogs();
+    await p.start(tester);
+
+    final first = p.runner.end(PracticeEnd.skip);
+    final second = p.runner.end(PracticeEnd.skip);
+    await p.waitFor(tester, Future.wait([first, second]));
+    await _until(tester, p, () => find.text(_closed).evaluate().isNotEmpty);
+
+    expect(find.text(_closed), findsOneWidget);
+    expect(
+      logs.where((r) => r.message.startsWith('The practice run ended')),
+      hasLength(1),
+    );
+    // No second snack waits behind the first.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.text(_closed), findsNothing);
+  });
+
+  testApp('start while a run is on: false, nothing new', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    final both = await tester.runAsync(
+      () => Future.wait([
+        p.runner.start(PracticeFrom.setup),
+        p.runner.start(PracticeFrom.settings),
+      ]),
+    );
+    await p.settle(tester);
+    expect(both, [true, false]);
+    final run = p.run!;
+    expect(run.from, PracticeFrom.setup);
+
+    expect(await p.start(tester, PracticeFrom.settings), isFalse);
+
+    expect(p.run, same(run));
+    expect(await _reelNames(tester, run.container), ['My first reel']);
+    expect(find.text('My first reel'), findsOneWidget);
+    expect(p.practiceFolder.listSync(), hasLength(practiceSamples.length));
+  });
+
+  testApp('a sample copy that fails: start is false; no folder, no container, '
+      'the real Home stays', (tester) async {
+    final p = await PracticeHarness.pump(tester, bundle: _BrokenBundle());
+    final logs = captureLogs();
+    await _realReel(tester, p, 'Goa');
+
+    expect(await p.start(tester), isFalse);
+
+    expect(p.run, isNull);
+    expect(p.practiceFolder.existsSync(), isFalse);
+    expect(find.byType(UncontrolledProviderScope), findsOneWidget);
+    expect(find.text('Goa'), findsOneWidget);
+    expect(find.text('My first reel'), findsNothing);
+    final warnings = [
+      for (final r in logs)
+        if (r.loggerName == 'practiceRun') r.message,
+    ];
+    expect(warnings, hasLength(1));
+    expect(warnings.single, contains('PracticeSamplesUnavailable'));
+    expect(warnings.single, isNot(contains('/')));
+    // And it can start once the samples are there again.
+  });
+
+  testApp('app start sweeps a leftover practice folder', (tester) async {
+    late File leftover;
+    late File sibling;
+    final p = await PracticeHarness.pump(
+      tester,
+      before: (cache) {
+        leftover = File('${cache.path}/practice/street.mp4')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('old run');
+        sibling = File('${cache.path}/other/keep.txt')
+          ..createSync(recursive: true)
+          ..writeAsStringSync('keep');
+      },
+    );
+    await _until(tester, p, () => !p.practiceFolder.existsSync());
+
+    expect(leftover.existsSync(), isFalse);
+    expect(p.practiceFolder.existsSync(), isFalse);
+    expect(sibling.readAsStringSync(), 'keep');
+  });
+
+  testApp('a push onto the real router during the guide shows after the guide '
+      'ends', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    final goa = await _realReel(tester, p, 'Goa');
+    await p.start(tester);
+
+    unawaited(p.real.read(appRouterProvider).push(Routes.reel(goa)));
+    await p.settle(tester);
+    expect(find.byType(ReelDetailScreen), findsNothing);
+    expect(find.text('My first reel'), findsOneWidget);
+
+    await p.end(tester, PracticeEnd.skip);
+
+    expect(find.byType(ReelDetailScreen), findsOneWidget);
+    expect(find.text('Goa'), findsWidgets);
+    expect(find.text('My first reel'), findsNothing);
+  });
+  testApp('the practice router: its two pages, and an unknown location or a '
+      'hand-off for no editor goes to Reels', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final router = p.run!.router;
+    String location() =>
+        router.routerDelegate.currentConfiguration.uri.toString();
+
+    router.go(Routes.practiceSendOf(EditorPick.vn));
+    await p.settle(tester);
+    expect(find.byType(PracticeHandoffScreen), findsOneWidget);
+    router.go(Routes.practiceDone);
+    await p.settle(tester);
+    expect(find.byType(PracticeDoneScreen), findsOneWidget);
+
+    router.go('${Routes.practiceSend}?editor=imovie');
+    await p.settle(tester);
+    expect(location(), Routes.reels);
+    router.go('/welcome');
+    await p.settle(tester);
+    expect(location(), Routes.reels);
+    expect(find.text('My first reel'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testApp('isolation: a practice run next to the real app reads and writes '
+      'nothing of the real database, and its end leaves no trace', (
+    tester,
+  ) async {
+    final log = StatementLog();
+    final p = await PracticeHarness.pump(tester, realLog: log);
+    await _realReel(tester, p, 'Goa');
+    await p.start(tester);
+    log.clear();
+    final mediaCalls = p.h.bridge.calls.length;
+
+    // What a practice run writes: Shooting mode, the samples in the reel
+    // (and their thumbnails), and a reel.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TtShootingModeCard),
+        matching: find.byType(TtSwitch),
+      ),
+    );
+    await p.settle(tester);
+    await p.putSamplesInReel(tester);
+    final practice = p.run!.container;
+    await tester.runAsync(
+      () => practice.read(reelsRepositoryProvider).create('Practice two'),
+    );
+    await p.settle(tester);
+
+    expect(log.writes, isEmpty, reason: 'a practice write reached the real db');
+    expect(log.selects, isEmpty, reason: 'the practice read the real db');
+    // The only real bridge calls are the read-only zone reads.
+    expect(
+      p.h.bridge.calls.sublist(mediaCalls).toSet().difference({
+        'currentZoneId',
+        'zoneOffsetsMs',
+      }),
+      isEmpty,
+    );
+
+    await p.end(tester, PracticeEnd.skip);
+    expect(await _reelNames(tester, p.real), ['Goa']);
+    final shooting = await tester.runAsync(
+      () => p.real.read(phoneStateRepositoryProvider).loadShooting(),
+    );
+    expect(shooting!.on, isFalse);
+    expect(p.practiceFolder.existsSync(), isFalse);
+  });
+}

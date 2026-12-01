@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/app/database_refresh.dart';
 import 'package:taketray/app/media_lifecycle.dart';
+import 'package:taketray/core/guarded.dart';
 import 'package:taketray/core/locale.dart';
 import 'package:taketray/data/background/background_sync.dart';
 import 'package:taketray/data/background/debug_evening.dart';
@@ -13,6 +14,10 @@ import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/data/repositories/settings_repository.dart';
 import 'package:taketray/features/editors/views/copy_result_opener.dart';
 import 'package:taketray/features/notifications/view_models/launch_actions.dart';
+import 'package:taketray/features/practice_guide/practice_samples.dart';
+import 'package:taketray/features/practice_guide/practice_scope.dart';
+import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/platform/background_bridge.dart';
@@ -37,6 +42,16 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// [DatabaseRefresh] wraps it all: on resume it re-reads the reels and
 /// their references, which the share screen's engine may have written
 /// (D-164).
+///
+/// While a practice run is on (D-219, R14-2), `MaterialApp.router` is given
+/// the run's router (its delegate, parser, information provider and back
+/// button dispatcher) instead of the real one, which stays alive underneath:
+/// anything pushed on it meanwhile shows when the run ends. The `builder`
+/// then puts the run's container ([UncontrolledProviderScope]), its silent
+/// messenger, the coach scope and the coach overlay's slot round the
+/// router; [LaunchActionsListener] and `CopyResultOpener` stay above, on the
+/// real container. Every start first deletes a `<cache>/practice/` that a
+/// killed run left behind (R14-18).
 ///
 /// The first frame is held until the onboarding flags are read (D-136): the
 /// system splash covers the read, so neither Reels nor the welcome shows
@@ -68,6 +83,9 @@ const Duration _firstFrameLimit = Duration(seconds: 2);
 // Flags and durations only (D-10).
 final Logger _startLog = Logger('appStart');
 
+// Error types only (D-10).
+final Logger _sweepLog = Logger('practiceSweep');
+
 class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
   late final OnboardingGate _onboarding;
 
@@ -78,6 +96,9 @@ class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
   @override
   void initState() {
     super.initState();
+    // First: before the media work, the thumbnail prune or a run reads the
+    // cache (R14-18).
+    unawaited(_sweepPractice());
     _holdFirstFrame();
     if (kDebugMode && _debugEveningInMinutes > 0) {
       unawaited(_setDebugEvening());
@@ -131,6 +152,14 @@ class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
     super.dispose();
   }
 
+  /// Deletes the sample copies of a run the app was killed in. The run's
+  /// memory database died with the process.
+  Future<void> _sweepPractice() =>
+      guarded(_sweepLog, 'Sweeping a practice folder', () async {
+        final cache = await ref.read(practiceCacheDirProvider.future);
+        await PracticeSampleFiles.sweep(cache);
+      });
+
   Future<void> _setDebugEvening() async {
     try {
       await applyDebugEvening(
@@ -147,18 +176,29 @@ class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
 
   @override
   Widget build(BuildContext context) {
+    final router = ref.watch(appRouterProvider);
+    final run = ref.watch(practiceRunnerProvider);
     return DatabaseRefresh(
       child: MediaLifecycle(
         child: MaterialApp.router(
           onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-          routerConfig: ref.watch(appRouterProvider),
+          routerConfig: run == null ? router : null,
+          routerDelegate: run?.router.routerDelegate,
+          routeInformationParser: run?.router.routeInformationParser,
+          routeInformationProvider: run?.router.routeInformationProvider,
+          backButtonDispatcher: run?.back,
           // The one root messenger, so a snack outlives its screen (D-85).
           scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           localeListResolutionCallback: resolvePhoneLocale,
-          builder: (context, child) =>
-              LaunchActionsListener(child: CopyResultOpener(child: child!)),
+          builder: (context, child) => LaunchActionsListener(
+            child: CopyResultOpener(
+              child: run == null
+                  ? child!
+                  : _PracticeScope(run: run, child: child!),
+            ),
+          ),
           theme: TakeTrayTheme.light(),
           darkTheme: TakeTrayTheme.dark(),
           debugShowCheckedModeBanner: false,
@@ -166,6 +206,30 @@ class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
       ),
     );
   }
+}
+
+/// What a practice run puts round the router (D-219): its own container,
+/// its silent messenger (no snack shows in practice), the coach scope its
+/// lit controls register with, and the coach overlay's slot, a sibling
+/// painted above the router: over the practice's pages, sheets and dialogs,
+/// never round them (the glass rule).
+class _PracticeScope extends StatelessWidget {
+  const new({required this.run, required this.child});
+
+  final PracticeRun run;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => UncontrolledProviderScope(
+    container: run.container,
+    child: PracticeSilentMessenger(
+      key: run.messengerKey,
+      child: TtCoachScope(
+        targets: run.targets,
+        child: Stack(children: [child, const PracticeCoachSlot()]),
+      ),
+    ),
+  );
 }
 
 // Error types only (D-10).
