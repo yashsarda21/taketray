@@ -132,6 +132,9 @@ GoRouter routerOf(WidgetTester tester) =>
 /// [use24Hour] is the phone's 24-hour setting. [locale] is the phone's
 /// language and region (English, United States, when null).
 ///
+/// With [coach], the app is under a `TtCoachScope` of those targets, above the
+/// navigator, as the practice run puts it (D-220).
+///
 /// The midnight tick (`localDayProvider`) never fires, unless [midnightTick]
 /// is true. Then the container is disposed as soon as the tree is taken down,
 /// so the tick's timer is cancelled before the test binding looks for pending
@@ -154,6 +157,7 @@ Future<ProviderContainer> pumpScreen(
   bool copyScreens = false,
   bool inShell = false,
   String? location,
+  TtCoachTargets? coach,
 }) async {
   tester.view.physicalSize = size * devicePixelRatio;
   tester.view.devicePixelRatio = devicePixelRatio;
@@ -364,7 +368,11 @@ Future<ProviderContainer> pumpScreen(
               disableAnimations: !animations,
               alwaysUse24HourFormat: use24Hour,
             ),
-            child: app!,
+            // The practice run's coach scope sits above the navigator, so a
+            // sheet or dialog pushed on it registers its targets too.
+            child: coach == null
+                ? app!
+                : TtCoachScope(targets: coach, child: app!),
           ),
         ),
       ),

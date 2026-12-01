@@ -16,11 +16,15 @@ import 'package:taketray/features/editors/view_models/editor_choices.dart';
 import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/editor_missing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_sheet.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../support/accessibility.dart';
+import '../../support/characterizations.dart';
+import '../../support/coach_targets.dart';
 import '../../support/lifecycle_steps.dart';
 import '../../support/pump_screen.dart';
 import '../../support/reel_videos.dart';
@@ -98,6 +102,7 @@ void main() {
     Brightness brightness = Brightness.light,
     List<Override> extraOverrides = const [],
     bool settleOpening = true,
+    TtCoachTargets? targets,
   }) async {
     await pumpScreen(
       tester,
@@ -127,6 +132,7 @@ void main() {
       brightness: brightness,
       settle: false,
       location: Routes.reel(reel.id),
+      coach: targets,
     );
     await settleApp(tester);
     await tester.tap(find.text('Open the sheet'));
@@ -188,6 +194,232 @@ void main() {
 
   EditSessionsRepository sessions() =>
       h.container.read(editSessionsRepositoryProvider);
+
+  group('the lit list and the practice seam (D-220)', () {
+    /// The hand-offs the practice run was asked for.
+    late List<EditorPick> handOffs;
+    late TtCoachTargets targets;
+
+    setUp(() {
+      handOffs = [];
+      targets = TtCoachTargets();
+      // Nothing may reach the phone from a practice run.
+      h.editors.allow({'sendTo', 'copyFolderNames', 'shareWithChooser'});
+    });
+    tearDown(() => targets.dispose());
+
+    /// A practice run's two seams over the harness's overrides.
+    List<Override> practice() => [
+      practiceModeProvider.overrideWithValue(true),
+      practiceHandOffProvider.overrideWithValue(handOffs.add),
+    ];
+
+    /// The rows' bounds together.
+    Rect rowsRect(WidgetTester tester) => tester
+        .getRect(row('CapCut'))
+        .expandToInclude(tester.getRect(row('Other app…')));
+
+    testApp('editor sheet: editorList registers the rows; proxy items in row '
+        'order, an uninstalled one disabled', (tester) async {
+      h.editors.installed = {_capcut: false, _edits: true, _vn: true};
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, allClips: true, targets: targets);
+
+      final lit = litOf(tester, targets, PracticeTargets.editorList);
+      // The rows and nothing else: not Choose clips instead, not the note.
+      expect(lit.rect, rowsRect(tester));
+      expect(
+        lit.rect.top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.text('Choose clips instead')).bottom,
+        ),
+      );
+      expect(lit.radius, 0);
+      final items = lit.proxy!.items;
+      expect(
+        [for (final i in items) i.label],
+        [
+          'CapCut, not installed',
+          'Instagram Edits, Gets your original clips',
+          'VN, Makes temporary copies · 900\u00a0MB',
+          "Other app…, Opens Android's share menu",
+        ],
+      );
+      expect([for (final i in items) i.enabled], [false, true, true, true]);
+      expect(
+        [for (final i in items) i.onActivate == null],
+        [true, false, false, false],
+      );
+      // The rows split the group's height evenly, top to bottom.
+      expect(tester.getRect(row('CapCut')).top, lit.rect.top);
+      expect(tester.getRect(row('Other app…')).bottom, lit.rect.bottom);
+    });
+
+    testApp('editor sheet: the group follows the rows when one was used last '
+        '(its pill reads in the proxy, and it is first)', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      await storeLastEditor(tester, EditorPick.vn);
+      await openSheet(tester, goa, ids, targets: targets);
+
+      final items = litOf(
+        tester,
+        targets,
+        PracticeTargets.editorList,
+      ).proxy!.items;
+      expect(items.first.label, startsWith('VN, last used.'));
+      expect(rowOrder(tester), ['vn', 'capcut', 'edits', 'other']);
+      expect(items.map((i) => i.label.split(',').first), [
+        'VN',
+        'CapCut',
+        'Instagram Edits',
+        'Other app…',
+      ]);
+    });
+
+    testApp('editor sheet in practice: CapCut → the hand-off gets capcut; '
+        'nothing sent, no lastEditor, no question, practiced', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, extraOverrides: practice());
+
+      await tapRow(tester, 'CapCut');
+
+      expect(handOffs, [EditorPick.capcut]);
+      expect(outcomes, [EditorSheetOutcome.practiced]);
+      expect(outcomes.single.isPicked, isFalse);
+      // Nothing went to the phone, and nothing was written.
+      expect(h.editors.sent, isEmpty);
+      expect(h.editors.chooserShares, isEmpty);
+      expect(await storedLastEditor(tester), isNull);
+      expect(await real(tester, () => sessions().sessionOf(goa.id)), isNull);
+      expect(pendingOffer(tester), isNull);
+      expect(find.byType(TtSnack), findsNothing);
+      expect(find.byType(TtSheet), findsNothing);
+      expect(find.text(_hostMarker), findsOneWidget);
+    });
+
+    testApp('editor sheet in practice: Instagram Edits → the hand-off gets '
+        'edits', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, extraOverrides: practice());
+
+      await tapRow(tester, 'Instagram Edits');
+
+      expect(handOffs, [EditorPick.edits]);
+      expect(outcomes, [EditorSheetOutcome.practiced]);
+      expect(h.editors.sent, isEmpty);
+      expect(await storedLastEditor(tester), isNull);
+    });
+
+    for (final (title, pick) in [
+      ('VN', EditorPick.vn),
+      ('Other app…', EditorPick.other),
+    ]) {
+      testApp('editor sheet in practice: $title → its hand-off; no route '
+          'pushed, no share', (tester) async {
+        final (goa, ids) = await twoClips(tester);
+        await openSheet(tester, goa, ids, extraOverrides: practice());
+
+        await tapRow(tester, title);
+
+        expect(handOffs, [pick]);
+        expect(outcomes, [EditorSheetOutcome.practiced]);
+        expect(find.textContaining('the space check of reel'), findsNothing);
+        expect(h.editors.chooserShares, isEmpty);
+        expect(h.editors.sent, isEmpty);
+        expect(await storedLastEditor(tester), isNull);
+        expect(find.byType(TtSnack), findsNothing);
+        expect(pendingOffer(tester), isNull);
+        expect(find.byType(TtSheet), findsNothing);
+      });
+    }
+
+    testApp('editor sheet in practice: an uninstalled row does nothing', (
+      tester,
+    ) async {
+      h.editors.installed = {_capcut: false, _edits: true, _vn: true};
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, extraOverrides: practice());
+
+      await tester.tap(row('CapCut'));
+      await settleApp(tester);
+
+      expect(handOffs, isEmpty);
+      expect(outcomes, isEmpty);
+      expect(find.byType(TtSheet), findsOneWidget);
+    });
+
+    testApp('editor sheet in practice: no editor installed → Other app… '
+        'still works', (tester) async {
+      // R14-14: step 6 can always finish.
+      h.editors.installed = {_capcut: false, _edits: false, _vn: false};
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(
+        tester,
+        goa,
+        ids,
+        extraOverrides: practice(),
+        targets: targets,
+      );
+
+      final other = tester.widget<TtListRow>(row('Other app…'));
+      expect(other.off, isFalse);
+      expect(other.onTap, isNotNull);
+      final items = litOf(
+        tester,
+        targets,
+        PracticeTargets.editorList,
+      ).proxy!.items;
+      expect([for (final i in items) i.enabled], [false, false, false, true]);
+
+      await tapRow(tester, 'Other app…');
+
+      expect(handOffs, [EditorPick.other]);
+      expect(outcomes, [EditorSheetOutcome.practiced]);
+    });
+
+    testApp('editor sheet in practice: Choose clips instead is unchanged', (
+      tester,
+    ) async {
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(
+        tester,
+        goa,
+        ids,
+        allClips: true,
+        extraOverrides: practice(),
+      );
+
+      await tester.tap(find.text('Choose clips instead'));
+      await settleApp(tester);
+
+      expect(outcomes, [EditorSheetOutcome.chooseInstead]);
+      expect(handOffs, isEmpty);
+    });
+
+    testApp('editor sheet outside practice: every row behaves as before '
+        '(characterization)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, allClips: true);
+
+      expectCharacter(
+        'the sheet',
+        characterOf(tester, find.byType(TtSheet)),
+        editorSheetBefore,
+      );
+      expect(rowOrder(tester), ['capcut', 'edits', 'vn', 'other']);
+
+      // CapCut: sent, remembered, asked about.
+      await tapRow(tester, 'CapCut');
+      expect(h.editors.sent, hasLength(1));
+      expect(outcomes, [EditorSheetOutcome.sent]);
+      expect(await storedLastEditor(tester), EditorPick.capcut);
+      expect(pendingOffer(tester), isNotNull);
+      expect(find.text('Sent 2 clips to CapCut'), findsOneWidget);
+      await flushOffer(tester);
+      semantics.dispose();
+    });
+  });
 
   group('the sheet', () {
     testApp('the title, the length, the four rows and what each does', (

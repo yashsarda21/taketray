@@ -17,6 +17,7 @@ import 'package:taketray/features/editors/view_models/copy_job_controller.dart';
 import 'package:taketray/features/editors/views/done_editing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_sheet.dart';
 import 'package:taketray/features/media_access/views/media_access_banner.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/view_models/reel_selection.dart';
@@ -552,10 +553,19 @@ class _ReelDetailScreenState extends ConsumerState<ReelDetailScreen> {
               PositionedDirectional(
                 end: tt.spacing.gutter,
                 bottom: TtNavPill.fabBottom(context),
-                child: TtFab(
-                  label: l10n.reelEditVideo,
-                  icon: Symbols.movie_edit_rounded,
-                  onPressed: () => unawaited(_openEditorSheet()),
+                // The practice guide lights Edit video (step 6, D-220).
+                child: TtCoachTarget(
+                  id: PracticeTargets.editVideo,
+                  radius: TtMetrics.fabHeight / 2,
+                  proxy: TtCoachProxy(
+                    label: l10n.reelEditVideo,
+                    onActivate: () => unawaited(_openEditorSheet()),
+                  ),
+                  child: TtFab(
+                    label: l10n.reelEditVideo,
+                    icon: Symbols.movie_edit_rounded,
+                    onPressed: () => unawaited(_openEditorSheet()),
+                  ),
                 ),
               ),
           ],

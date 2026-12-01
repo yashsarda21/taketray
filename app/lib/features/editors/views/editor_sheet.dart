@@ -14,6 +14,8 @@ import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/editor_missing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/editors/views/open_share.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
 import 'package:taketray/features/reels/views/sheet_failure.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
@@ -72,6 +74,18 @@ class _ChooseInstead extends _Chosen {
   EditorPick? get pick => null;
 }
 
+/// A practice run's tap on a row (D-220): the row for the hand-off page, and
+/// nothing to remember (`lastEditor` stays as it was).
+class _Practiced extends _Chosen {
+  const _Practiced(this.row);
+
+  /// The row that was tapped.
+  final EditorPick row;
+
+  @override
+  EditorPick? get pick => null;
+}
+
 /// How the editor sheet ended (D-189). The caller decides what comes next:
 /// the sheet itself no longer leaves any route.
 enum EditorSheetOutcome {
@@ -92,6 +106,10 @@ enum EditorSheetOutcome {
   /// Choose clips instead: nothing was sent or stored; the caller starts
   /// choosing clips.
   chooseInstead,
+
+  /// A practice run (D-220): the row went to the guide's hand-off page, and
+  /// nothing was sent, shared, stored or asked. Not a pick.
+  practiced,
 }
 
 /// Whether an editor was picked.
@@ -103,7 +121,9 @@ extension EditorSheetOutcomePicked on EditorSheetOutcome {
     EditorSheetOutcome.sent ||
     EditorSheetOutcome.openedVn ||
     EditorSheetOutcome.shared => true,
-    EditorSheetOutcome.dismissed || EditorSheetOutcome.chooseInstead => false,
+    EditorSheetOutcome.dismissed ||
+    EditorSheetOutcome.chooseInstead ||
+    EditorSheetOutcome.practiced => false,
   };
 }
 
@@ -174,6 +194,8 @@ Future<EditorSheetOutcome> showEditorSheet(
   final container = ProviderScope.containerOf(context, listen: false);
   final snacks = ReelSnacks.of(context);
   final navigator = Navigator.of(context, rootNavigator: true);
+  // Non-null only in a practice run (R14-5).
+  final handOff = container.read(practiceHandOffProvider);
 
   // Read before the sheet shows, so its first frame already has the editor
   // used last first and no row moves under a finger (a few milliseconds).
@@ -188,9 +210,16 @@ Future<EditorSheetOutcome> showEditorSheet(
       allClips: allClips,
       photoCount: photoCount,
       lastEditor: last,
+      practice: handOff != null,
     ),
   );
   if (chosen == null) return EditorSheetOutcome.dismissed;
+  // A practice run goes to the hand-off page, before anything is sent,
+  // shared, routed, stored or asked (R14-5, D-220).
+  if (chosen case _Practiced(:final row)) {
+    handOff?.call(row);
+    return EditorSheetOutcome.practiced;
+  }
   final pick = chosen.pick;
   // Not awaited: the hand-off never waits for a write.
   if (pick != null) unawaited(_rememberPick(container, pick));
@@ -209,6 +238,9 @@ Future<EditorSheetOutcome> showEditorSheet(
         photoCount: photoCount,
       );
       return EditorSheetOutcome.shared;
+    case _Practiced():
+      // Handled above, before anything else.
+      return EditorSheetOutcome.practiced;
     case _Sent(:final editor, :final outcome):
       // A photo copy that did not start, or photos an old edit cannot take,
       // are words to read, not a Sent: no icon.
@@ -307,6 +339,7 @@ class _EditorSheet extends ConsumerStatefulWidget {
     required this.allClips,
     required this.photoCount,
     required this.lastEditor,
+    required this.practice,
   });
 
   final int reelId;
@@ -317,6 +350,10 @@ class _EditorSheet extends ConsumerStatefulWidget {
 
   /// The row used last, read before the sheet opened; null for none.
   final EditorPick? lastEditor;
+
+  /// Whether this is a practice run: a row closes the sheet for the
+  /// hand-off page and sends nothing (R14-5).
+  final bool practice;
 
   /// Whether the clips are the reel's whole list (see [showEditorSheet]).
   final bool allClips;
@@ -371,6 +408,10 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
       _failed = null;
       _failedForMissing = false;
     });
+    if (widget.practice) {
+      navigator.pop(_Practiced(editorPickOf(editor)));
+      return;
+    }
     switch (editor) {
       case null:
         navigator.pop(const _OpenShare());
@@ -468,7 +509,8 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
     final failed = _failed;
     final order = editorRows(widget.lastEditor, choices);
 
-    Widget row(EditorApp? editor) {
+    // A row, and what the practice guide's proxy says and does for it.
+    ({Widget view, TtCoachProxy proxy}) row(EditorApp? editor) {
       final choice = editor == null
           ? null
           : choices.firstWhere((c) => c.editor == editor);
@@ -481,32 +523,49 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
         EditorApp.vn => l10n.editorMakesCopies(byteSizeText(l10n, bytes)),
         _ => l10n.editorGetsOriginals,
       };
-      return TtListRow(
-        key: ValueKey<String>('editor-row-${editor?.name ?? 'other'}'),
-        tall: true,
-        title: name,
-        titleTag: lastUsed ? l10n.editorLastUsed : null,
-        subtitle: subtitle,
-        leading: editor == null
-            ? const TtRowIcon(icon: Symbols.apps_rounded)
-            : TtAppIcon(
-                png: choice?.icon,
-                fallbackLetters: switch (editor) {
-                  EditorApp.capcut => 'C',
-                  EditorApp.edits => 'E',
-                  EditorApp.vn => 'VN',
-                },
-              ),
-        trailing: installed ? const Icon(Symbols.chevron_right_rounded) : null,
-        off: !installed,
-        semanticLabel: !installed
-            ? l10n.editorNotInstalledSemantics(name)
-            : lastUsed
-            ? l10n.editorLastUsedSemantics(name, subtitle)
-            : null,
-        onTap: installed ? () => unawaited(_choose(editor)) : null,
+      final semanticLabel = !installed
+          ? l10n.editorNotInstalledSemantics(name)
+          : lastUsed
+          ? l10n.editorLastUsedSemantics(name, subtitle)
+          : null;
+      final onTap = installed ? () => unawaited(_choose(editor)) : null;
+      return (
+        view: TtListRow(
+          key: ValueKey<String>('editor-row-${editor?.name ?? 'other'}'),
+          tall: true,
+          title: name,
+          titleTag: lastUsed ? l10n.editorLastUsed : null,
+          subtitle: subtitle,
+          leading: editor == null
+              ? const TtRowIcon(icon: Symbols.apps_rounded)
+              : TtAppIcon(
+                  png: choice?.icon,
+                  fallbackLetters: switch (editor) {
+                    EditorApp.capcut => 'C',
+                    EditorApp.edits => 'E',
+                    EditorApp.vn => 'VN',
+                  },
+                ),
+          trailing: installed
+              ? const Icon(Symbols.chevron_right_rounded)
+              : null,
+          off: !installed,
+          semanticLabel: semanticLabel,
+          onTap: onTap,
+        ),
+        proxy: TtCoachProxy(
+          label: semanticLabel ?? '$name, $subtitle',
+          enabled: installed,
+          onActivate: onTap,
+        ),
       );
     }
+
+    final rows = [for (final pick in order.rows) row(pick.app)];
+    // The practice guide lights the rows as one group (step 6, D-220): they
+    // share one box then. Without a guide they stay the list's own children,
+    // so the list reads (its item count, TalkBack) and lays out as before.
+    final coached = TtCoachScope.maybeOf(context) != null;
 
     return PopScope(
       // A send is running: the sheet stays until it has an answer.
@@ -551,7 +610,17 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
                   ),
                 ),
               ),
-            for (final pick in order.rows) row(pick.app),
+            if (coached)
+              TtCoachTarget(
+                id: PracticeTargets.editorList,
+                proxy: TtCoachProxy(
+                  label: _title(l10n),
+                  items: [for (final r in rows) r.proxy],
+                ),
+                child: Column(children: [for (final r in rows) r.view]),
+              )
+            else
+              for (final r in rows) r.view,
             if (anyMissing)
               Padding(
                 padding: EdgeInsets.fromLTRB(

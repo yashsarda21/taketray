@@ -6,6 +6,7 @@ import 'package:taketray/domain/models/reel_summary.dart';
 import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/notifications/views/still_shooting_dialog.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/home_controller.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/view_models/reel_filters.dart';
@@ -405,7 +406,7 @@ class _ReelCard extends StatelessWidget {
         references,
       );
     }
-    return TtReelCard(
+    final card = TtReelCard(
       name: reel.name,
       status: statusKindOf(reel.status),
       statusLabel: status,
@@ -431,6 +432,17 @@ class _ReelCard extends StatelessWidget {
       ],
       semanticLabel: semanticLabel,
       onTap: () => onOpen(reel.id),
+    );
+    // The practice guide lights a reel's card (step 7); the id carries the
+    // reel's, so two cards never share one (R14-13, D-220).
+    return TtCoachTarget(
+      id: PracticeTargets.reelCard(reel.id),
+      radius: TtMetrics.reelCardRadius,
+      proxy: TtCoachProxy(
+        label: semanticLabel,
+        onActivate: () => onOpen(reel.id),
+      ),
+      child: card,
     );
   }
 }

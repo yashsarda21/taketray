@@ -13,6 +13,7 @@ import 'package:taketray/domain/models/reel_summary.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail_image.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/home_controller.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/view_models/reel_filters.dart';
@@ -23,7 +24,9 @@ import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../../support/accessibility.dart';
+import '../../../support/characterizations.dart';
 import '../../../support/clips.dart';
+import '../../../support/coach_targets.dart';
 import '../../../support/fixed_clock.dart';
 import '../../../support/fixed_onboarding.dart';
 import '../../../support/pump_screen.dart';
@@ -74,11 +77,14 @@ Future<FakeShooting> pumpHome(
   Map<int, EditorApp> editors = const {},
   Map<int, int> referenceCounts = const {},
   List<ReferenceGroup> references = const [],
+  TtCoachTargets? targets,
 }) async {
   final fakeShooting = FakeShooting(shooting, cameraOpens: cameraOpens);
   await pumpScreen(
     tester,
-    const ReelsScreen(),
+    targets == null
+        ? const ReelsScreen()
+        : coachScope(targets, const ReelsScreen()),
     overrides: <Override>[
       reelSummariesProvider.overrideWith(
         (ref) => reels == null ? const Stream.empty() : Stream.value(reels),
@@ -218,6 +224,74 @@ Future<void> expectHomeAccessible(WidgetTester tester) async {
 }
 
 void main() {
+  group('the lit controls (D-220)', () {
+    List<ReelSummary> three() => [
+      testSummary(5, name: 'London Food', clipCount: 3, cover: testClip(1)),
+      testSummary(
+        4,
+        name: 'Day 1 Vlog',
+        status: ReelStatus.ready,
+        clipCount: 1,
+      ),
+      testSummary(3, name: 'Goa', status: ReelStatus.published, clipCount: 12),
+    ];
+
+    Finder cardOf(String name) =>
+        find.ancestor(of: find.text(name), matching: find.byType(TtReelCard));
+
+    testWidgets('reels: each card registers as guide.reelCard.<id>; three '
+        'reels build (unique keys)', (tester) async {
+      final targets = TtCoachTargets();
+      addTearDown(targets.dispose);
+      await pumpHome(tester, reels: three(), targets: targets);
+
+      expect(tester.takeException(), isNull);
+      final rects = <Rect>{};
+      for (final (id, name) in [
+        (5, 'London Food'),
+        (4, 'Day 1 Vlog'),
+        (3, 'Goa'),
+      ]) {
+        final lit = litOf(tester, targets, PracticeTargets.reelCard(id));
+        expect(lit.rect, tester.getRect(cardOf(name)), reason: name);
+        expect(lit.radius, TtMetrics.reelCardRadius);
+        expect(lit.proxy?.label, contains(name));
+        rects.add(lit.rect);
+      }
+      // One rect for each: no two reels share a target.
+      expect(rects, hasLength(3));
+      // The Shooting mode card on this screen registers too.
+      expect(
+        litTarget(tester, targets, PracticeTargets.shootingSwitch),
+        isNotNull,
+      );
+      expect(litTarget(tester, targets, PracticeTargets.reelCard(99)), isNull);
+
+      // A double-tap on the proxy opens the reel, as a tap on the card does.
+      litOf(tester, targets, PracticeTargets.reelCard(3)).proxy!.onActivate!();
+      await tester.pumpAndSettle();
+      expect(find.text(reelRouteMarker(3)), findsOneWidget);
+    });
+
+    testWidgets('outside the practice run a reel card reads and sits as it '
+        'always did (characterization)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpHome(tester, reels: three());
+
+      expectCharacter(
+        'London Food',
+        characterOf(tester, cardOf('London Food')),
+        londonFoodCardBefore,
+      );
+      expectCharacter(
+        'Day 1 Vlog',
+        characterOf(tester, cardOf('Day 1 Vlog')),
+        day1VlogCardBefore,
+      );
+      semantics.dispose();
+    });
+  });
+
   group('the header', () {
     for (final (name, reels) in [
       ('no reels', const <ReelSummary>[]),

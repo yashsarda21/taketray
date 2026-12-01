@@ -3738,3 +3738,39 @@ A log of the meaningful decisions behind TakeTray: what we chose, why, and what 
   - Two `AppDatabase` instances live while a run is on, on purpose; drift's debug-only warning about it may print once in a debug build.
   - Task 8 reads `practiceHandOffProvider` in the editor sheet; Task 9 replaces `PracticeCoachSlot` with the overlay and wires the beats; Task 10 starts runs from the start card and Settings and adds `practiceGuideOffered` to `PracticeOnboarding`; Task 11 adds the byte-identical database test.
   - No schema, Pigeon, dependency or permission change.
+
+### D-220 · Phase 14: the lit controls sit on the person's real screens as inert targets; the practice run switches off the chip's long-press and sends every editor row to the hand-off page
+- Date: 2026-12-01 · Phase: 14 · Task: 8 · Builds D-211 (the lit controls, point 2 of the beats; the editor step) · Rulings: R14-4, R14-5, R14-13, R14-14 · Code: `app/lib/features/shooting_mode/views/shooting_mode_section.dart`, `shell/views/app_shell.dart`, `reels/views/reels_screen.dart`, `reels/views/reel_detail_screen.dart`, `tagging/views/to_tag_screen.dart`, `tagging/views/tag_player_screen.dart`, `tagging/views/tag_done_view.dart`, `editors/views/editor_sheet.dart` (`EditorSheetOutcome.practiced`) · Tests: the seven screen tests (`shooting_mode_section_test.dart`, `app_shell_test.dart`, `reels_screen_test.dart`, `to_tag_screen_test.dart`, `tag_player_screen_test.dart`, `reel_detail_screen_test.dart`, `editor_sheet_test.dart`), `app/test/support/coach_targets.dart` (`litOf`, `semanticsOf`, `characterOf`, `expectCharacter`) and `characterizations.dart` (what the real screens read and how they sit, recorded before this task)
+- Decision:
+  1. **The targets** (every id is a `PracticeTargets` key; every proxy is the control's own label, role and state, and its `onActivate` is the control's own callback). The overlay finds a target's rect with `TtCoachTargets.find(id, overlayBox)`, in the overlay's space, so Task 9 can scroll a target into view (D-216's advice) from that rect; the targets expose nothing else.
+
+     | Id | The control | Light | Radius | Proxy |
+     |---|---|---|---|---|
+     | `guide.shootingSwitch` | the Shooting mode card's switch (`TtShootingModeCard.switchCoachId`) | tap | half the 48 dp target | "Shooting mode", toggled, flips Shooting mode |
+     | `guide.shootingCard` | the whole card, in `ShootingModeSection` (inside the tip's highlight) | look | `shootingCardRadius` | "Shooting mode, on" / "off", no action |
+     | `guide.toTagTab` | the To tag item of the nav pill (`TtNavItem.coachId`) | tap | `navItemRadius` | "To tag" (with the badge's words), goes to To tag |
+     | `guide.reelCard.<id>` | one reel's card on Home | tap | `reelCardRadius` | the card's own label, opens the reel |
+     | `guide.startTagging` | the To tag FAB | tap | `fabHeight / 2` | "Start tagging", opens the player |
+     | `guide.reelChip.<id>` | one reel's chip in the player's dock | tap | `reelChipRadius` | the chip's own label (it reads the reel's name), tags into the reel (toggles it in Pick several) |
+     | `guide.skip` | the rail's Skip | tap | `railButtonRadius` | "Skip this clip", skips |
+     | `guide.seeReels` | All done's main button (`TtTagDone.primaryCoachId`) | tap | half the large button | "See your reels", goes to Reels |
+     | `guide.editVideo` | the reel page's FAB | tap | `fabHeight / 2` | "Edit video", opens the editor sheet |
+     | `guide.editorList` | the editor sheet's four rows, as one group | group | 0 | one item per row in the sheet's order, each with the row's own label ("CapCut, not installed", "VN, last used. …"), an uninstalled row `enabled: false` with no action; Other app… always enabled |
+
+     "Choose clips instead" and the note about greyed-out editors are outside the group.
+  2. **Outside a guide nothing changes.** With no `TtCoachScope` a `TtCoachTarget` is a `KeyedSubtree` and registers nowhere. The characterization tests were written first, on the code as it was, and record each real screen's layout and what TalkBack finds (the label, flags, actions, bounds and a list's child count of every named node in the control's bounds, in `characterizations.dart`); they stay green, and the existing goldens of these screens (home, To tag, tag player, reel page, editors) are unchanged.
+  3. **The editor list is wrapped only in a guide.** The four rows are children of a shrink-wrapped `ListView`, and the sheet's list reports its child count to TalkBack. One target must be one box, so in a guide the rows go into a `Column` inside the target; with no guide they stay the list's own children, exactly as before (the characterization records `children=6`; a mutant that always wraps them fails it).
+  4. **R14-13, the keys carry the reel id.** `guide.reelChip.<id>` and `guide.reelCard.<id>`: with one key for every chip, the targets would collide and the overlay would light the last reel's chip. The chip's own `ValueKey(id)` moves to the outer target (the inner chip keeps it), so the dock's chips are matched by reel as before. The dock's measuring copy (`oneRow`) registers nothing, or the overlay could find it.
+  5. **R14-4, the long-press.** Pointers inside the hole reach the control, so the reel chip's long-press (Pick several) is switched off while `practiceModeProvider` is true (`onLongPress` null). A long-press then ends as a tap on the chip. No other lit control has a long-press (Home's card, Start tagging, Skip, the nav pill and the switch have none). The Pick several button and the real app's long-press are unchanged.
+  6. **R14-5, the editor seam.** `showEditorSheet` reads `practiceHandOffProvider` before the sheet opens. When it is non-null a row tap pops the sheet with `_Practiced(row)` before any send, share or VN route, and `showEditorSheet` calls the hand-off with the row and returns `EditorSheetOutcome.practiced` (`isPicked` false): nothing is sent or shared, no route is pushed, `lastEditor` is not stored, no Ready question is armed and no snack is shown. An uninstalled row has no `onTap`, so it does nothing, as today. Choose clips instead is unchanged. `open_share.dart` and `open_camera.dart` need no change (Open camera is never lit); the practice bridges refuse every launch as a second wall (D-219).
+  7. **R14-14.** Other app… is never greyed out (it has no installed state), so with no editor installed the group's only enabled row is Other app… and step 6 can always finish. The hand-off page then shows the share copy.
+- Why: the guide lights the person's real controls, so the real screens must be able to name them, and nothing may change for a person who never starts a guide. Keeping the seams to one place per behaviour (the chip's long-press, the sheet's row) keeps the practice code out of the screens.
+- Alternatives considered:
+  - **Registering a target only while a guide runs (a flag on each screen):** every screen would know about the guide, and a mistake would show only inside it. A target that is a `KeyedSubtree` without a scope costs one widget and is the same code in both worlds.
+  - **Wrapping the editor rows in a `Column` always:** simpler, but it changes the list's child count that TalkBack reads (the characterization catches it).
+  - **A coach scope's hook to scroll a target into view:** not built; Task 9 reads the rect.
+- Consequences:
+  - No schema, dependency, permission or string change.
+  - While a snack is shown the FAB is drawn lifted (a paint-time shift on its own transform) and its target reports the place it would have without the lift; the practice shows no snack.
+  - Task 9 wires the beats to these ids; Task 12's Patrol finds the controls by the same keys.
+

@@ -16,6 +16,8 @@ import 'package:taketray/domain/models/reel_summary.dart';
 import 'package:taketray/domain/rules/tag_queue.dart';
 import 'package:taketray/features/clips/widgets/clip_scrubber.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/clip_player.dart';
 import 'package:taketray/features/reels/view_models/home_controller.dart';
 import 'package:taketray/features/reels/views/open_once.dart';
@@ -843,6 +845,8 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
     final multi = state.multi;
     final shown = dockReels(all, multi: multi, picked: state.picked);
     final long = (clip?.fingerprint.durationMs ?? 0) > _longClipMs;
+    // In a practice run (the guide's own container), never otherwise.
+    final practice = ref.read(practiceModeProvider);
 
     Widget chip(ReelSummary summary) {
       final id = summary.reel.id;
@@ -851,7 +855,7 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
       // never shows on another clip.
       final held = state.confirmingReelId == id;
       final picked = multi && state.picked.contains(id);
-      return TtReelChip(
+      final view = TtReelChip(
         key: ValueKey(id),
         name: name,
         countText: l10n.reelCardClips(summary.clipCount),
@@ -875,7 +879,29 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
         onTap: multi
             ? () => controller.togglePick(id)
             : () => unawaited(_tapReel(id)),
-        onLongPress: multi ? null : () => controller.longPressReel(id),
+        // Pick several is the one gesture in a lit hole that would do
+        // something else, so the guide switches it off (R14-4, D-220).
+        onLongPress: multi || practice
+            ? null
+            : () => controller.longPressReel(id),
+      );
+      // The practice guide lights a reel's chip (step 5); the id carries the
+      // reel's, so two chips never share one (R14-13). The measuring copy
+      // of the dock registers nothing.
+      if (oneRow) return view;
+      return TtCoachTarget(
+        key: ValueKey(id),
+        id: PracticeTargets.reelChip(id),
+        radius: TtMetrics.reelChipRadius,
+        proxy: TtCoachProxy(
+          label: multi
+              ? l10n.tagChipPickSemantics(name, summary.clipCount)
+              : l10n.tagChipSemantics(name, summary.clipCount),
+          onActivate: multi
+              ? () => controller.togglePick(id)
+              : () => unawaited(_tapReel(id)),
+        ),
+        child: view,
       );
     }
 
@@ -970,6 +996,7 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
           if (summary.reel.id == id) summary.reel.name,
     ];
     final names = repeat.join(', ');
+    void skip() => unawaited(_act(controller.skip));
     final buttons = Flex(
       direction: row ? Axis.horizontal : Axis.vertical,
       mainAxisSize: MainAxisSize.min,
@@ -979,11 +1006,20 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
         _ReportSize(
           onSize: _skipLaidOut,
           natural: true,
-          child: TtRailButton(
-            icon: Symbols.redo_rounded,
-            label: l10n.tagPlayerSkip,
-            semanticLabel: l10n.tagPlayerSkipSemantics,
-            onPressed: () => unawaited(_act(controller.skip)),
+          // The practice guide lights Skip (step 5, D-220).
+          child: TtCoachTarget(
+            id: PracticeTargets.skip,
+            radius: TtMetrics.railButtonRadius,
+            proxy: TtCoachProxy(
+              label: l10n.tagPlayerSkipSemantics,
+              onActivate: skip,
+            ),
+            child: TtRailButton(
+              icon: Symbols.redo_rounded,
+              label: l10n.tagPlayerSkip,
+              semanticLabel: l10n.tagPlayerSkipSemantics,
+              onPressed: skip,
+            ),
           ),
         ),
         _ReportSize(

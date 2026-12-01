@@ -10,6 +10,7 @@ import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/clip_local_time.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
@@ -19,7 +20,9 @@ import 'package:taketray/features/tagging/views/to_tag_screen.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../../support/accessibility.dart';
+import '../../../support/characterizations.dart';
 import '../../../support/clips.dart';
+import '../../../support/coach_targets.dart';
 import '../../../support/fixed_clock.dart';
 import '../../../support/pump_screen.dart';
 import '../../../support/view_model_fakes.dart';
@@ -64,13 +67,16 @@ Future<Pumped> pump(
   bool midnightTick = false,
   int skipped = 0,
   FakeToTag? toTag,
+  TtCoachTargets? targets,
 }) async {
   final fakeShooting = FakeShooting(shooting, cameraOpens: cameraOpens);
   final fakeAccess = FakeAccess(access);
   final fakeToTag = toTag ?? FakeToTag(clips);
   await pumpScreen(
     tester,
-    const ToTagScreen(),
+    targets == null
+        ? const ToTagScreen()
+        : coachScope(targets, const ToTagScreen()),
     overrides: <Override>[
       shootingModeControllerProvider.overrideWith(() => fakeShooting),
       mediaAccessControllerProvider.overrideWith(() => fakeAccess),
@@ -145,6 +151,55 @@ class FailsOnce extends FakeToTag {
 }
 
 void main() {
+  group('the lit controls (D-220)', () {
+    testWidgets('to tag: startTagging registers and opens the player', (
+      tester,
+    ) async {
+      final targets = TtCoachTargets();
+      addTearDown(targets.dispose);
+      await pump(
+        tester,
+        targets: targets,
+        clips: [
+          testClip(7, shot: DateTime(2026, 10, 28, 9)),
+          testClip(3, shot: DateTime(2026, 10, 28, 10)),
+        ],
+      );
+
+      final lit = litOf(tester, targets, PracticeTargets.startTagging);
+      expect(lit.rect, tester.getRect(find.byType(TtFab)));
+      expect(lit.radius, TtMetrics.fabHeight / 2);
+      expect(lit.proxy?.label, 'Start tagging');
+      expect(lit.proxy?.toggled, isNull);
+
+      lit.proxy!.onActivate!();
+      await tester.pumpAndSettle();
+      expect(find.text(tagPlayerRouteMarker(7)), findsOneWidget);
+    });
+
+    testWidgets('to tag: with no clips waiting there is no startTagging '
+        'target', (tester) async {
+      final targets = TtCoachTargets();
+      addTearDown(targets.dispose);
+      await pump(tester, targets: targets);
+
+      expect(litTarget(tester, targets, PracticeTargets.startTagging), isNull);
+    });
+
+    testWidgets('outside the practice run Start tagging reads and sits as it '
+        'always did (characterization)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, clips: [testClip(7, shot: DateTime(2026, 10, 28, 9))]);
+
+      expectCharacter(
+        'Start tagging',
+        characterOf(tester, find.byType(TtFab)),
+        startTaggingBefore,
+      );
+      semantics.dispose();
+    });
+  });
+
   group('the app bar', () {
     testWidgets('is the large "To tag" bar', (tester) async {
       await pump(tester);

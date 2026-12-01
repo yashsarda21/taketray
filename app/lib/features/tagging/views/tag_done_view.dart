@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/tagging/view_models/tag_session_controller.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -56,6 +57,8 @@ class TagDoneView extends StatelessWidget {
         rows: rows,
         primaryLabel: l10n.tagDoneSeeReels,
         onPrimary: onSeeReels,
+        // The practice guide lights See your reels (step 5, D-220).
+        primaryCoachId: PracticeTargets.seeReels,
         secondaryLabel: l10n.tagDoneBack,
         onSecondary: onBack,
       ),
