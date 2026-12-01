@@ -94,9 +94,71 @@ List<String> characterOf(WidgetTester tester, Finder finder) => [
 /// was, before a change).
 const bool _capture = bool.fromEnvironment('CAPTURE');
 
+/// How far a pinned bound may differ from the one seen, in logical pixels.
+/// Hosts measure text a tenth of a pixel apart (macOS and Linux), which moves
+/// the edge of anything sized by its text; a real move or resize is a pixel or
+/// more.
+const double characterTolerance = 0.5;
+
+/// A characterization line split into what must match exactly (the text, the
+/// flags, the child count) and the bounds, which match within
+/// [characterTolerance].
+typedef _CharacterLine = ({String exact, List<double> bounds});
+
+final RegExp _rectOfLine = RegExp(r'^(bounds Rect\.fromLTRB\()(.*)(\))$');
+
+_CharacterLine _splitCharacter(String line) {
+  List<double>? numbers(String text) {
+    final parts = text.split(',').map((part) => double.tryParse(part.trim()));
+    return parts.contains(null) ? null : parts.cast<double>().toList();
+  }
+
+  // 'bounds Rect.fromLTRB(left, top, right, bottom)'
+  final rect = _rectOfLine.firstMatch(line);
+  if (rect != null) {
+    final found = numbers(rect.group(2)!);
+    if (found != null) return (exact: 'bounds Rect', bounds: found);
+  }
+  // 'label|value|flags|children=n|actions|left,top,width,height'
+  final cut = line.lastIndexOf('|');
+  if (cut >= 0) {
+    final found = numbers(line.substring(cut + 1));
+    if (found != null) {
+      return (exact: line.substring(0, cut), bounds: found);
+    }
+  }
+  return (exact: line, bounds: const []);
+}
+
+/// Why [actual] is not [expected], or null when it is: the same lines, each
+/// the same apart from bounds that are within [characterTolerance].
+String? _characterMismatch(List<String> actual, List<String> expected) {
+  if (actual.length != expected.length) {
+    return 'saw ${actual.length} lines, pinned ${expected.length}\n'
+        'saw:\n${actual.join('\n')}\npinned:\n${expected.join('\n')}';
+  }
+  for (var i = 0; i < actual.length; i++) {
+    final saw = _splitCharacter(actual[i]);
+    final pinned = _splitCharacter(expected[i]);
+    var same =
+        saw.exact == pinned.exact && saw.bounds.length == pinned.bounds.length;
+    for (var b = 0; same && b < saw.bounds.length; b++) {
+      same = (saw.bounds[b] - pinned.bounds[b]).abs() <= characterTolerance;
+    }
+    if (!same) {
+      return 'line $i\n  saw:    ${actual[i]}\n  pinned: ${expected[i]}\n'
+          '(bounds may differ by up to $characterTolerance px, nothing else)';
+    }
+  }
+  return null;
+}
+
 /// Expects [actual] to equal [expected], which was recorded on the screen as
-/// it was before the lit controls were added. With `CAPTURE=true` it prints
-/// [actual], one line each, under [label] and passes.
+/// it was before the lit controls were added. The text, flags and child counts
+/// match exactly; the bounds match within [characterTolerance], so a host that
+/// measures text a tenth of a pixel differently does not fail it while a
+/// pixel's move does. With `CAPTURE=true` it prints [actual], one line each,
+/// under [label] and passes.
 void expectCharacter(String label, List<String> actual, List<String> expected) {
   if (_capture) {
     // ignore: avoid_print, the recording of a characterization test
@@ -107,5 +169,6 @@ void expectCharacter(String label, List<String> actual, List<String> expected) {
     }
     return;
   }
-  expect(actual, expected, reason: label);
+  final mismatch = _characterMismatch(actual, expected);
+  if (mismatch != null) fail('$label: $mismatch');
 }
