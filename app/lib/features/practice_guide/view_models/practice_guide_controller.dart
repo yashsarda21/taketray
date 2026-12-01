@@ -28,11 +28,6 @@ part 'practice_guide_controller.g.dart';
 // Counts and error types only (D-10).
 final Logger _log = Logger('practiceGuide');
 
-/// The sample clips' size and type (`tool/make_practice_clips`).
-const int _sampleWidth = 540;
-const int _sampleHeight = 960;
-const String _sampleMimeType = 'video/mp4';
-
 /// What the guide keeps of its own in a practice run (Phase 14, D-221):
 /// everything else a beat needs is read from the practice state.
 @immutable
@@ -168,9 +163,9 @@ class PracticeGuideController extends _$PracticeGuideController {
         dateTakenUtc: tapped.add(Duration(seconds: k)),
         displayName: '${sample.name}.mp4',
       ),
-      width: _sampleWidth,
-      height: _sampleHeight,
-      mimeType: _sampleMimeType,
+      width: practiceSampleWidth,
+      height: practiceSampleHeight,
+      mimeType: practiceSampleMimeType,
     );
   }
 }

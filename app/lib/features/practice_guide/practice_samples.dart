@@ -15,6 +15,13 @@ const String practiceFolderName = 'practice';
 
 const String _assetFolder = 'assets/practice';
 
+/// The size and type of every sample clip, as `tool/make_practice_clips`
+/// makes them (it checks `h264,540,960`): what the guide records for the
+/// clips it lands, in one place so the tool and the app cannot drift.
+const int practiceSampleWidth = 540;
+const int practiceSampleHeight = 960;
+const String practiceSampleMimeType = 'video/mp4';
+
 /// One bundled sample clip.
 @immutable
 class PracticeSample {

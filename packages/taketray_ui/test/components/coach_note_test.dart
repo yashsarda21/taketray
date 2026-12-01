@@ -1051,6 +1051,49 @@ void main() {
       expect(coachHaloAt(1, Curves.linear).alpha, 0);
     });
 
+    testWidgets("a button's glow (gdBtnGlow) reaches 12 dp from the control, "
+        '9 dp past its ring, not 15 (T3-M1)', (tester) async {
+      await _pump(
+        tester,
+        const Center(
+          child: TtCoachGlow(
+            radius: 24,
+            haloSpread: TtMetrics.coachButtonHaloSpread,
+            child: SizedBox(width: 100, height: 48),
+          ),
+        ),
+      );
+      final box = Offset.zero & tester.getSize(find.byType(TtCoachGlow));
+      final element = tester.element(find.byType(TtCoachGlow));
+      final glowColor = element.tt.colors.coachGlow;
+      final curve = element.tt.motion.standard;
+      expect(TtMetrics.coachButtonHaloSpread, 9);
+      expect(
+        coachHaloAt(
+          0.7,
+          Curves.linear,
+          spread: TtMetrics.coachButtonHaloSpread,
+        ).spread,
+        9,
+      );
+      expect(coachHaloAt(0.7, Curves.linear).spread, 12);
+
+      // Half a breath in: the halo is the ring's 3 dp plus its own spread of
+      // at most 9 dp.
+      await tester.pump(const Duration(milliseconds: 800));
+      final halo = coachHaloAt(0.5, curve, spread: 9);
+      expect(halo.spread, inInclusiveRange(0, 9));
+      expect(
+        find.byType(TtCoachGlow),
+        paints
+          ..drrect(
+            color: glowColor.withValues(alpha: halo.alpha),
+            outer: around(box, 3 + halo.spread, 24),
+          )
+          ..drrect(color: glowColor),
+      );
+    });
+
     testWidgets('it runs for ever, 1.6 s a time', (tester) async {
       await _pump(tester, glow());
       expect(tester.hasRunningAnimations, isTrue);

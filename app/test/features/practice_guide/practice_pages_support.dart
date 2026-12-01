@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:taketray/core/locale.dart';
+import 'package:taketray/data/repositories/clips_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/practice_guide/practice_seams.dart';
 import 'package:taketray/features/practice_guide/views/practice_done_screen.dart';
 import 'package:taketray/features/practice_guide/views/practice_handoff_screen.dart';
+import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -40,6 +42,10 @@ class PracticeRig {
 
   /// Set by a test that wants the exit to wait.
   Completer<void>? exitGate;
+
+  /// Set before [setUp] by a test that wants the practice reel's clips to
+  /// reach the page only once it completes (the loading state).
+  Completer<void>? clipsGate;
 
   late final int reelId;
 
@@ -91,6 +97,11 @@ class PracticeRig {
     container = ProviderContainer.test(
       overrides: [
         ...h.appOverrides,
+        if (clipsGate case final gate?)
+          reelClipsProvider(reelId).overrideWith((ref) async* {
+            await gate.future;
+            yield* ref.watch(clipsRepositoryProvider).watchReelClips(reelId);
+          }),
         practiceModeProvider.overrideWithValue(true),
         practiceReelIdProvider.overrideWithValue(reelId),
         practiceExitProvider.overrideWithValue((how) async {

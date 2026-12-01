@@ -658,15 +658,20 @@ class TtCoachStepRow extends StatelessWidget {
 /// The halo of the glow at [t] (0 to 1 through a breath), shaped by [curve]:
 /// how far it has spread past the ring and how opaque it still is.
 ///
-/// It grows from 0 to 12 dp while it fades from 75 % to nothing, by 70 % of
-/// the breath, and rests there for the rest (`guide.css` `@keyframes
-/// gdGlow`).
+/// It grows from 0 to [spread] (12 dp, the hole's; a button's is
+/// `TtMetrics.coachButtonHaloSpread`) while it fades from 75 % to nothing, by
+/// 70 % of the breath, and rests there for the rest (`guide.css` `@keyframes
+/// gdGlow`, `gdBtnGlow`).
 @visibleForTesting
-({double spread, double alpha}) coachHaloAt(double t, Curve curve) {
+({double spread, double alpha}) coachHaloAt(
+  double t,
+  Curve curve, {
+  double spread = TtMetrics.coachHaloSpread,
+}) {
   final leg = (t / TtMetrics.coachHaloPeakAt).clamp(0.0, 1.0);
   final eased = curve.transform(leg);
   return (
-    spread: TtMetrics.coachHaloSpread * eased,
+    spread: spread * eased,
     alpha: TtMetrics.coachHaloStartOpacity * (1 - eased),
   );
 }
@@ -674,8 +679,11 @@ class TtCoachStepRow extends StatelessWidget {
 /// The marigold ring and breathing halo of a lit control, for a widget
 /// inside the note (step 2's button).
 ///
-/// The ring is 3 dp round [child]; the halo spreads from the ring 12 dp out
-/// and fades, 1.6 s a breath, the REC dot's rhythm. [radius] is [child]'s
+/// The ring is 3 dp round [child]; the halo spreads from the ring [haloSpread]
+/// dp out and fades, 1.6 s a breath, the REC dot's rhythm. The hole's glow
+/// spreads 12 dp past its ring (`gdGlow`); a button's reaches 12 dp from the
+/// button, 9 dp past the ring (`gdBtnGlow`, `TtMetrics.coachButtonHaloSpread`).
+/// [radius] is [child]'s
 /// corner radius, so the ring follows it. Under "remove animations" nothing
 /// moves: a still 3 dp ring and a 4 dp ring at 38 % outside it, and no
 /// animation runs at all.
@@ -684,13 +692,21 @@ class TtCoachStepRow extends StatelessWidget {
 /// has no semantics of its own.
 class TtCoachGlow extends StatefulWidget {
   /// A glow round [child], whose corners have [radius].
-  const new({required this.child, required this.radius, super.key});
+  const new({
+    required this.child,
+    required this.radius,
+    this.haloSpread = TtMetrics.coachHaloSpread,
+    super.key,
+  });
 
   /// The lit widget.
   final Widget child;
 
   /// The corner radius of [child], in dp.
   final double radius;
+
+  /// How far the halo spreads past the ring at its widest, in dp.
+  final double haloSpread;
 
   @override
   State<TtCoachGlow> createState() => _TtCoachGlowState();
@@ -728,6 +744,7 @@ class _TtCoachGlowState extends State<TtCoachGlow>
       painter: _GlowPainter(
         color: tt.colors.coachGlow,
         radius: widget.radius,
+        haloSpread: widget.haloSpread,
         curve: tt.motion.standard,
         breath: _moving ? _controller : null,
       ),
@@ -741,12 +758,14 @@ class _GlowPainter extends CustomPainter {
   new({
     required this.color,
     required this.radius,
+    required this.haloSpread,
     required this.curve,
     required this.breath,
   }) : super(repaint: breath);
 
   final Color color;
   final double radius;
+  final double haloSpread;
   final Curve curve;
 
   /// The breath, or null for the still rings.
@@ -771,7 +790,7 @@ class _GlowPainter extends CustomPainter {
       );
     } else {
       // The halo starts at the ring's outer edge and spreads from there.
-      final halo = coachHaloAt(still.value, curve);
+      final halo = coachHaloAt(still.value, curve, spread: haloSpread);
       if (halo.alpha > 0) {
         ring(
           TtMetrics.coachRingWidth + halo.spread,
@@ -790,6 +809,7 @@ class _GlowPainter extends CustomPainter {
   bool shouldRepaint(_GlowPainter old) =>
       old.color != color ||
       old.radius != radius ||
+      old.haloSpread != haloSpread ||
       old.curve != curve ||
       (old.breath == null) != (breath == null);
 }

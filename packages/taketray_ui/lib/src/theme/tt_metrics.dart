@@ -2714,6 +2714,12 @@ abstract final class TtMetrics {
   // guide.css: @keyframes gdGlow { 70%, 100% { 0 0 0 12px … 0% } }
   static const double coachHaloSpread = 12;
 
+  /// How far a button's halo spreads past its ring at its widest: 12 dp from
+  /// the control, 3 dp of which are the ring.
+  // guide.css: @keyframes gdBtnGlow { 70%, 100% { 0 0 0 3px glow, 0 0 0 12px
+  // … 0% } } (the second shadow's 12 dp is from the control, not the ring)
+  static const double coachButtonHaloSpread = 9;
+
   /// The halo's opacity as it starts.
   // guide.css: @keyframes gdGlow { 0% { 0 0 0 0 … 75% } }
   static const double coachHaloStartOpacity = 0.75;
@@ -2843,10 +2849,6 @@ abstract final class TtMetrics {
   /// The editor tile's side in the card's head.
   // guide.css:124: .gd-ed-head .appic-g { width: 32px; height: 32px }
   static const double practiceArtIcon = 32;
-
-  /// The editor tile's corner radius in the card's head.
-  // guide.css:124: .gd-ed-head .appic-g { border-radius: 10px }
-  static const double practiceArtIconRadius = 10;
 
   /// The gap between the tile, the name and the tag in the card's head.
   // guide.css:123: .gd-ed-head { gap: 10px }

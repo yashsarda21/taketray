@@ -116,7 +116,7 @@ final class PracticeRunnerProvider
   }
 }
 
-String _$practiceRunnerHash() => r'c6fa5c56287cb9838ab635e60fbe9161a7bbd8fa';
+String _$practiceRunnerHash() => r'5f84e18869bdb804f12ad3946ef6e42187242ff2';
 
 /// Starts and ends the practice run, in the real container (D-219). Its state
 /// is the run, or null when none is on.

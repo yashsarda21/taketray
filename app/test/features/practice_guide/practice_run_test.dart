@@ -306,6 +306,33 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
   });
 
+  testApp('a tap outside Leave closes it: the run goes on where it was '
+      '(T7-M3)', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final run = p.run!;
+    await tester.binding.handlePopRoute();
+    await p.settle(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+
+    // On the barrier, well away from the dialog.
+    await tester.tapAt(const Offset(4, 4));
+    await p.settle(tester);
+
+    expect(find.text(_leaveTitle), findsNothing);
+    expect(run.container.read(practiceLeavingProvider), isFalse);
+    expect(p.run, same(run));
+    expect(
+      run.router.routerDelegate.currentConfiguration.uri.toString(),
+      Routes.reels,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+    // And Back still asks again.
+    await tester.binding.handlePopRoute();
+    await p.settle(tester);
+    expect(find.text(_leaveTitle), findsOneWidget);
+  });
+
   testApp('Leave from setup: the real Home, "Guide closed. Replay it any time '
       'from Settings."', (tester) async {
     final p = await PracticeHarness.pump(tester);
@@ -593,6 +620,28 @@ void main() {
     expect(warnings.single, contains('PracticeSamplesUnavailable'));
     expect(warnings.single, isNot(contains('/')));
     // And it can start once the samples are there again.
+  });
+
+  testApp('a failed read of the cache folder is not kept: the next start '
+      'reads it again and the guide starts (T7-M5)', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'no-folder');
+      });
+    // The folder was read at app start; read it fresh, as a first start does.
+    p.real.invalidate(practiceCacheDirProvider);
+
+    expect(await p.start(tester), isFalse);
+    expect(p.run, isNull);
+
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getApplicationCacheDirectory') return p.cache.path;
+      throw MissingPluginException(call.method);
+    });
+    expect(await p.start(tester), isTrue);
+    expect(p.run, isNotNull);
   });
 
   testApp('app start sweeps a leftover practice folder', (tester) async {

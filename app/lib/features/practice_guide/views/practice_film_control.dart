@@ -24,6 +24,8 @@ import 'package:taketray_ui/taketray_ui.dart';
 ///   in from 40 % over `short4` (it only fades in when animations are
 ///   removed). The slots are hidden from TalkBack: the note's body, a live
 ///   region, says "Adding clips… 3 of 5".
+/// - **A clip that fails to land** leaves the landed ones on show, and the
+///   button comes back under the slots for the rest (D-225).
 class PracticeFilmControl extends ConsumerWidget {
   const new({super.key});
 
@@ -33,17 +35,17 @@ class PracticeFilmControl extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final guide = ref.watch(practiceGuideControllerProvider);
-    if (!guide.filming && guide.samples.length < practiceSampleCount) {
-      return _AddSamples(
-        onPressed: () => unawaited(
-          ref
-              .read(practiceGuideControllerProvider.notifier)
-              .addSamples(
-                reducedMotion: MediaQuery.disableAnimationsOf(context),
-              ),
-        ),
-      );
-    }
+    // The button is on while no clip is landing and some are still to land:
+    // before the first tap, and again if one failed to land.
+    final more = !guide.filming && guide.samples.length < practiceSampleCount;
+    final add = _AddSamples(
+      onPressed: () => unawaited(
+        ref
+            .read(practiceGuideControllerProvider.notifier)
+            .addSamples(reducedMotion: MediaQuery.disableAnimationsOf(context)),
+      ),
+    );
+    if (more && guide.samples.isEmpty) return add;
     final pending = {
       for (final clip in ref.watch(pendingClipsProvider).value ?? <Clip>[])
         clip.id: clip,
@@ -55,7 +57,7 @@ class PracticeFilmControl extends ConsumerWidget {
     final width = large
         ? TtMetrics.practiceSlotWidthLarge
         : TtMetrics.practiceSlotWidth;
-    return ExcludeSemantics(
+    final slots = ExcludeSemantics(
       child: Wrap(
         spacing: TtMetrics.practiceSlotGap,
         runSpacing: TtMetrics.practiceSlotGap,
@@ -70,6 +72,13 @@ class PracticeFilmControl extends ConsumerWidget {
             ),
         ],
       ),
+    );
+    if (!more) return slots;
+    // Some landed and one failed: the landed ones stay, the button is back.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [slots, add],
     );
   }
 }
@@ -95,6 +104,7 @@ class _AddSamples extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: margin),
         child: TtCoachGlow(
           radius: TtMetrics.practiceFilmButtonHeight / 2,
+          haloSpread: TtMetrics.coachButtonHaloSpread,
           child: FilledButton.icon(
             key: const ValueKey(PracticeTargets.addSamples),
             onPressed: onPressed,

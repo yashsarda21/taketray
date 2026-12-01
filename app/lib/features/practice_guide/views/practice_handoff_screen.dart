@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -332,11 +333,13 @@ class _Timeline extends StatelessWidget {
         child: Column(
           spacing: TtMetrics.practiceTimelineGap,
           children: [
-            // Four to a row; the practice reel has four, so one row. (No
-            // LayoutBuilder: the page's body asks for intrinsic sizes.)
+            // Four to a row; the practice reel has four, so one row. While
+            // the clips load the row is there with empty places, so the card
+            // does not grow when they arrive. (No LayoutBuilder: the page's
+            // body asks for intrinsic sizes.)
             for (
               var start = 0;
-              start < clips.length;
+              start < math.max(clips.length, 1);
               start += TtMetrics.practiceTimelineColumns
             )
               Row(
@@ -361,7 +364,10 @@ class _Timeline extends StatelessWidget {
                                 ),
                               ),
                             )
-                          : const SizedBox.shrink(),
+                          : const AspectRatio(
+                              aspectRatio: TtMetrics.practiceThumbAspect,
+                              child: SizedBox.shrink(),
+                            ),
                     ),
                 ],
               ),

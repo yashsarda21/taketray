@@ -48,7 +48,7 @@ final class PracticeGuideControllerProvider
 }
 
 String _$practiceGuideControllerHash() =>
-    r'48c39001c5bc366b19c825e1b7185c8a8b5829e9';
+    r'235287f3a777bd1f8c64d8da404778dcdd552f85';
 
 /// The practice guide's own state, in the practice container (D-221): step
 /// 2's sample clips, the nudges and which clip is the bad take.

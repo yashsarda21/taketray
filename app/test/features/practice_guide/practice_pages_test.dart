@@ -312,6 +312,39 @@ void main() {
       semantics.dispose();
     });
 
+    testApp('while the clips load the card already has its four-clip height: '
+        'nothing jumps when they arrive (T6-M3)', (tester) async {
+      rig.clipsGate = Completer<void>();
+      await rig.setUp(tester);
+      await pumpPracticePage(
+        tester,
+        rig,
+        location: Routes.practiceSendOf(EditorPick.capcut),
+        settle: false,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(PracticeHandoffScreen.cardKey), findsOneWidget);
+      expect(
+        find.byKey(PracticeHandoffScreen.clipKey(rig.shootingIds.first)),
+        findsNothing,
+        reason: 'the clips have not arrived yet',
+      );
+      final loading = tester.getSize(find.byKey(PracticeHandoffScreen.cardKey));
+
+      rig.clipsGate!.complete();
+      await settleApp(tester);
+
+      expect(
+        find.byKey(PracticeHandoffScreen.clipKey(rig.shootingIds.first)),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byKey(PracticeHandoffScreen.cardKey)),
+        loading,
+      );
+    });
+
     testApp('a reel with no clips shows the card with an empty timeline', (
       tester,
     ) async {
@@ -336,6 +369,29 @@ void main() {
       expect(path(router), Routes.practiceDone);
       expect(rig.ends, isEmpty);
       expect(find.text("That's TakeTray"), findsOneWidget);
+    });
+
+    testApp('Next, Skip guide and Finish touch no bridge: nothing is sent, '
+        'shared, opened or copied (T6-M5)', (tester) async {
+      final router = await handoff(tester, EditorPick.capcut);
+      await tester.tap(button('Next'));
+      await settleApp(tester);
+      expect(path(router), Routes.practiceDone);
+      await tester.tap(button('Finish'));
+      await settleApp(tester);
+
+      expect(rig.ends, [PracticeEnd.finish]);
+      // The pictures are read (thumbnails); nothing else of the phone is.
+      expect(
+        rig.h.bridge.calls.where((c) => c != 'thumbnail'),
+        isEmpty,
+        reason: 'media',
+      );
+      expect(rig.h.editors.calls, isEmpty, reason: 'editors');
+      expect(rig.h.background.calls, isEmpty, reason: 'background');
+      expect(rig.h.copy.calls, isEmpty, reason: 'copy');
+      expect(rig.h.files.methods, isEmpty, reason: 'files');
+      expect(rig.h.links.opened, isEmpty, reason: 'links');
     });
 
     testApp('Skip guide calls practiceExit(skip) once, and does not move on', (

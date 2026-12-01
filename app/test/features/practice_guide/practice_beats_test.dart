@@ -312,6 +312,29 @@ void main() {
       );
     });
 
+    test('a #fragment on a location changes nothing either (T5-M4)', () {
+      expect(
+        beatOf(facts(path: '${Routes.tagFrom(3)}#top', recorded: 5)),
+        PracticeBeat.tag,
+      );
+      expect(
+        beatOf(facts(path: '${Routes.toTag}#x', recorded: 5, pending: 5)),
+        PracticeBeat.startTagging,
+      );
+      expect(
+        beatOf(facts(path: '${Routes.toTag}?x=1#x', recorded: 5, pending: 5)),
+        PracticeBeat.startTagging,
+      );
+      expect(
+        beatOf(facts(path: '${Routes.reel(1)}#x', reelId: 1)),
+        PracticeBeat.edit,
+      );
+      expect(
+        beatOf(facts(path: '${Routes.practiceDone}#x')),
+        PracticeBeat.done,
+      );
+    });
+
     test('rule 5: the reel beat needs clips filmed and none waiting', () {
       expect(beatOf(facts(recorded: 1)), PracticeBeat.reel);
       expect(beatOf(facts(recorded: 5)), PracticeBeat.reel);
@@ -580,6 +603,182 @@ void main() {
         PracticeBeat.skip,
         PracticeBeat.sorted,
       ]);
+    });
+  });
+
+  group('PracticeFacts is a value (T5-M3)', () {
+    PracticeFacts same() => facts(
+      path: Routes.tagPlayer,
+      reelId: 4,
+      sheetOpen: true,
+      recorded: 5,
+      pending: 3,
+      shootingOn: true,
+      filming: true,
+      tag: const PracticeTagView(done: false, currentIsBad: true),
+      kept: 2,
+      skipped: 1,
+    );
+
+    test('equal facts are equal and hash alike, tag included', () {
+      expect(same(), same());
+      expect(same().hashCode, same().hashCode);
+      expect(
+        const PracticeTagView(done: true, currentIsBad: false),
+        const PracticeTagView(done: true, currentIsBad: false),
+      );
+      expect(
+        const PracticeTagView(done: true, currentIsBad: false).hashCode,
+        const PracticeTagView(done: true, currentIsBad: false).hashCode,
+      );
+    });
+
+    test('each fact that differs makes the facts differ', () {
+      final base = same();
+      final others = <String, PracticeFacts>{
+        'path': facts(
+          path: Routes.toTag,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: base.tag,
+          kept: 2,
+          skipped: 1,
+        ),
+        'reelId': facts(
+          path: Routes.tagPlayer,
+          reelId: 5,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: base.tag,
+          kept: 2,
+          skipped: 1,
+        ),
+        'sheetOpen': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: base.tag,
+          kept: 2,
+          skipped: 1,
+        ),
+        'recorded': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 4,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: base.tag,
+          kept: 2,
+          skipped: 1,
+        ),
+        'pending': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 2,
+          shootingOn: true,
+          filming: true,
+          tag: base.tag,
+          kept: 2,
+          skipped: 1,
+        ),
+        'shootingOn': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          filming: true,
+          tag: base.tag,
+          kept: 2,
+          skipped: 1,
+        ),
+        'filming': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          tag: base.tag,
+          kept: 2,
+          skipped: 1,
+        ),
+        'tag': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          kept: 2,
+          skipped: 1,
+        ),
+        'tag.done': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: const PracticeTagView(done: true, currentIsBad: true),
+          kept: 2,
+          skipped: 1,
+        ),
+        'tag.currentIsBad': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: const PracticeTagView(done: false, currentIsBad: false),
+          kept: 2,
+          skipped: 1,
+        ),
+        'kept': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: base.tag,
+          kept: 3,
+          skipped: 1,
+        ),
+        'skipped': facts(
+          path: Routes.tagPlayer,
+          reelId: 4,
+          sheetOpen: true,
+          recorded: 5,
+          pending: 3,
+          shootingOn: true,
+          filming: true,
+          tag: base.tag,
+          kept: 2,
+        ),
+      };
+      for (final MapEntry(:key, :value) in others.entries) {
+        expect(value, isNot(base), reason: key);
+      }
     });
   });
 }

@@ -170,6 +170,9 @@ class PracticeRunner extends _$PracticeRunner {
       _log.warning(
         'The practice run could not start: ${error.runtimeType}$cause',
       );
+      // A failed read of the cache folder is not kept: the next start reads
+      // it again (the provider does not retry by itself).
+      ref.invalidate(practiceCacheDirProvider);
       container?.dispose();
       targets?.dispose();
       await db?.close();

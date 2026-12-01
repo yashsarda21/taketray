@@ -40,6 +40,18 @@ void main() {
     }
   });
 
+  group('the clips size and type, one source (T9-M)', () {
+    test('the tool makes clips of the size the app records for them', () {
+      expect(practiceSampleWidth, 540);
+      expect(practiceSampleHeight, 960);
+      expect(practiceSampleMimeType, 'video/mp4');
+      final tool = File('../tool/make_practice_clips').readAsStringSync();
+      // The tool's own check of what ffmpeg made.
+      expect(tool, contains('h264,$practiceSampleWidth,$practiceSampleHeight'));
+      expect(tool, contains('${practiceSampleWidth}x$practiceSampleHeight'));
+    });
+  });
+
   group('the list', () {
     test(
       'five samples in filming order: street, food, bad_take, river, sunset; '

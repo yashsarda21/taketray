@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taketray/data/repositories/clips_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
@@ -18,6 +21,7 @@ import 'package:taketray/features/practice_guide/view_models/practice_guide_cont
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/practice_guide/views/practice_film_control.dart';
 import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
+import 'package:taketray/features/reels/views/reels_screen.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray/features/tagging/view_models/tag_session_controller.dart';
@@ -27,6 +31,7 @@ import 'package:taketray_ui/taketray_ui.dart';
 import '../../support/coach_targets.dart';
 import '../../support/fake_video_player.dart';
 import '../../support/test_app.dart';
+import '../../support/vm_harness.dart' show captureLogs;
 import 'practice_support.dart';
 
 // The practice guide, beat by beat, on the whole app (Phase 14, D-221). Each
@@ -310,6 +315,25 @@ class _Seeded extends PracticeGuideController {
   PracticeGuideState build() => _seed;
 }
 
+/// A clips repository that only counts the checked adds it is asked for.
+class _CountingClips implements ClipsRepository {
+  int adds = 0;
+  int _next = 100;
+
+  @override
+  Future<DetectedClips> addCheckedClips(
+    List<NewClip> clips, {
+    required bool Function(Clip stored, NewClip incoming) sameVideo,
+  }) async {
+    adds++;
+    final ids = [for (final _ in clips) _next++];
+    return DetectedClips(ids: ids, inserted: ids, detached: const {});
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _At extends PracticeLocation {
   _At(this._uri);
 
@@ -402,6 +426,55 @@ void main() {
     expect(_guide(p).nudges, 4);
   });
 
+  testApp("the real Settings (Send error log) and the reel page's Add "
+      'reference (the clipboard) cannot be reached: no tap gets there, and '
+      'the clipboard and the error log are never touched (T7-M4)', (
+    tester,
+  ) async {
+    final p = await _start(tester);
+    final clipboard = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method.startsWith('Clipboard.')) clipboard.add(call.method);
+        return null;
+      },
+    );
+    final settings = find
+        .descendant(of: find.byType(TtNavPill), matching: find.text('Settings'))
+        .first;
+    Future<void> settingsStaysOut(String beat) async {
+      await tester.tap(settings, warnIfMissed: false);
+      await p.settle(tester);
+      expect(_location(p), isNot(startsWith(Routes.settings)), reason: beat);
+      expect(find.text('Send error log'), findsNothing, reason: beat);
+    }
+
+    // Step 1 (Home), then step 4's tab beat (the nav pill is lit, but only
+    // its To tag item).
+    await settingsStaysOut('on');
+    await _toTab(tester, p);
+    await settingsStaysOut('tab');
+    expect(_beat(p), PracticeBeat.tab);
+
+    // The reel page (step 6): the clipboard's own row is dimmed and dead.
+    await p.putSamplesInReel(tester);
+    p.run!.router.go(Routes.reel(_reelId(p)));
+    await p.settle(tester);
+    expect(_beat(p), PracticeBeat.edit);
+    await settingsStaysOut('edit');
+    final add = find.text('Add reference');
+    expect(add, findsWidgets);
+    await tester.tap(add.first, warnIfMissed: false);
+    await p.settle(tester);
+    expect(find.text('Paste'), findsNothing);
+    expect(find.byType(TtSheet), findsNothing);
+    expect(_beat(p), PracticeBeat.edit);
+
+    expect(clipboard, isEmpty);
+    expect(_guide(p).nudges, greaterThanOrEqualTo(3));
+  });
+
   testApp('step 2: the card is lit with no ring; a tap on it nudges; Add 5 '
       'sample clips glows in the note', (tester) async {
     final p = await _start(tester);
@@ -436,6 +509,15 @@ void main() {
     expect(
       find.ancestor(of: _addSamples, matching: find.byType(TtCoachGlow)),
       findsOneWidget,
+    );
+    // Its halo is gdBtnGlow's: 12 dp from the button, not the hole's 15 (T3).
+    expect(
+      tester
+          .widget<TtCoachGlow>(
+            find.ancestor(of: _addSamples, matching: find.byType(TtCoachGlow)),
+          )
+          .haloSpread,
+      TtMetrics.coachButtonHaloSpread,
     );
     expect(tester.getSize(_addSamples).height, 40);
     expect(find.text('Add 5 sample clips'), findsOneWidget);
@@ -580,6 +662,61 @@ void main() {
     expect(_overlay(tester).move, TtCoachMove.glide);
     expect(_noteWidget(tester).title, _offTitle);
     expect(_noteWidget(tester).step, 3);
+  });
+
+  testApp('a clip that fails to land keeps the landed ones on show, with '
+      'the button back for the rest; the rest land when it works (T9-M)', (
+    tester,
+  ) async {
+    final p = await _start(tester);
+    _listen(p);
+    await _turnOn(tester, p);
+    // The third sample's copy is gone: its insert fails after two landed.
+    final files = _c(p).read(practiceSampleFilesProvider);
+    final bad = File.fromUri(files.uriOf(practiceSamples[2]));
+    final bytes = bad.readAsBytesSync();
+    bad.deleteSync();
+    final logs = captureLogs();
+
+    await tester.tap(_addSamples);
+    await tester.pump(const Duration(milliseconds: 300));
+    for (var k = 1; k < 3; k++) {
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+    await p.settle(tester);
+
+    expect(_guide(p).samples, hasLength(2));
+    expect(_guide(p).filming, isFalse);
+    expect(_beat(p), PracticeBeat.film);
+    expect(
+      logs.where((r) => r.message.contains('Adding the sample clips failed')),
+      hasLength(1),
+    );
+    // The two landed clips are still on show, and the button is back.
+    for (var k = 0; k < practiceSampleCount; k++) {
+      expect(find.byKey(PracticeFilmControl.slotKey(k)), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(PracticeFilmControl.slotKey(k)),
+          matching: find.byType(Image),
+        ),
+        k < 2 ? findsOneWidget : findsNothing,
+        reason: 'slot $k',
+      );
+    }
+    expect(_addSamples, findsOneWidget);
+    expect(_pending(p), hasLength(2));
+
+    // The file is back: the button lands the three that are left.
+    bad.writeAsBytesSync(bytes);
+    await tester.tap(_addSamples);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 450));
+    }
+    await tester.pump(const Duration(milliseconds: 1600));
+    await p.settle(tester);
+    expect(_pending(p), hasLength(5));
+    expect(_beat(p), PracticeBeat.off);
   });
 
   testApp('Add 5 sample clips twice: 5 clips', (tester) async {
@@ -1181,6 +1318,60 @@ void main() {
     expect(_beat(p), PracticeBeat.edit);
   });
 
+  testApp('the ring lights only once the scroll has brought the control into '
+      'view: no ring while it scrolls, the ring after (T9-M)', (tester) async {
+    const short = Size(360, 560);
+    final p = await _start(tester, phone: short);
+    await _toSorted(tester, p);
+
+    await tester.tap(_lit(PracticeTargets.seeReels));
+    await tester.pump();
+    // The page is built and the scroll starts on the next frames.
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_beat(p), PracticeBeat.reel);
+    expect(_overlay(tester).light, TtCoachLight.look, reason: 'scrolling');
+
+    await p.settle(tester);
+    expect(_overlay(tester).light, TtCoachLight.tap, reason: 'in view');
+    final card = tester.getRect(_lit(PracticeTargets.reelCard(_reelId(p))));
+    final pill = tester.getRect(find.byType(TtNavPill));
+    expect(card.bottom, lessThanOrEqualTo(pill.top));
+  });
+
+  testApp('a lit control scrolled out of view again (Leave, Keep going) is '
+      'brought back and lit again (T9-M)', (tester) async {
+    const short = Size(360, 560);
+    final p = await _start(tester, phone: short);
+    await _toSorted(tester, p);
+    await _tap(tester, p, _lit(PracticeTargets.seeReels));
+    expect(_beat(p), PracticeBeat.reel);
+    final card = _lit(PracticeTargets.reelCard(_reelId(p)));
+    final pill = tester.getRect(find.byType(TtNavPill));
+    expect(tester.getRect(card).bottom, lessThanOrEqualTo(pill.top));
+
+    // The page is put back at the top, under the nav pill again.
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(ReelsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    scrollable.position.jumpTo(0);
+    await tester.pump();
+    expect(tester.getRect(card).bottom, greaterThan(pill.top));
+
+    await tester.binding.handlePopRoute();
+    await p.settle(tester);
+    await tester.tap(find.text('Keep going'));
+    await p.settle(tester);
+
+    expect(tester.getRect(card).bottom, lessThanOrEqualTo(pill.top));
+    expect(_overlay(tester).light, TtCoachLight.tap);
+  });
+
   testApp('Skip guide on any note ends the run (practiceExit(skip) once)', (
     tester,
   ) async {
@@ -1222,6 +1413,94 @@ void main() {
     expect(await p.start(tester), isTrue);
     await _toEditorSheet(tester, p);
     await skipGuide('editor');
+  });
+
+  testWidgets('a nudge changes no fact, so nothing that watches the facts '
+      'is told again (T5-M3)', (tester) async {
+    final container = ProviderContainer.test(
+      overrides: [
+        practiceLocationProvider.overrideWith(
+          () => _At(Uri(path: Routes.reels)),
+        ),
+        practicePopupOpenProvider.overrideWith(_Closed.new),
+        practiceReelIdProvider.overrideWithValue(1),
+        practiceGuideControllerProvider.overrideWith(
+          () => _Seeded(const PracticeGuideState()),
+        ),
+        pendingClipsProvider.overrideWith((ref) => Stream.value(const [])),
+        skippedCountProvider.overrideWith((ref) => Stream.value(0)),
+        reelClipsProvider(1).overrideWith((ref) => Stream.value(const [])),
+        shootingModeControllerProvider.overrideWith(_ShootingOn.new),
+      ],
+    );
+    var told = 0;
+    container.listen(practiceFactsProvider, (_, _) => told++);
+    await tester.pump();
+    final before = told;
+
+    container.read(practiceGuideControllerProvider.notifier)
+      ..nudge()
+      ..nudge();
+    await tester.pump();
+
+    expect(container.read(practiceGuideControllerProvider).nudges, 2);
+    // Read, so the facts are worked out again for sure.
+    container.read(practiceFactsProvider);
+    await tester.pump();
+    expect(told, before);
+    container.dispose();
+    await tester.pump();
+  });
+
+  group('the landing ends with the run (T9-M)', () {
+    Future<(ProviderContainer, _CountingClips)> landing(
+      WidgetTester tester,
+    ) async {
+      final cache = Directory.systemTemp.createTempSync('practice_landing');
+      addTearDown(() {
+        if (cache.existsSync()) cache.deleteSync(recursive: true);
+      });
+      final files = (await tester.runAsync(
+        () => PracticeSampleFiles.copy(cacheDir: cache),
+      ))!;
+      final clips = _CountingClips();
+      final container = ProviderContainer.test(
+        overrides: [
+          practiceSampleFilesProvider.overrideWithValue(files),
+          clipsRepositoryProvider.overrideWithValue(clips),
+        ],
+      );
+      unawaited(
+        container
+            .read(practiceGuideControllerProvider.notifier)
+            .addSamples(reducedMotion: false),
+      );
+      // The first lands at 300 ms, the second 450 ms later.
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(clips.adds, 2);
+      return (container, clips);
+    }
+
+    testWidgets('the container going stops the wait: no timer is left', (
+      tester,
+    ) async {
+      final (container, clips) = await landing(tester);
+
+      container.dispose();
+      // No pump from here: a timer the landing left would fail the test.
+      expect(clips.adds, 2);
+    });
+
+    testWidgets('the container going lands no more clips', (tester) async {
+      final (container, clips) = await landing(tester);
+
+      container.dispose();
+      await tester.pump(const Duration(seconds: 10));
+
+      expect(clips.adds, 2);
+    });
   });
 
   testWidgets('while the clips land a To tag stream that lags still shows '

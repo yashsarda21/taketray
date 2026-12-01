@@ -79,6 +79,14 @@ Future<void> _expectUntouched(
   PracticeHarness p,
   _Snapshot before,
 ) async {
+  // A write on a delayed timer (the Published question's 900 ms, step 3's
+  // 1.6 s, the real Home's work after Finish) would come after the
+  // snapshot: let the fake clock run past them first, 1.8 s in all, which
+  // is short of the "Guide closed" snack's 4 s (T11-M).
+  for (var i = 0; i < 3; i++) {
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.runAsync(settle);
+  }
   final after = await _snapshot(tester, p);
   for (final table in before.dump.keys) {
     expect(after.dump[table], before.dump[table], reason: 'table $table');
@@ -339,7 +347,9 @@ void main() {
     expect(find.text('My first reel'), findsNothing);
     expect(find.text('Goa'), findsOneWidget);
     final afterRestart = (await tester.runAsync(again.realDump))!;
-    for (final table in ['reels', 'clips', 'inbox', 'clip_reels']) {
+    // Every table, not part of them (T11-M).
+    expect(afterRestart.keys, before.dump.keys);
+    for (final table in before.dump.keys) {
       expect(afterRestart[table], before.dump[table], reason: 'table $table');
     }
   });

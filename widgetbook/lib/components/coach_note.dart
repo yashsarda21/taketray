@@ -9,6 +9,7 @@ Widget _frame(Widget note) =>
 /// The Add 5 sample clips button of step 2, lit.
 Widget _film() => TtCoachGlow(
   radius: 28,
+  haloSpread: TtMetrics.coachButtonHaloSpread,
   child: TtButton(
     label: 'Add 5 sample clips',
     icon: Symbols.movie_rounded,

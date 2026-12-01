@@ -32,8 +32,10 @@ import 'package:taketray_ui/taketray_ui.dart';
 ///
 /// Before a control is lit it is brought into view: when it is not wholly on
 /// screen, clear of the status bar and the nav pill, the page it is on
-/// scrolls it to the middle (D-216). Not on the tag player, whose controls
-/// never scroll.
+/// scrolls it to the middle (D-216), and its ring lights only when it is
+/// there (until then it is lit as `look`: no ring, no halo, nothing passes).
+/// It is looked at again when the Leave dialog closes. Not on the tag
+/// player, whose controls never scroll.
 class PracticeCoachLayer extends ConsumerStatefulWidget {
   const new({super.key});
 
@@ -43,19 +45,36 @@ class PracticeCoachLayer extends ConsumerStatefulWidget {
 
 class _PracticeCoachLayerState extends ConsumerState<PracticeCoachLayer> {
   // The control lit last and the path it was lit on: a new one on the same
-  // path glides, one on another path pops.
+  // path glides, one on another path pops. Worked out when the facts change
+  // (never in build).
   String? _litId;
   String? _litPath;
   TtCoachMove _move = TtCoachMove.pop;
   var _video = false;
 
-  // The control already brought into view, so it is done once per beat.
+  // The lit control that is in view, so its ring is on: set once it was
+  // there when it was found, or once the scroll that brought it there ended.
+  // It is cleared when another control is lit.
   String? _inView;
+
+  // The control whose scroll into view is under way.
+  String? _bringing;
+
+  // The Leave dialog just closed: the lit control may have been moved out of
+  // view meanwhile, so it is checked once more.
+  var _recheck = false;
+
   var _watching = false;
 
   @override
   void initState() {
     super.initState();
+    ref
+      ..listenManual(practiceFactsProvider, (_, facts) => _lit(facts))
+      ..listenManual(practiceLeavingProvider, (was, now) {
+        if (was ?? false) _recheck = true;
+      });
+    _lit(ref.read(practiceFactsProvider));
     SchedulerBinding.instance.addPostFrameCallback(_frame);
     _watching = true;
   }
@@ -64,6 +83,20 @@ class _PracticeCoachLayerState extends ConsumerState<PracticeCoachLayer> {
   void dispose() {
     _watching = false;
     super.dispose();
+  }
+
+  /// The facts changed: which control is lit, and how the hole gets there.
+  void _lit(PracticeFacts facts) {
+    final beat = beatOf(facts);
+    final litId = litTargetOf(beat, reelId: facts.reelId);
+    _video = isVideoBeat(beat);
+    if (litId == _litId) return;
+    _move = facts.path == _litPath ? TtCoachMove.glide : TtCoachMove.pop;
+    _litId = litId;
+    _litPath = facts.path;
+    _inView = null;
+    _bringing = null;
+    _recheck = false;
   }
 
   @override
@@ -78,28 +111,26 @@ class _PracticeCoachLayerState extends ConsumerState<PracticeCoachLayer> {
       practiceGuideControllerProvider.select((g) => g.nudges),
     );
     final litId = litTargetOf(beat, reelId: facts.reelId);
-    if (litId != _litId) {
-      _move = facts.path == _litPath ? TtCoachMove.glide : TtCoachMove.pop;
-      _litId = litId;
-      _litPath = facts.path;
-    }
-    final video = _video = isVideoBeat(beat);
     final light = context.scheme.brightness == Brightness.light;
     final step = stepOf(beat);
     final note = noteOf(beat, facts, l10n);
     return TtCoachOverlay(
       targets: targets,
       litId: litId,
-      light: lightOf(beat),
+      // No ring while the control is still being brought into view: it is
+      // lit where it ends up, not where it was found.
+      light: litId == null || litId == _inView
+          ? lightOf(beat)
+          : TtCoachLight.look,
       move: _move,
-      scrimOpacity: video
+      scrimOpacity: _video
           ? TtMetrics.coachScrimVideo
           : light
           ? TtMetrics.coachScrimLight
           : TtMetrics.coachScrimDark,
       onBlockedTap: ref.read(practiceGuideControllerProvider.notifier).nudge,
       nudge: nudges,
-      video: video,
+      video: _video,
       visible:
           !leaving && beat != PracticeBeat.send && beat != PracticeBeat.done,
       note: (side, arrowX) => TtCoachNote(
@@ -118,24 +149,34 @@ class _PracticeCoachLayerState extends ConsumerState<PracticeCoachLayer> {
     );
   }
 
-  /// After every frame: brings the lit control into view once, when it is
-  /// there. It never asks for a frame itself.
+  /// After every frame: brings the lit control into view, once, when it is
+  /// there, and lights its ring. It never asks for a frame itself.
   void _frame(Duration _) {
     if (!_watching || !mounted) return;
     _bringIntoView();
     SchedulerBinding.instance.addPostFrameCallback(_frame);
   }
 
+  void _lightRing(String id) {
+    if (_inView != id && mounted && _litId == id) {
+      setState(() => _inView = id);
+    }
+  }
+
   void _bringIntoView() {
     final id = _litId;
-    if (id == null || id == _inView) return;
+    if (id == null) return;
+    final inView = id == _inView;
+    if (inView && !_recheck) return;
     final targets = TtCoachScope.maybeOf(context);
     final box = context.findRenderObject();
     if (targets == null || box is! RenderBox || !box.hasSize) return;
     final found = targets.find(id, box);
     if (found == null) return;
-    _inView = id;
-    if (_video) return;
+    if (_video) {
+      _lightRing(id);
+      return;
+    }
     final padding = MediaQuery.viewPaddingOf(context);
     final clear = Rect.fromLTRB(
       0,
@@ -144,16 +185,32 @@ class _PracticeCoachLayerState extends ConsumerState<PracticeCoachLayer> {
       box.size.height - TtNavPill.reservedHeight(context),
     );
     final rect = found.rect;
-    if (rect.top >= clear.top && rect.bottom <= clear.bottom) return;
+    if (rect.top >= clear.top && rect.bottom <= clear.bottom) {
+      _recheck = false;
+      _lightRing(id);
+      return;
+    }
+    // Out of view: it scrolls to the middle of its page before it is lit.
+    if (_bringing == id) return;
     final target = _targetElement(id);
+    // Not built yet: looked for again after the next frame.
     if (target == null) return;
-    Scrollable.ensureVisible(
-      target,
-      alignment: 0.5,
-      duration: context.tt.motion.isReduced
-          ? Duration.zero
-          : context.tt.motion.medium2,
-      curve: context.tt.motion.standard,
+    _recheck = false;
+    _bringing = id;
+    if (inView) setState(() => _inView = null);
+    unawaited(
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.5,
+        duration: context.tt.motion.isReduced
+            ? Duration.zero
+            : context.tt.motion.medium2,
+        curve: context.tt.motion.standard,
+      ).whenComplete(() {
+        if (_litId != id) return;
+        _bringing = null;
+        _lightRing(id);
+      }),
     );
   }
 

@@ -44,6 +44,15 @@ class PracticeTagView {
 
   /// The clip showing is the accidental take (the one to Skip).
   final bool currentIsBad;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PracticeTagView &&
+      other.done == done &&
+      other.currentIsBad == currentIsBad;
+
+  @override
+  int get hashCode => Object.hash(done, currentIsBad);
 }
 
 /// Everything [beatOf] and [noteOf] read.
@@ -89,11 +98,41 @@ class PracticeFacts {
 
   /// The practice Skipped.
   final int skipped;
+
+  /// A value: facts that say the same are equal, so a provider that holds
+  /// them tells its listeners only when something changed (T5-M3).
+  @override
+  bool operator ==(Object other) =>
+      other is PracticeFacts &&
+      other.path == path &&
+      other.reelId == reelId &&
+      other.sheetOpen == sheetOpen &&
+      other.recorded == recorded &&
+      other.pending == pending &&
+      other.shootingOn == shootingOn &&
+      other.filming == filming &&
+      other.tag == tag &&
+      other.kept == kept &&
+      other.skipped == skipped;
+
+  @override
+  int get hashCode => Object.hash(
+    path,
+    reelId,
+    sheetOpen,
+    recorded,
+    pending,
+    shootingOn,
+    filming,
+    tag,
+    kept,
+    skipped,
+  );
 }
 
-/// The location without its query: a page's beat does not depend on its flags
-/// (`?from=`, `?done=`, `?refs=`, `?editor=`).
-String _pathOf(String location) => location.split('?').first;
+/// The location without its query or fragment: a page's beat does not depend
+/// on its flags (`?from=`, `?done=`, `?refs=`, `?editor=`) or a `#`.
+String _pathOf(String location) => location.split(RegExp('[?#]')).first;
 
 /// Which beat the practice state is at: `guide.js` `beatOf`, rule for rule.
 PracticeBeat beatOf(PracticeFacts f) {
