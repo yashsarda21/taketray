@@ -225,10 +225,15 @@ void main() {
       expect(flow, has('_firstInstalled(installed)'));
       expect(flow, has('guideNext'));
       expect(flow, has('guideFinish'));
-      // A positive wait (the real Home, the flags loaded, the samples gone)
-      // before each absence.
+      // A positive wait (the real Home, the tip marked seen in the app's own
+      // flags, which were not set before Finish, the samples gone) before
+      // each absence.
       final home = at(flow, 'the real Home after Finish');
-      final loaded = at(flow, 'the flags to load');
+      final loaded = at(flow, 'Finish to mark the tip seen');
+      expect(flow, has('.value?.homeTipSeen=='));
+      // Each tag waits for the player to move on, not for a guessed pause.
+      expect(guide, has(r'waitForNextClip($, shown)'));
+      expect(guide, isNot(has('Duration(milliseconds: 600)')));
       final noTip = at(flow, 'shootingTipTitle');
       final noSnack = at(flow, 'find.byType(TtSnack)');
       final after = squash(flow).lastIndexOf(squash('await _snapshot(env)'));

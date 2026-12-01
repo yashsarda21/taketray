@@ -146,12 +146,18 @@ Future<void> _fromSetupToFinish(_Env env) async {
     () => practiceRunOf($) == null && $(ReelsScreen).exists,
     what: 'the real Home after Finish',
   );
+  // Finish marks the tip seen in the app's own flags, which were not set
+  // before it (a wait on something not true already).
   await waitFor(
     $,
     () =>
-        realContainerOf($).read(onboardingControllerProvider).value != null &&
+        realContainerOf($)
+                .read(onboardingControllerProvider)
+                .value
+                ?.homeTipSeen ==
+            true &&
         !folder.existsSync(),
-    what: 'the flags to load and the sample copies to be deleted',
+    what: 'Finish to mark the tip seen and the sample copies to be deleted',
   );
   await pumpFor($, const Duration(seconds: 2));
   expect(
@@ -377,9 +383,11 @@ Future<void> _toEditorSheet(
     required int kept,
     required int skipped,
   }) async {
+    final shown = tagClipNow($);
+    expect(shown, isNotNull, reason: 'the player shows a clip to tag');
     await tapLit($, target);
     await waitForTagged($, kept: kept, skipped: skipped);
-    await pumpFor($, const Duration(milliseconds: 600));
+    await waitForNextClip($, shown);
   }
 
   await waitForBeat($, PracticeBeat.tag);

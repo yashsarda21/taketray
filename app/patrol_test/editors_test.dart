@@ -75,7 +75,9 @@ import 'support/waiting.dart';
 /// - **Tear-down.** Each flow's last step is Done editing on every test reel
 ///   through the app's own guarded delete (`EditSessionService.doneEditing`,
 ///   after stopping a copy that still runs), then the folders are checked
-///   empty, then the test videos go. It runs even when the flow failed.
+///   empty, then the test videos go. It runs even when the flow failed. A
+///   flow that ends with a second open session (the CapCut send's second
+///   send, D-212) has that one ended here too.
 /// - **The notification shade** is opened by one flow, to tap TakeTray's own
 ///   copies reminder by its own exact text (`OwnText.copiesBody`), and only
 ///   after the app's own list of its notifications (`activeNotifications`,

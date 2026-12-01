@@ -7,7 +7,9 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_guide_controller.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
+import 'package:taketray/features/tagging/view_models/tag_session_controller.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
+import 'package:taketray/router/routes.dart';
 
 import 'reel_finders.dart' show tapWhenStill;
 import 'waiting.dart';
@@ -128,3 +130,26 @@ Future<void> waitForTagged(
   final facts = factsNow($);
   return facts != null && facts.kept == kept && facts.skipped == skipped;
 }, what: '$kept clip(s) tagged into the practice reel and $skipped skipped');
+
+/// The clip the practice tag player shows now, or null when the player is not
+/// open, its session has not loaded, or every clip is sorted.
+int? tagClipNow(PatrolIntegrationTester $) {
+  final run = practiceRunOf($);
+  if (run == null) return null;
+  final uri = run.router.state.uri;
+  if (uri.path != Routes.tagPlayer) return null;
+  final from = int.tryParse(uri.queryParameters[Routes.tagFromParameter] ?? '');
+  return run.container
+      .read(tagSessionControllerProvider(from))
+      .value
+      ?.currentClipId;
+}
+
+/// Waits until the tag player shows a clip other than [shown] (the next one,
+/// or none once all are sorted): the tap that tagged [shown] has gone through
+/// and the player moved on, so the next tap cannot land on the same clip.
+Future<void> waitForNextClip(PatrolIntegrationTester $, int? shown) => waitFor(
+  $,
+  () => tagClipNow($) != shown,
+  what: 'the tag player to move on from the clip it showed',
+);
