@@ -101,6 +101,16 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
   - R-2: the zero-padding width counts only this batch's clips of a second, not the names already taken. With `S.jpg` and `S_2` to `S_9` already in the folder, an add-later batch of 2 in that second gets `S_10` and `S_11`, which VN lists before `S_2`. It needs ten or more items in one second split across two copies; to fix it, add the taken stems of that second to the count before the width is taken.
   - R-4: copies left after an import have no session row, so the twin check of D-210 point 9 misses them and a picked leftover photo is added as a clip. It is lost only if the user then deletes the leftovers on the storage screen; to fix it, also match names against the import's leftover copies.
 
+## Phase 14 (practice guide)
+
+- **A notification tap during the guide waits until the guide ends** (R14-2, D-219). While a practice run lasts, the app shows the practice router, and the real router and container stay alive underneath. A notification tap (the To tag reminder, the new-clips notice) goes to the real router and shows only when the guide ends; so does a finished copy job's result screen. The guide is not interrupted, and nothing is lost. If the owner finds that a tap which seems to do nothing is confusing (a person who taps a notification mid-guide and sees no change), choose one of: say so with a quiet line in the note ("Finish the guide first"), close the guide and open the screen, or drop the tap. Task 14's check shows whether it matters.
+- **Keep practice unlocked when Phase 11 adds the gate** (R14-15, D-219). The handoff says everything is always unlocked in practice, and today there is nothing to override because no subscription gate exists. When the free week and subscription (D-170, "Next: free week and subscription" above) adds the read-only gate on the listed actions, the practice container must override the entitlement to unlocked, with a test that runs the whole guide while the real entitlement is locked. Without it, a person whose free week has ended could find the guide's own taps turned away on whichever screens the gate covers.
+- **The snackbar alternative of D-212 if the dialog still feels pushy.** D-213 asks "Mark {name} as Ready to edit?" as a dialog on the person's return, now only when the reel's page is on top and calm. D-212 named a quieter option: a snack on the reel's page with a **Mark as Ready to edit** action that goes away by itself. It changes `StatusOffers`' ask step only (`showMarkStatusDialog` becomes a snack); the judging, the wait and the drops stay. Choose it only if the S24 check (hand checks 14 and 15) says the dialog still feels in the way.
+
+### Parked Minors of the Phase 14 reviews
+
+Each Minor a Phase 14 step review parked and the Minors batch did not fix is listed here, with its task, its file and what to do about it.
+
 ## Phase 10 (onboarding and settings)
 
 - **A device with a wrong clock puts its clips on the wrong day** (owner's call, D-111: no date fix in Phase 7). Revisit when it bites: a batch date shift on Add, stored as TakeTray's date only, never the file's.
@@ -176,27 +186,8 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
 - **Move clips into a reel album instead of copying (owner idea, 2026-11-12, parked).** An opt-in "Move into an album" for editors: the reel's original videos move out of Camera into `Movies/<Reel>`, so an editor can add later clips from that album with no copies and no extra space, and the album is kept (it is not a copy). Not in v1: it breaks the promise that originals are never modified, moved or deleted (spec §1 and every "Your videos stay in your gallery" line); a clip in two reels can live in only one folder; moved clips leave the Camera album and cloud backup may see them as deleted and re-added; other editor projects that point at the old place may show "media missing"; Android shows a "modify these videos" prompt for each move. If users ask for it: opt-in only, with a clear warning, skip clips that are in other reels, and record the spec change first.
 - **Copy in the background with a foreground service (owner's call, 2026-11-12, parked).** Phase 8 copies with the app open and the screen kept on (D-118, decision 2), so the user must stay on the copy screen. A foreground service would let the user leave the app while it copies. It needs the `FOREGROUND_SERVICE` permission plus a typed one (`dataSync` or similar), a Play Console declaration for it, a progress notification, and a decision on `WAKE_LOCK` for a copy that outlasts the screen being off. `tool/check_release_permissions` forbids `FOREGROUND_SERVICE` and `WAKE_LOCK` today, so the check changes with it. Do it only if users ask.
 
-## Next: the first-run practice guide (owner, 2026-11-26)
+## Built in Phase 14
 
-- **Build D-211** after D-185 to D-187, because it runs on those screens.
-  - **Spec:** `design/handoff/practice-guide.md`.
-  - **Reference:** hub screens 46–53 and the prototype flow "Practice guide (first run)".
-  - **Covers:**
-    - the practice scope (an in-memory database, sample clips, and stand-ins for the camera, editors, MediaStore, notifications and backups);
-    - `TtCoachOverlay` and `TtCoachNote`;
-    - the 14 beats, derived from the practice state;
-    - step 2's "Add 5 sample clips" (no camera) and step 5's Skip on the bad take;
-    - step 6: every installed editor works, with a hand-off page for each;
-    - the hand-off and done pages;
-    - the start card at the end of setup;
-    - Settings › Replay the guide;
-    - Skip guide and the Leave dialog;
-    - the CapCut fallback;
-    - TalkBack order and the proxy for the lit control;
-    - reduced motion and 2× text;
-    - the isolation test (the real database is byte-identical before and after).
-
-
-## Fix: "Mark as Ready to edit?" steals a tap (owner, 2026-11-26)
-
-- **Build D-212:** ask on return from the editor (app resumed, that reel's page on top, nothing open), not after `Future.delayed(1300 ms)`. Drop the question if the person moved on or the editor never took the foreground. Apply the same guard to the "Mark as Published?" offer after Done editing.
+- **The first-run practice guide** (D-211) was built by D-214 to D-224: the sample clips, the coach note, glow and overlay, the beats, the hand-off and done pages, the practice container and router, the lit controls, the coach layer, the start card and Settings › Replay the guide, the isolation proof and the Patrol flows. Its learning guide is `docs/learn/phase-14-practice-guide.md`.
+- **Fix: "Mark as Ready to edit?" steals a tap** (D-212) was built by D-213: the question is asked on the person's return from the editor, held on the send's own copy screens and dropped if the person moved on or the editor never came to the front. The same guard covers the "Mark as Published?" offer.
+- The phone check of both is Task 14 (`docs/dev-setup.md`, "Phase 14 check"). What it leaves open is in the "Phase 14" section above.

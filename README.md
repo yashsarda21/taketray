@@ -42,7 +42,8 @@ The app is built in phases. Each phase is planned, built in small tested steps, 
 | 10 | Onboarding and Settings: 10A first launch, 10B Settings (moved ahead of Phase 9, D-134) | ✅ Done |
 | 9 | Reference reels: 9A references in the app, 9B Sharing in | 9A merged (#9; S24 tests 4/4, hand checks passed; release install with 9B); 9B done on the S24 (hand checks passed; release share proven after the entry-point fix) |
 | 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | 12 done on the S24 (Patrol 13/13 files; hand checks 24/24); 12B built, phone check pending |
-| 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Built, phone check pending. **Next: Phase 11** |
+| 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Built, phone check pending |
+| 14 | First-run practice guide, and Ready to edit asked on the return | Built, phone check pending. **Next: Phase 11** |
 | 11 | Release prep for the Play Store | Planned |
 
 ### Phase 0: Foundation
@@ -290,6 +291,24 @@ Phase 13 lets a reel hold photos next to its videos, and sends them to the edito
 - **Minors batch and final review fixes** (D-210): the share title and the day headers count clips and photos apart, the CapCut notes say what happened and stay longer, a burst of photos in one second keeps its order by name, and Add photos skips a photo that is one of TakeTray's own copies (Android's picker shows them) and says so.
 - **Phone tests**: pending (Task 14): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 13 check). 12B's own phone check is still pending too.
 - **Learning guide**: [docs/learn/phase-13-photos.md](docs/learn/phase-13-photos.md) explains the whole phase in plain English, with the real code.
+
+### Phase 14: Practice guide (built, phone check pending)
+Phase 14 adds a two-minute practice run for a first-time user, on the app's own screens and with sample clips, and builds D-212: the "Mark as Ready to edit?" question now waits for the person's return from the editor. The guide asks Android for nothing, reads and changes none of the person's own reels, clips or Shooting mode, and drops its practice data when it ends. What each task added:
+- **Task 1, status questions that wait** (D-213): "Mark as Ready to edit?" is asked when the person is back from CapCut or Instagram Edits and on that reel's page, not after a timer. It is held on the send's own copy screens, and dropped if the editor never came to the front or the person moved on. "Mark as Published?" is asked only if the person is still where Done editing left them.
+- **Task 2, the sample clips** (D-214): five short clips and their pictures made by `tool/make_practice_clips` from the design's own pictures, one of them a dark, shaky bad take; about 0.23 MB in all.
+- **Task 3, the note and the glow** (D-215): the design system's coach note, the rule for where it goes (it stays clear of the system bars), and the glowing ring round the lit control.
+- **Task 4, the overlay** (D-216): the dim with a hole that follows the lit control after every frame, takes only the control's own taps, and gives a screen reader the control through a proxy.
+- **Task 5, the beats** (D-217): the 13 beats are worked out from the practice state, never stored, so Back and a resumed app land on the right one.
+- **Task 6, the pages** (D-218): the hand-off page that stands in for the editor (CapCut, Edits, VN or Other app…) and the done page with the loop and **Finish**.
+- **Task 7, the practice run** (D-219): its own container with no parent, its own router and seven stand-ins, swapped into the app while it lasts; every Back asks "Leave the practice run?"; a kill leaves nothing behind.
+- **Task 8, the lit controls** (D-220): the person's real screens carry the targets the guide lights; the tag player chip's long-press and every editor send are switched off in practice.
+- **Task 9, the coach layer** (D-221): the layer that shows each beat, step 2's five clips landing one by one, and Skip lit on the bad take.
+- **Task 10, the start card and Replay** (D-222): "Take a 2-minute practice run?" once at the end of setup, **Settings › Help › Replay the guide**, and a snack when a run cannot start.
+- **Task 11, proving isolation** (D-223): the whole guide over a real database file with a person's own data leaves every table and the file's bytes as they were, and reaches nothing on the phone; the hub's guide screens are goldens.
+- **Task 12, phone tests written** (D-224): the Patrol flows for the guide and for D-212, with the editor's round trip simulated. Written without a phone.
+- **Task 13, the documents:** the learning guide, the later list and the phone check.
+- **Phone tests**: pending (Task 14): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 14 check). The phone checks of 12B and 13 are still pending too.
+- **Learning guide**: [docs/learn/phase-14-practice-guide.md](docs/learn/phase-14-practice-guide.md) explains the whole phase in plain English, with the real code.
 
 ## Running the checks
 

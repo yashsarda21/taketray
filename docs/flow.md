@@ -1563,6 +1563,8 @@ Copies a reel's clips into `<root>/TakeTray/<folder>/` in the app's own process,
 
 ### The practice guide (`lib/features/practice_guide/`, Phase 14)
 
+The guide is a two-minute practice run on the real screens, in its own container with a memory database, sample clips and stand-ins (D-211, built by D-214 to D-224). The status questions it shares a phase with are in "Status questions after an editor" (D-213). `docs/learn/phase-14-practice-guide.md` explains the whole phase in plain English, and the phone check is "Phase 14 check" in `docs/dev-setup.md`.
+
 #### The sample clips (`practice_samples.dart`, `tool/make_practice_clips`, `app/assets/practice/`, D-214)
 
 1. **Bundled:** five clips and five posters, `app/assets/practice/{street,food,bad_take,river,sunset}.{mp4,jpg}` (540 x 960 H.264 without audio, of 4, 5, 2, 4 and 6 seconds; posters 360 x 640 JPEG), declared by `assets/practice/` in `app/pubspec.yaml`. Only `practice_samples.dart` names the folder (a test searches `lib/`).
