@@ -15,6 +15,7 @@ import 'package:taketray/features/practice_guide/practice_samples.dart';
 import 'package:taketray/features/practice_guide/practice_scope.dart';
 import 'package:taketray/features/practice_guide/practice_seams.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
+import 'package:taketray/platform/share_bridge.dart';
 
 import '../../support/fixed_onboarding.dart';
 import '../../support/statement_log.dart';
@@ -38,13 +39,17 @@ const MethodChannel _pathProvider = MethodChannel(
 ///   (`SystemNavigator.setFrameworkHandlesBack`), in order.
 /// - `realLog` (of [pump]), when given, records every statement the real
 ///   database runs.
+/// - [share] is the real share bridge, which records its calls.
 /// - The real editors fake answers `apps`, which the practice's editors
 ///   stand-in passes through (read only); any other real editors call still
 ///   fails the test.
 class PracticeHarness {
-  PracticeHarness._(this.h, this.cache, this.real);
+  PracticeHarness._(this.h, this.cache, this.real, this.share);
 
   final VmHarness h;
+
+  /// The real share bridge: a fake that records every call.
+  final RecordingShareBridge share;
   final Directory cache;
   final ProviderContainer real;
 
@@ -92,16 +97,18 @@ class PracticeHarness {
       database: realLog == null ? null : loggedTestDatabase(realLog),
     );
     h.editors.allow({'apps'});
+    final share = RecordingShareBridge();
     final real = ProviderContainer(
       overrides: [
         ...h.overrides,
+        shareBridgeProvider.overrideWithValue(share),
         onboardingControllerProvider.overrideWith(h.onboarding),
         if (bundle != null)
           practiceAssetBundleProvider.overrideWithValue(bundle),
       ],
     );
     addTearDown(real.dispose);
-    final harness = PracticeHarness._(h, cache, real);
+    final harness = PracticeHarness._(h, cache, real, share);
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
         harness.frameworkHandlesBack.add(call.arguments as bool);
@@ -192,3 +199,26 @@ class PracticeHarness {
 
 /// The real event loop, many turns (the harness's `settle`).
 Future<void> _turns() => settle();
+
+/// A share bridge that answers nothing and records every call's name.
+class RecordingShareBridge implements ShareBridge {
+  final List<String> calls = [];
+
+  @override
+  Future<String?> sharedText() async {
+    calls.add('sharedText');
+    return null;
+  }
+
+  @override
+  Future<bool> finish() async {
+    calls.add('finish');
+    return false;
+  }
+
+  @override
+  Future<bool> openReel(int reelId) async {
+    calls.add('openReel');
+    return false;
+  }
+}

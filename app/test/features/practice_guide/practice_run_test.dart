@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:taketray/core/clock.dart';
 import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
@@ -12,6 +14,7 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/practice_guide/practice_samples.dart';
+import 'package:taketray/features/practice_guide/practice_scope.dart';
 import 'package:taketray/features/practice_guide/practice_seams.dart';
 import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
@@ -21,7 +24,15 @@ import 'package:taketray/features/reels/views/reel_detail_screen.dart';
 import 'package:taketray/features/reels/views/reels_screen.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
+import 'package:taketray/features/shell/views/root_messenger.dart';
+import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
+import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/copy_bridge.dart';
+import 'package:taketray/platform/editors_bridge.dart';
+import 'package:taketray/platform/files_bridge.dart';
+import 'package:taketray/platform/links_bridge.dart';
 import 'package:taketray/platform/media_bridge.dart';
+import 'package:taketray/platform/share_bridge.dart';
 import 'package:taketray/router/app_router.dart';
 import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -44,6 +55,14 @@ class _BrokenBundle extends CachingAssetBundle {
     }
     return rootBundle.load(key);
   }
+}
+
+/// Onboarding whose Home tip mark fails (an errored read, say).
+class _BrokenTip extends FixedOnboarding {
+  _BrokenTip() : super(done: true, introPlayed: true, homeTipSeen: false);
+
+  @override
+  Future<void> markHomeTipSeen() => Future.error(StateError('no flags'));
 }
 
 /// The person's own reel, on the real database.
@@ -354,6 +373,117 @@ void main() {
     );
   });
 
+  testApp('every row of the override table: the practice container gets the '
+      'practice value, never the real one', (tester) async {
+    final p = await PracticeHarness.pump(tester);
+    await p.start(tester);
+    final run = p.run!;
+    final c = run.container;
+
+    final rows = <String, bool Function()>{
+      'appDatabase': () =>
+          !identical(c.read(appDatabaseProvider), p.h.media.db),
+      'clock': () =>
+          identical(c.read(clockProvider), p.real.read(clockProvider)),
+      'mediaBridge': () => c.read(mediaBridgeProvider) is PracticeMediaBridge,
+      'editorsBridge': () =>
+          c.read(editorsBridgeProvider) is PracticeEditorsBridge,
+      'backgroundBridge': () =>
+          c.read(backgroundBridgeProvider) is PracticeBackgroundBridge,
+      'copyBridge': () => c.read(copyBridgeProvider) is PracticeCopyBridge,
+      'filesBridge': () => c.read(filesBridgeProvider) is PracticeFilesBridge,
+      'linksBridge': () => c.read(linksBridgeProvider) is PracticeLinksBridge,
+      'shareBridge': () => c.read(shareBridgeProvider) is PracticeShareBridge,
+      'shootingModeController': () =>
+          c.read(shootingModeControllerProvider.notifier)
+              is PracticeShootingModeController,
+      'onboardingController': () =>
+          c.read(onboardingControllerProvider.notifier) is PracticeOnboarding,
+      'rootMessengerKey': () =>
+          identical(c.read(rootMessengerKeyProvider), run.messengerKey),
+      'appRouter': () =>
+          identical(c.read(appRouterProvider), run.router) &&
+          run.router.configuration.routes.whereType<GoRoute>().any(
+            (r) => r.path == Routes.practiceDone,
+          ),
+      'practiceMode': () => c.read(practiceModeProvider),
+      'practiceReelId': () => c.read(practiceReelIdProvider) > 0,
+      'practiceExit': () => c.read(practiceExitProvider) == p.runner.end,
+      'practiceSampleFiles': () =>
+          c.read(practiceSampleFilesProvider).folder.path ==
+          p.practiceFolder.path,
+      'practiceHandOff': () => c.read(practiceHandOffProvider) != null,
+      'practiceRunner': () =>
+          c.read(practiceRunnerProvider.notifier).runtimeType != PracticeRunner,
+    };
+    final wrong = [
+      for (final MapEntry(:key, :value) in rows.entries)
+        if (!value()) key,
+    ];
+    expect(wrong, isEmpty, reason: 'rows not overridden');
+
+    // The thumbnail cache: the samples' covers land in the practice folder,
+    // never in the real one.
+    await p.putSamplesInReel(tester);
+    final thumbs = Directory('${p.practiceFolder.path}/thumbs');
+    bool written() =>
+        thumbs.existsSync() &&
+        thumbs.listSync().any((f) => f.path.endsWith('.jpg'));
+    await _until(tester, p, written);
+    expect(written(), isTrue, reason: 'thumbnailCache not overridden');
+    expect(
+      p.realThumbs.existsSync()
+          ? p.realThumbs.listSync()
+          : const <FileSystemEntity>[],
+      isEmpty,
+    );
+    // A Replay inside the practice starts nothing.
+    expect(
+      await tester.runAsync(
+        () => c
+            .read(practiceRunnerProvider.notifier)
+            .start(PracticeFrom.settings),
+      ),
+      isFalse,
+    );
+    expect(p.run, same(run));
+    // The onboarding flags are all set, and a mark writes nothing.
+    final flags = await tester.runAsync(
+      () => c.read(onboardingControllerProvider.future),
+    );
+    expect(
+      flags,
+      const OnboardingFlags(done: true, introPlayed: true, homeTipSeen: true),
+    );
+  });
+
+  testApp('a finish whose tip mark fails still swaps back to the real Home and '
+      'clears the practice', (tester) async {
+    final logs = captureLogs();
+    final p = await PracticeHarness.pump(tester, onboarding: _BrokenTip.new);
+    p.real.read(appRouterProvider).go(Routes.settings);
+    await p.settle(tester);
+    await p.start(tester, PracticeFrom.settings);
+    final run = p.run!;
+
+    await p.waitFor(tester, p.runner.end(PracticeEnd.finish));
+
+    expect(p.run, isNull);
+    expect(find.text('My first reel'), findsNothing);
+    expect(find.byType(ReelsScreen), findsOneWidget);
+    expect(() => run.container.read(practiceModeProvider), throwsStateError);
+    expect(p.practiceFolder.existsSync(), isFalse);
+    expect(
+      logs.where(
+        (r) =>
+            r.loggerName == 'practiceRun' && r.message.contains('StateError'),
+      ),
+      hasLength(1),
+    );
+    // And a new run can start.
+    expect(await p.start(tester), isTrue);
+  });
+
   testApp('end: the container and router are disposed after the swap frame; '
       'the practice folder is gone', (tester) async {
     final p = await PracticeHarness.pump(tester);
@@ -532,6 +662,14 @@ void main() {
     await p.start(tester);
     log.clear();
     final mediaCalls = p.h.bridge.calls.length;
+    final otherCalls = (
+      background: p.h.background.calls.length,
+      editors: List.of(p.h.editors.calls),
+      copy: List.of(p.h.copy.calls),
+      files: p.h.files.calls.length,
+      links: p.h.links.opened.length,
+      share: p.share.calls.length,
+    );
 
     // What a practice run writes: Shooting mode, the samples in the reel
     // (and their thumbnails), and a reel.
@@ -548,6 +686,11 @@ void main() {
       () => practice.read(reelsRepositoryProvider).create('Practice two'),
     );
     await p.settle(tester);
+    // Every tab of the practice: To tag and Settings read the bridges.
+    for (final tab in [Routes.toTag, Routes.settings, Routes.reels]) {
+      p.run!.router.go(tab);
+      await p.settle(tester);
+    }
 
     expect(log.writes, isEmpty, reason: 'a practice write reached the real db');
     expect(log.selects, isEmpty, reason: 'the practice read the real db');
@@ -559,6 +702,19 @@ void main() {
       }),
       isEmpty,
     );
+
+    // No other real bridge was called (the editors' `apps` is read only).
+    expect(p.h.background.calls, hasLength(otherCalls.background));
+    expect(
+      p.h.editors.calls.skip(otherCalls.editors.length).toSet().difference({
+        'apps',
+      }),
+      isEmpty,
+    );
+    expect(p.h.copy.calls, otherCalls.copy);
+    expect(p.h.files.calls, hasLength(otherCalls.files));
+    expect(p.h.links.opened, hasLength(otherCalls.links));
+    expect(p.share.calls, hasLength(otherCalls.share));
 
     await p.end(tester, PracticeEnd.skip);
     expect(await _reelNames(tester, p.real), ['Goa']);

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:taketray/core/clock.dart';
+import 'package:taketray/core/guarded.dart';
 import 'package:taketray/core/locale.dart';
 import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
@@ -80,7 +81,8 @@ typedef _Held = ({PracticeRun run, AppDatabase db, PracticeSampleFiles files});
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack;
+///   no snack; a failure of either is logged by type and the swap happens
+///   all the same, so the person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip
@@ -170,8 +172,19 @@ class PracticeRunner extends _$PracticeRunner {
     _log.info('The practice run ended: ${how.name}');
     try {
       if (how == PracticeEnd.finish) {
-        await ref.read(onboardingControllerProvider.notifier).markHomeTipSeen();
-        ref.read(appRouterProvider).go(Routes.reels);
+        // Neither step may keep the person in the guide: a failure is
+        // logged and the swap back happens all the same.
+        await guarded(
+          _log,
+          'Marking the Home tip seen',
+          () =>
+              ref.read(onboardingControllerProvider.notifier).markHomeTipSeen(),
+        );
+        await guarded(
+          _log,
+          'Going to the real Home',
+          () async => ref.read(appRouterProvider).go(Routes.reels),
+        );
       }
       state = null;
       await _swapFrame();

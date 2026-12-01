@@ -20,7 +20,8 @@ part of 'practice_run.dart';
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack;
+///   no snack; a failure of either is logged by type and the swap happens
+///   all the same, so the person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip
@@ -47,7 +48,8 @@ final practiceRunnerProvider = PracticeRunnerProvider._();
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack;
+///   no snack; a failure of either is logged by type and the swap happens
+///   all the same, so the person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip
@@ -72,7 +74,8 @@ final class PracticeRunnerProvider
   /// **End** runs once, however many callers ask:
   /// - finish: Home's tip is marked seen and the real router goes to Reels,
   ///   both before the swap, so the real Home shows at once, with no tip and
-  ///   no snack;
+  ///   no snack; a failure of either is logged by type and the swap happens
+  ///   all the same, so the person is never kept in the guide;
   /// - then the state is null, so the app shows the real router in the next
   ///   frame;
   /// - after that frame, when no practice widget is mounted any more: skip
@@ -110,7 +113,7 @@ final class PracticeRunnerProvider
   }
 }
 
-String _$practiceRunnerHash() => r'64576d68168fba82403cbb3f25d10942706e074f';
+String _$practiceRunnerHash() => r'3b1c3216833fa81215463707bdeb4eb597209770';
 
 /// Starts and ends the practice run, in the real container (D-219). Its state
 /// is the run, or null when none is on.
@@ -124,7 +127,8 @@ String _$practiceRunnerHash() => r'64576d68168fba82403cbb3f25d10942706e074f';
 /// **End** runs once, however many callers ask:
 /// - finish: Home's tip is marked seen and the real router goes to Reels,
 ///   both before the swap, so the real Home shows at once, with no tip and
-///   no snack;
+///   no snack; a failure of either is logged by type and the swap happens
+///   all the same, so the person is never kept in the guide;
 /// - then the state is null, so the app shows the real router in the next
 ///   frame;
 /// - after that frame, when no practice widget is mounted any more: skip
