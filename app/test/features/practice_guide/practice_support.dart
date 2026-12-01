@@ -67,13 +67,15 @@ class PracticeHarness {
 
   /// Pumps the app. [before] runs on the cache folder before the app starts
   /// (a leftover practice folder); [bundle] replaces the app's assets for
-  /// the samples' copy.
+  /// the samples' copy; [runner], when given, is the real container's
+  /// practice runner (a test's spy on how the run ends).
   static Future<PracticeHarness> pump(
     WidgetTester tester, {
     OnboardingController Function()? onboarding,
     AssetBundle? bundle,
     void Function(Directory cache)? before,
     StatementLog? realLog,
+    PracticeRunner Function()? runner,
   }) async {
     // The practice run opens a second AppDatabase, on purpose.
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -105,6 +107,7 @@ class PracticeHarness {
         onboardingControllerProvider.overrideWith(h.onboarding),
         if (bundle != null)
           practiceAssetBundleProvider.overrideWithValue(bundle),
+        if (runner != null) practiceRunnerProvider.overrideWith(runner),
       ],
     );
     addTearDown(real.dispose);

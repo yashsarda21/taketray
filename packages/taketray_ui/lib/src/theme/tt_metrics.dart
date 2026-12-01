@@ -3019,4 +3019,68 @@ abstract final class TtMetrics {
   /// The gap between the safety line's icon and text.
   // guide.css:119: .gd-small { gap: 8px }
   static const double practiceSafeGap = 8;
+
+  // ---- The practice guide's step 2, the sample clips (D-221) ----
+
+  /// The time between one sample clip landing and the next, in milliseconds.
+  // guide.js:486: setTimeout(land, 450)
+  static const double practiceLandMillis = 450;
+
+  /// The time from the tap to the first sample clip, in milliseconds.
+  // guide.js:490: setTimeout(land, quick ? 0 : 300)
+  static const double practiceFirstLandMillis = 300;
+
+  /// How long step 2 stays after the fifth clip, in milliseconds.
+  // guide.js:487: setTimeout(() => { … filming = false … }, 1600)
+  static const double practiceFilmedHoldMillis = 1600;
+
+  /// The height of the face of the Add 5 sample clips button.
+  // practice-guide.md: "a filled button (40 dp, videocam + labelLarge)"
+  static const double practiceFilmButtonHeight = 40;
+
+  /// A sample slot's width.
+  // practice-guide.md: "five 40 × 53 dp slots (radius 8, dashed outlines)"
+  static const double practiceSlotWidth = 40;
+
+  /// A sample slot's height.
+  // practice-guide.md: "five 40 × 53 dp slots (radius 8, dashed outlines)"
+  static const double practiceSlotHeight = 53;
+
+  /// A sample slot's width from a text scale of [largeTextScale] (its
+  /// height keeps the slot's shape).
+  // guide.css:96: .fs2 .gd-slots i { width: 32px }
+  static const double practiceSlotWidthLarge = 32;
+
+  /// A sample slot's corner radius.
+  // practice-guide.md: "five 40 × 53 dp slots (radius 8, dashed outlines)"
+  static const double practiceSlotRadius = 8;
+
+  /// The gap between the sample slots.
+  // guide.css:92: .gd-slots { gap: 6px }
+  static const double practiceSlotGap = 6;
+
+  /// The width of an empty slot's dashed outline.
+  // guide.css:93: .gd-slots i { outline: 1.5px dashed … }
+  static const double practiceSlotDash = 1.5;
+
+  /// The length of a dash in that outline (3 x the width, as in the New
+  /// reel chip).
+  // guide.css:93: .gd-slots i { outline: 1.5px dashed … }
+  static const double practiceSlotDashLength = 4.5;
+
+  /// The gap between the dashes of that outline.
+  // guide.css:93: .gd-slots i { outline: 1.5px dashed … }
+  static const double practiceSlotDashGap = 3;
+
+  /// How opaque an empty slot's outline is (of the note's text colour).
+  // guide.css:93: outline: … color-mix(in srgb, var(--gd-note-fg) 25%, …)
+  static const double practiceSlotOutlineOpacity = 0.25;
+
+  /// How opaque an empty slot's fill is (of the note's text colour).
+  // guide.css:93: background: color-mix(in srgb, var(--gd-note-fg) 10%, …)
+  static const double practiceSlotFillOpacity = 0.10;
+
+  /// The scale a landed slot pops from (over `short4`).
+  // proto.css:753: @keyframes pop { from { transform: scale(.4); opacity: 0 } }
+  static const double practiceSlotPopFrom = 0.4;
 }

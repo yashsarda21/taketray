@@ -18,6 +18,7 @@ import 'package:taketray/features/practice_guide/practice_samples.dart';
 import 'package:taketray/features/practice_guide/practice_scope.dart';
 import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
+import 'package:taketray/features/practice_guide/views/practice_coach_layer.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/platform/background_bridge.dart';
@@ -210,7 +211,7 @@ class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
 
 /// What a practice run puts round the router (D-219): its own container,
 /// its silent messenger (no snack shows in practice), the coach scope its
-/// lit controls register with, and the coach overlay's slot, a sibling
+/// lit controls register with, and the coach layer (D-221), a sibling
 /// painted above the router: over the practice's pages, sheets and dialogs,
 /// never round them (the glass rule).
 class _PracticeScope extends StatelessWidget {
@@ -226,7 +227,7 @@ class _PracticeScope extends StatelessWidget {
       key: run.messengerKey,
       child: TtCoachScope(
         targets: run.targets,
-        child: Stack(children: [child, const PracticeCoachSlot()]),
+        child: Stack(children: [child, const PracticeCoachLayer()]),
       ),
     ),
   );

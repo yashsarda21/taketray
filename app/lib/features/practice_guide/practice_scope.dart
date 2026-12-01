@@ -118,12 +118,3 @@ class _InertPracticeRunner extends PracticeRunner {
   @override
   Future<void> end(PracticeEnd how) async {}
 }
-
-/// Where the coach overlay will sit, above the practice router (Task 9,
-/// D-221). Until then it draws nothing.
-class PracticeCoachSlot extends StatelessWidget {
-  const new({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
-}
