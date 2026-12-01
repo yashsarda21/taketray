@@ -509,8 +509,13 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
     final failed = _failed;
     final order = editorRows(widget.lastEditor, choices);
 
+    // The practice guide lights the rows as one group (step 6, D-220): they
+    // share one box then. Without a guide they stay the list's own children,
+    // so the list reads (its item count, TalkBack) and lays out as before.
+    final coached = TtCoachScope.maybeOf(context) != null;
+
     // A row, and what the practice guide's proxy says and does for it.
-    ({Widget view, TtCoachProxy proxy}) row(EditorApp? editor) {
+    ({Widget view, TtCoachProxy? proxy}) row(EditorApp? editor) {
       final choice = editor == null
           ? null
           : choices.firstWhere((c) => c.editor == editor);
@@ -553,19 +558,18 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
           semanticLabel: semanticLabel,
           onTap: onTap,
         ),
-        proxy: TtCoachProxy(
-          label: semanticLabel ?? '$name, $subtitle',
-          enabled: installed,
-          onActivate: onTap,
-        ),
+        // Only a practice guide reads it.
+        proxy: coached
+            ? TtCoachProxy(
+                label: semanticLabel ?? '$name, $subtitle',
+                enabled: installed,
+                onActivate: onTap,
+              )
+            : null,
       );
     }
 
     final rows = [for (final pick in order.rows) row(pick.app)];
-    // The practice guide lights the rows as one group (step 6, D-220): they
-    // share one box then. Without a guide they stay the list's own children,
-    // so the list reads (its item count, TalkBack) and lays out as before.
-    final coached = TtCoachScope.maybeOf(context) != null;
 
     return PopScope(
       // A send is running: the sheet stays until it has an answer.
@@ -615,7 +619,7 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
                 id: PracticeTargets.editorList,
                 proxy: TtCoachProxy(
                   label: _title(l10n),
-                  items: [for (final r in rows) r.proxy],
+                  items: [for (final r in rows) r.proxy!],
                 ),
                 child: Column(children: [for (final r in rows) r.view]),
               )

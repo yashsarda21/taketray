@@ -1461,6 +1461,29 @@ void main() {
   group('the Edit video button (Phase 8)', () {
     Finder fab() => find.byType(TtFab);
 
+    testApp('shows with a live clip, no choice and no session; opens the '
+        'editor sheet with the clip (D-191)', (tester) async {
+      h.editors.allow({'apps'});
+      final goa = await newReel(tester, 'Goa');
+      await real(tester, () => putInReel(h, goa.id, [reelVideo(1)]));
+      await open(tester, goa.id);
+
+      expect(fab(), findsOneWidget);
+      expect(tester.widget<TtFab>(fab()).label, 'Edit video');
+
+      await tester.tap(fab());
+      await settleApp(tester);
+
+      // One clip: the plain title, and no Choose clips instead.
+      expect(
+        tester.widget<TtSheet>(find.byType(TtSheet)).title,
+        'Edit 1 clip in…',
+      );
+      expect(find.text('Choose clips instead'), findsNothing);
+      expect(find.textContaining('the picking screen'), findsNothing);
+      expect(find.byType(ReelDetailScreen), findsOneWidget);
+    });
+
     testApp('reel page: editVideo registers on Edit video; its proxy opens '
         'the editor sheet (D-220)', (tester) async {
       h.editors.allow({'apps'});
@@ -1478,7 +1501,12 @@ void main() {
 
       lit.proxy!.onActivate!();
       await settleApp(tester);
-      expect(find.byType(TtSheet), findsOneWidget);
+      // The same sheet as a tap on the button opens.
+      expect(
+        tester.widget<TtSheet>(find.byType(TtSheet)).title,
+        'Edit 1 clip in…',
+      );
+      expect(find.byType(ReelDetailScreen), findsOneWidget);
     });
 
     testApp('reel page: with nothing to edit there is no editVideo target', (

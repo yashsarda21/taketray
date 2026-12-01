@@ -856,7 +856,8 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
       final held = state.confirmingReelId == id;
       final picked = multi && state.picked.contains(id);
       final view = TtReelChip(
-        key: ValueKey(id),
+        // The target carries the key in the real dock.
+        key: oneRow ? ValueKey(id) : null,
         name: name,
         countText: l10n.reelCardClips(summary.clipCount),
         semanticLabel: multi
