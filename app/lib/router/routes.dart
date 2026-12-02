@@ -1,4 +1,5 @@
 import 'package:taketray/domain/models/editor_app.dart';
+import 'package:taketray/domain/models/plan.dart';
 
 /// Top-level locations of the three tabs.
 abstract final class Routes {
@@ -198,6 +199,21 @@ abstract final class Routes {
 
   /// The Privacy page (Phase 15, D-233): like [terms].
   static const privacy = '/privacy';
+
+  /// Plans (Phase 15, D-234, hub 41): full screen above the tab shell on the
+  /// root navigator. Close and Back return to whatever opened it, or go to
+  /// Reels when nothing is under it (the reminder's tap, Plans once).
+  static const plans = '/plans';
+
+  /// The name of where Plans was opened from (a [PlansFrom] name) in its
+  /// location. An unknown or missing value reads as [PlansFrom.settings].
+  static const plansFromParameter = 'from';
+
+  /// Plans opened [from] (`/plans?from=ended`).
+  static String plansFrom(PlansFrom from) => Uri(
+    path: plans,
+    queryParameters: {plansFromParameter: from.name},
+  ).toString();
 
   /// The practice guide's hand-off page (Phase 14, D-218): what happens next
   /// in real use, after the person picks an editor in the practice. Nothing

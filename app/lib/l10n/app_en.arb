@@ -5383,5 +5383,400 @@
   "privacyPermissionsBody": "Video access, to find the clips you shoot. Notifications, for your reminders. Starting after a restart, so reminders still come. Google Play billing, to buy a plan.",
   "@privacyPermissionsBody": {
     "description": "Privacy page (D-233). The four permissions TakeTray asks for (pinned to the release allow-list by legal_claims_test)."
+  },
+  "plansTitleTrial": "Keep sorting after your free week",
+  "@plansTitleTrial": {
+    "description": "Plans (D-234, hub 41). Title during the free week."
+  },
+  "plansLineTrial": "Free until {date}. If you subscribe now, your plan starts today.",
+  "@plansLineTrial": {
+    "description": "Plans (D-234, hub 41). The line under the title during the free week: the free week's last day (EEE d MMM) and that a plan bought now starts today.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Fri 16 Oct"
+      }
+    }
+  },
+  "plansTitleEnded": "Your free week has ended",
+  "@plansTitleEnded": {
+    "description": "Plans (D-234, hub 41). Title after the free week, with no plan ever bought (or a payment still pending)."
+  },
+  "plansTitleLapsed": "Your plan has ended",
+  "@plansTitleLapsed": {
+    "description": "Plans (D-234, hub 41). Title after a plan ended (lapsed)."
+  },
+  "plansLineEnded": "Your reels and clips are safe. Subscribe to keep tagging new clips and sending reels to your editor.",
+  "@plansLineEnded": {
+    "description": "Plans (D-234, hub 41). The line under the title after the free week or a plan has ended."
+  },
+  "plansClose": "Close",
+  "@plansClose": {
+    "description": "Plans (D-234, hub 41). Screen-reader name of the close (X) button at the top left."
+  },
+  "plansChoose": "Choose a plan",
+  "@plansChoose": {
+    "description": "Plans (D-234, hub 41). Heading over the plan cards; also the radio group's name for a screen reader."
+  },
+  "plansLaunchOffer": "Launch offer",
+  "@plansLaunchOffer": {
+    "description": "Plans (D-234, hub 41). Tag beside Choose a plan when any plan has Google Play's launch offer."
+  },
+  "plansBestValue": "Best value",
+  "@plansBestValue": {
+    "description": "Plans (D-234, hub 41). Badge on the yearly plan card."
+  },
+  "plansYearly": "Yearly",
+  "@plansYearly": {
+    "description": "Plans (D-234, hub 41). Name of the yearly plan."
+  },
+  "plansMonthly": "Monthly",
+  "@plansMonthly": {
+    "description": "Plans (D-234, hub 41). Name of the monthly plan."
+  },
+  "plansPerFirstYear": "first year",
+  "@plansPerFirstYear": {
+    "description": "Plans (D-234, hub 41). Under the yearly launch offer's price: what the price is for."
+  },
+  "plansPerMonth": "a month",
+  "@plansPerMonth": {
+    "description": "Plans (D-234, hub 41). Under a monthly price: what the price is for."
+  },
+  "plansPerYear": "a year",
+  "@plansPerYear": {
+    "description": "Plans (D-234, hub 41). Under the yearly regular price: what the price is for."
+  },
+  "plansSubYearlyOffer": "About {perMonth} a month in your first year. Then {regular} a year.",
+  "@plansSubYearlyOffer": {
+    "description": "Plans (D-234, hub 41). Yearly card's line with the launch offer: the offer price divided by 12 (whole units) and the regular yearly price, both Google Play's prices.",
+    "placeholders": {
+      "perMonth": {
+        "type": "String"
+      },
+      "regular": {
+        "type": "String"
+      }
+    }
+  },
+  "plansSubMonthlyOffer": "{months, plural, =1{For your first month.} other{For your first {months} months.}} Then {regular} a month.",
+  "@plansSubMonthlyOffer": {
+    "description": "Plans (D-234, hub 41). Monthly card's line with the launch offer: how many months the offer price lasts (Google Play's count) and the regular monthly price.",
+    "placeholders": {
+      "months": {
+        "type": "int"
+      },
+      "regular": {
+        "type": "String"
+      }
+    }
+  },
+  "plansSubYearly": "About {perMonth} a month, billed once a year",
+  "@plansSubYearly": {
+    "description": "Plans (D-234, hub 41). Yearly card's line without the offer: the yearly price divided by 12 (whole units).",
+    "placeholders": {
+      "perMonth": {
+        "type": "String"
+      }
+    }
+  },
+  "plansSubMonthly": "Billed every month",
+  "@plansSubMonthly": {
+    "description": "Plans (D-234, hub 41). Monthly card's line without the offer."
+  },
+  "plansCardLabelOffer": "{name}{best, select, yes{, best value} other{}}, launch offer {price} {per}, regular price {regular}. {sub}",
+  "@plansCardLabelOffer": {
+    "description": "Plans (D-234, hub 41). Screen-reader label of a plan card with the launch offer (a crossed-out price is not read aloud, so the label says it). best is yes for the yearly card.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Yearly"
+      },
+      "best": {
+        "type": "String",
+        "example": "yes"
+      },
+      "price": {
+        "type": "String"
+      },
+      "per": {
+        "type": "String",
+        "example": "first year"
+      },
+      "regular": {
+        "type": "String"
+      },
+      "sub": {
+        "type": "String"
+      }
+    }
+  },
+  "plansCardLabel": "{name}{best, select, yes{, best value} other{}}, {price} {per}. {sub}",
+  "@plansCardLabel": {
+    "description": "Plans (D-234, hub 41). Screen-reader label of a plan card without an offer. best is yes for the yearly card.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Monthly"
+      },
+      "best": {
+        "type": "String",
+        "example": "no"
+      },
+      "price": {
+        "type": "String"
+      },
+      "per": {
+        "type": "String",
+        "example": "a month"
+      },
+      "sub": {
+        "type": "String",
+        "example": "Billed every month"
+      }
+    }
+  },
+  "plansIncludes": "Your subscription includes",
+  "@plansIncludes": {
+    "description": "Plans (D-234, hub 41). Heading of the list of what a plan unlocks."
+  },
+  "plansIncludeTag": "Tag clips into reels, one at a time or a whole scene",
+  "@plansIncludeTag": {
+    "description": "Plans (D-234, hub 41). What a plan unlocks: tagging."
+  },
+  "plansIncludeSend": "Send reels to CapCut, Instagram Edits and VN",
+  "@plansIncludeSend": {
+    "description": "Plans (D-234, hub 41). What a plan unlocks: sending to editors."
+  },
+  "plansIncludeAdd": "Add friends' videos and earlier days",
+  "@plansIncludeAdd": {
+    "description": "Plans (D-234, hub 41). What a plan unlocks: Add videos and Add earlier videos."
+  },
+  "plansIncludeReels": "Plan new reels with shot ideas and references",
+  "@plansIncludeReels": {
+    "description": "Plans (D-234, hub 41). What a plan unlocks: new reels."
+  },
+  "plansAlwaysFree": "Always free: watching your clips, your reels, Shooting mode and backups.",
+  "@plansAlwaysFree": {
+    "description": "Plans (D-234, hub 41). The note of what never needs a plan."
+  },
+  "plansRestore": "Restore purchase",
+  "@plansRestore": {
+    "description": "Plans (D-234, hub 41). Link that asks Google Play for this account's purchases."
+  },
+  "plansTerms": "Terms",
+  "@plansTerms": {
+    "description": "Plans (D-234, hub 41). Link to the Terms page."
+  },
+  "plansPrivacy": "Privacy",
+  "@plansPrivacy": {
+    "description": "Plans (D-234, hub 41). Link to the Privacy page."
+  },
+  "plansCancelLead": "Cancel anytime",
+  "@plansCancelLead": {
+    "description": "Plans (D-234, hub 41). The bold start of the line above Subscribe; plansCancelRest follows after a space."
+  },
+  "plansCancelRest": "in Google Play. You keep everything until the end of the time you paid for.",
+  "@plansCancelRest": {
+    "description": "Plans (D-234, hub 41). The rest of the Cancel anytime line, after plansCancelLead and a space."
+  },
+  "plansSubscribe": "Subscribe",
+  "@plansSubscribe": {
+    "description": "Plans (D-234, hub 41). The Subscribe button while the prices load, on an error, or while a payment is pending (off)."
+  },
+  "plansSubscribeFor": "Subscribe for {cta}",
+  "@plansSubscribeFor": {
+    "description": "Plans (D-234, hub 41). The Subscribe button with the picked plan's price (one of the plansCta strings).",
+    "placeholders": {
+      "cta": {
+        "type": "String"
+      }
+    }
+  },
+  "plansCtaYearlyOffer": "{price} for the first year",
+  "@plansCtaYearlyOffer": {
+    "description": "Plans (D-234, hub 41). What Subscribe buys: the yearly launch offer.",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plansCtaMonth": "{price} a month",
+  "@plansCtaMonth": {
+    "description": "Plans (D-234, hub 41). What Subscribe buys: monthly (with or without the offer).",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plansCtaYear": "{price} a year",
+  "@plansCtaYear": {
+    "description": "Plans (D-234, hub 41). What Subscribe buys: yearly without the offer.",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plansTermsYearlyOffer": "{price} for your first year, then {regular} a year",
+  "@plansTermsYearlyOffer": {
+    "description": "Plans (D-234, hub 41). Full terms of the yearly launch offer (the fine print and the success dialog).",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "regular": {
+        "type": "String"
+      }
+    }
+  },
+  "plansTermsMonthlyOffer": "{price} a month for your first {months} months, then {regular} a month",
+  "@plansTermsMonthlyOffer": {
+    "description": "Plans (D-234, hub 41). Full terms of the monthly launch offer; months is Google Play's cycle count.",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      },
+      "months": {
+        "type": "int"
+      },
+      "regular": {
+        "type": "String"
+      }
+    }
+  },
+  "plansTermsYear": "{price} a year",
+  "@plansTermsYear": {
+    "description": "Plans (D-234, hub 41). Full terms of yearly without the offer.",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plansTermsMonth": "{price} a month",
+  "@plansTermsMonth": {
+    "description": "Plans (D-234, hub 41). Full terms of monthly without the offer.",
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plansFineOffer": "Launch offer: {terms}. Renews automatically through Google Play.",
+  "@plansFineOffer": {
+    "description": "Plans (D-234, hub 41). The fine print under Subscribe for a launch offer (Google Play's subscription disclosure); terms is one of the plansTerms strings.",
+    "placeholders": {
+      "terms": {
+        "type": "String"
+      }
+    }
+  },
+  "plansFine": "{terms}. Renews automatically through Google Play.",
+  "@plansFine": {
+    "description": "Plans (D-234, hub 41). The fine print under Subscribe without an offer; terms is one of the plansTerms strings.",
+    "placeholders": {
+      "terms": {
+        "type": "String"
+      }
+    }
+  },
+  "plansContinueReadOnly": "Continue read-only",
+  "@plansContinueReadOnly": {
+    "description": "Plans (D-234, hub 41). Text button under the fine print after the free week: closes Plans."
+  },
+  "plansOpeningPlay": "Opening Google Play…",
+  "@plansOpeningPlay": {
+    "description": "Plans (D-234, hub 41). The Subscribe button while Google Play's purchase sheet is open."
+  },
+  "plansOpeningPlayLabel": "Opening Google Play",
+  "@plansOpeningPlayLabel": {
+    "description": "Plans (D-234, hub 41). Screen-reader name of the busy Subscribe button (the spinner's label)."
+  },
+  "plansErrorTitle": "Couldn't reach Google Play",
+  "@plansErrorTitle": {
+    "description": "Plans (D-234, hub 41). Banner title when the prices could not be loaded."
+  },
+  "plansErrorBody": "Check your connection and try again.",
+  "@plansErrorBody": {
+    "description": "Plans (D-234, hub 41). Banner text when the prices could not be loaded."
+  },
+  "plansTryAgain": "Try again",
+  "@plansTryAgain": {
+    "description": "Plans (D-234, hub 41). Banner button that loads the prices again."
+  },
+  "plansBuyFailedTitle": "Couldn't finish the purchase",
+  "@plansBuyFailedTitle": {
+    "description": "Plans (D-234, hub 41). Banner title when Google Play failed the purchase."
+  },
+  "plansBuyFailedBody": "You weren't charged. Try again.",
+  "@plansBuyFailedBody": {
+    "description": "Plans (D-234, hub 41). Banner text when Google Play failed the purchase."
+  },
+  "plansPendingTitle": "Payment pending",
+  "@plansPendingTitle": {
+    "description": "Plans (D-234, hub 41). Callout title while Google Play confirms a payment (UPI Autopay, a bank)."
+  },
+  "plansPendingBody": "Google Play is confirming your payment. TakeTray unlocks as soon as it's done; you don't need to keep this screen open.",
+  "@plansPendingBody": {
+    "description": "Plans (D-234, hub 41). Callout text while a payment is pending."
+  },
+  "subscribedTitle": "You're subscribed",
+  "@subscribedTitle": {
+    "description": "Buying and restoring (D-234, hub 45). Title of the success dialog after a purchase in Plans."
+  },
+  "subscribedBody": "{plan} plan: {terms}. Next payment on {date}. You can cancel anytime in Google Play.",
+  "@subscribedBody": {
+    "description": "Buying and restoring (D-234, hub 45). Success dialog: the plan's name, the terms of the price bought (the offer passed to Play, one of the plansTerms strings) and the date of the next payment (d MMM y).",
+    "placeholders": {
+      "plan": {
+        "type": "String",
+        "example": "Yearly"
+      },
+      "terms": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String",
+        "example": "12 Oct 2027"
+      }
+    }
+  },
+  "subscribedThanks": "Thanks for supporting TakeTray.",
+  "@subscribedThanks": {
+    "description": "Buying and restoring (D-234, hub 45). Success dialog's second paragraph."
+  },
+  "subscribedDone": "Done",
+  "@subscribedDone": {
+    "description": "Buying and restoring (D-234, hub 45). Success dialog's button: closes it and Plans."
+  },
+  "restoreChecking": "Checking Google Play…",
+  "@restoreChecking": {
+    "description": "Buying and restoring (D-234, hub 45). Snack while Restore purchase asks Google Play."
+  },
+  "restoreActive": "Your subscription is active",
+  "@restoreActive": {
+    "description": "Buying and restoring (D-234, hub 45). Snack when Google Play has a plan (Restore purchase, an already owned purchase, a pending payment that completed)."
+  },
+  "restorePending": "Google Play is still confirming your payment",
+  "@restorePending": {
+    "description": "Buying and restoring (D-234, hub 45). Snack when Restore purchase finds only a pending payment."
+  },
+  "restoreFailed": "Couldn't reach Google Play. Try again.",
+  "@restoreFailed": {
+    "description": "Buying and restoring (D-234, hub 45). Snack when Restore purchase could not reach Google Play."
+  },
+  "restoreNoneTitle": "No subscription found",
+  "@restoreNoneTitle": {
+    "description": "Buying and restoring (D-234, hub 45). Title of the dialog when Restore purchase finds no subscription."
+  },
+  "restoreNoneBody": "There's no TakeTray subscription on the Google account signed in to Play. If you subscribed with another account, switch to it in the Play Store, then try again.",
+  "@restoreNoneBody": {
+    "description": "Buying and restoring (D-234, hub 45). Text of the no-subscription dialog."
+  },
+  "restoreOk": "OK",
+  "@restoreOk": {
+    "description": "Buying and restoring (D-234, hub 45). Button that closes the no-subscription dialog."
   }
 }

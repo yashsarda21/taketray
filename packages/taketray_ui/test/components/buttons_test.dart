@@ -620,6 +620,40 @@ void main() {
     });
   });
 
+  group('TtButton wrapLabel', () {
+    const label = 'Subscribe for a long price for the first year';
+
+    Widget button({required bool wrapLabel}) => Center(
+      child: SizedBox(
+        width: 328,
+        child: TtButton(
+          label: label,
+          size: TtButtonSize.large,
+          expand: true,
+          wrapLabel: wrapLabel,
+          onPressed: () {},
+        ),
+      ),
+    );
+
+    testWidgets('wraps a long label to two lines at 1x instead of cutting it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(ttTestApp(button(wrapLabel: true)));
+      expect(tester.widget<Text>(find.text(label)).maxLines, 2);
+      expect(tester.widget<Text>(find.text(label)).textAlign, TextAlign.center);
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('off (the default): one line at 1x, as before', (tester) async {
+      await tester.pumpWidget(ttTestApp(button(wrapLabel: false)));
+      expect(tester.widget<Text>(find.text(label)).maxLines, 1);
+      expect(const TtButton(label: label, onPressed: null).wrapLabel, isFalse);
+    });
+  });
+
   group('TtButtonRow', () {
     Widget row({double width = 328}) => Center(
       child: SizedBox(

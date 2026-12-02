@@ -49,6 +49,7 @@ DST_TESTS=(
   test/domain/rules/scenes_test.dart
   test/domain/rules/skipped_days_test.dart
   test/domain/rules/free_week_test.dart
+  test/domain/rules/plan_prices_test.dart
   test/data/media/clip_time_test.dart
   test/features/shooting_mode/views/shooting_time_text_test.dart
   test/features/settings/view_models/backup_controller_test.dart

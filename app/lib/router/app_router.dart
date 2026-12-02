@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:taketray/data/media/add_videos_service.dart';
 import 'package:taketray/domain/models/editor_app.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/features/add_videos/views/add_folders_screen.dart';
 import 'package:taketray/features/add_videos/views/add_grid_screen.dart';
 import 'package:taketray/features/editors/views/copies_storage_screen.dart';
@@ -23,6 +24,7 @@ import 'package:taketray/features/settings/views/backup_screen.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
 import 'package:taketray/features/settings/views/watched_folders_screen.dart';
 import 'package:taketray/features/shell/views/app_shell.dart';
+import 'package:taketray/features/subscription/views/plans_screen.dart';
 import 'package:taketray/features/subscription/views/privacy_screen.dart';
 import 'package:taketray/features/subscription/views/terms_screen.dart';
 import 'package:taketray/features/tagging/views/skipped_screen.dart';
@@ -270,17 +272,33 @@ List<RouteBase> onboardingRoutes() => [
   ),
 ];
 
-/// The subscription's pages (Phase 15): the Terms (D-233) and the Privacy
-/// page, top-level routes on the root navigator, above the tab shell and its
-/// nav pill, so whatever opened them (Plans, Settings) stays under them and
-/// Back returns there. Task 9 adds Plans.
+/// The subscription's pages (Phase 15): Plans (D-234), the Terms (D-233) and
+/// the Privacy page, top-level routes on the root navigator, above the tab
+/// shell and its nav pill, so whatever opened them (Settings, a locked sheet,
+/// Plans) stays under them and Back returns there. Plans' `from` is read
+/// from its location; an unknown or missing one is `settings`.
 List<GoRoute> subscriptionRoutes() => [
+  GoRoute(
+    path: Routes.plans,
+    builder: (context, state) => PlansScreen(from: _plansFrom(state)),
+  ),
   GoRoute(path: Routes.terms, builder: (context, state) => const TermsScreen()),
   GoRoute(
     path: Routes.privacy,
     builder: (context, state) => const PrivacyScreen(),
   ),
 ];
+
+/// Where Plans was opened from, by its location's `from`; an unknown or
+/// missing one is [PlansFrom.settings] (only logged, so a guess costs
+/// nothing).
+PlansFrom _plansFrom(GoRouterState state) {
+  final name = state.uri.queryParameters[Routes.plansFromParameter];
+  for (final from in PlansFrom.values) {
+    if (from.name == name) return from;
+  }
+  return PlansFrom.settings;
+}
 
 /// The target of an Add videos location: To tag without
 /// [Routes.addVideosReelParameter], the reel it names otherwise. Null when it

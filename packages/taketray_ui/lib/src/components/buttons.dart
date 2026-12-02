@@ -64,11 +64,12 @@ class TtButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.busyLabel,
+    this.wrapLabel = false,
     super.key,
   });
 
   /// The text shown on the button; one line, with an ellipsis if too long.
-  /// Two lines for [TtButtonSize.dialog] and from
+  /// Two lines for [TtButtonSize.dialog], with [wrapLabel], and from
   /// [TtMetrics.largeTextScale] up, so a long label stays readable at large
   /// text.
   final String label;
@@ -102,12 +103,18 @@ class TtButton extends StatelessWidget {
   /// null says [semanticLabel] or [label]. The spinner adds no name of its own.
   final String? busyLabel;
 
+  /// Whether the label may take two lines at any text size, centred, instead
+  /// of ending in an ellipsis: for a label that must be read whole, such as
+  /// Plans' "Subscribe for {price}", which states what is bought.
+  final bool wrapLabel;
+
   @override
   Widget build(BuildContext context) {
     final style = _style(context);
     // At large text a label wraps to a second line instead of being cut to a
     // few letters (not in the prototype, which has no text scaling).
     final wrap =
+        wrapLabel ||
         size == TtButtonSize.dialog ||
         MediaQuery.textScalerOf(context).scale(1) >= TtMetrics.largeTextScale;
     final child = Row(

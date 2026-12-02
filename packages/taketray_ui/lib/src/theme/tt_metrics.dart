@@ -3254,4 +3254,117 @@ abstract final class TtMetrics {
   /// The stroke of that spinner.
   // proto.css:1091: .ev-spin { border-width: 2px }
   static const double buttonSpinnerStroke = 2;
+
+  // ---- Phase 15: Plans (hub 41, D-234) ----------------------------------
+
+  /// The gap between Plans' title and its line.
+  // proto.css:1236: .pl-hero { gap: 6px; padding: 0 16px 4px }
+  static const double plansHeroGap = 6;
+
+  /// The space under Plans' title block (the sides are the gutter).
+  // proto.css:1236: .pl-hero { padding: 0 16px 4px }
+  static const double plansHeroPaddingBottom = 4;
+
+  /// The space above a Plans section ("Choose a plan", "Your subscription
+  /// includes"); the sides are the gutter.
+  // proto.css:1239: .pl-sec { padding: 12px 16px 4px; gap: 10px }
+  static const double plansSectionPaddingTop = 12;
+
+  /// The space under a Plans section.
+  // proto.css:1239: .pl-sec { padding: 12px 16px 4px }
+  static const double plansSectionPaddingBottom = 4;
+
+  /// The gap between a Plans section's heading and what follows it.
+  // proto.css:1239: .pl-sec { gap: 10px }
+  static const double plansSectionGap = 10;
+
+  /// The gap between "Choose a plan" and the Launch offer tag when they
+  /// wrap.
+  // proto.css:1305: .pl-hrow { gap: 8px }
+  static const double plansHeadingRowGap = 8;
+
+  /// The gap between the lines of "Your subscription includes".
+  // proto.css:1241: .pl-incl { gap: 10px }
+  static const double plansIncludesGap = 10;
+
+  /// The icon of one "includes" line.
+  // proto.css:1243: .pl-incl li .ms { font-size: 20px; margin-top: 1px }
+  static const double plansIncludeIconSize = 20;
+
+  /// How far that icon sits below the line's top, to meet the first line of
+  /// text.
+  // proto.css:1243: .pl-incl li .ms { margin-top: 1px }
+  static const double plansIncludeIconOffset = 1;
+
+  /// The gap between an "includes" icon and its text.
+  // proto.css:1242: .pl-incl li { gap: 12px }
+  static const double plansIncludeIconGap = 12;
+
+  /// The space above the "Always free" note.
+  // proto.css:1245: .pl-free { margin: 2px 0 0 }
+  static const double plansFreeMarginTop = 2;
+
+  /// The "Always free" note's padding, top and bottom.
+  // proto.css:1245: .pl-free { padding: 10px 12px }
+  static const double plansFreePaddingVertical = 10;
+
+  /// The "Always free" note's padding at the sides.
+  // proto.css:1245: .pl-free { padding: 10px 12px }
+  static const double plansFreePaddingHorizontal = 12;
+
+  /// The "Always free" note's shield icon.
+  // proto.css:1246: .pl-free .ms { font-size: 18px }
+  static const double plansFreeIconSize = 18;
+
+  /// The gap between that icon and the note's text.
+  // proto.css:1245: .pl-free { gap: 10px }
+  static const double plansFreeIconGap = 10;
+
+  /// The gap between Restore purchase, Terms and Privacy.
+  // proto.css:1263: .pl-links { gap: 0 4px; padding: 8px 8px 0 }
+  static const double plansLinksGap = 4;
+
+  /// The space above those links, and at their sides.
+  // proto.css:1263: .pl-links { padding: 8px 8px 0 }
+  static const double plansLinksPadding = 8;
+
+  /// The bottom bar's padding at the top.
+  // proto.css:1264: .pl-foot { padding: 12px 16px 16px }
+  static const double plansFootPaddingTop = 12;
+
+  /// The bottom bar's padding at the sides.
+  // proto.css:1264: .pl-foot { padding: 12px 16px 16px }
+  static const double plansFootPaddingHorizontal = 16;
+
+  /// The bottom bar's padding at the bottom.
+  // proto.css:1264: .pl-foot { padding: 12px 16px 16px }
+  static const double plansFootPaddingBottom = 16;
+
+  /// The gap between the bottom bar's parts.
+  // proto.css:1264: .pl-foot { gap: 6px }
+  static const double plansFootGap = 6;
+
+  /// How strong the 1 dp hairline over the bottom bar is (a `BorderSide`'s
+  /// own width): `onSurface` at this opacity.
+  // proto.css:1264: .pl-foot { border-top: 1px solid
+  // color-mix(in srgb, var(--md-on-surface) 9%, transparent) }
+  static const double plansFootHairlineOpacity = 0.09;
+
+  /// The text scale from which the bottom bar scrolls with the page instead
+  /// of staying fixed: the same threshold as [largeTextScale].
+  // proto.css:1303: .fs2 .pl-foot { position: static }; handoff: "At large
+  // text (font scale ≥ 1.5) the bar scrolls with the page"
+  static const double plansFootScrollsTextScale = largeTextScale;
+
+  /// The check icon of the "Cancel anytime" line.
+  // proto.css:1312: .pl-cancel .ms { font-size: 18px }
+  static const double plansCancelIconSize = 18;
+
+  /// The gap between that icon and the line.
+  // proto.css:1310: .pl-cancel { gap: 8px }
+  static const double plansCancelIconGap = 8;
+
+  /// The space under the "Cancel anytime" line, beside the bar's gap.
+  // proto.css:1310: .pl-cancel { margin: 0 0 2px }
+  static const double plansCancelMarginBottom = 2;
 }

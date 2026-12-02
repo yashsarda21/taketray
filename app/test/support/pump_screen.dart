@@ -14,7 +14,7 @@ import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/router/app_router.dart'
-    show addVideosRoute, copyRoutes;
+    show addVideosRoute, copyRoutes, subscriptionRoutes;
 import 'package:taketray/router/popup_route_tracker.dart';
 import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -59,6 +59,16 @@ const backupRouteMarker = 'the backup route';
 
 /// What the Reels route shows in a test that only has one screen.
 const reelsRouteMarker = 'the Reels route';
+
+/// What the Terms route shows in a test that only has one screen.
+const termsRouteMarker = 'the Terms route';
+
+/// What the Privacy route shows in a test that only has one screen.
+const privacyRouteMarker = 'the Privacy route';
+
+/// What the Plans route shows in a test that only has one screen: where it
+/// was opened from (`?from=`, "null" for none).
+String plansRouteMarker(Object? from) => 'the Plans route from $from';
 
 /// What the Add videos route shows in a test that only has one screen: the
 /// reel id of its target (`?reel=`), "null" for To tag.
@@ -113,7 +123,9 @@ GoRouter routerOf(WidgetTester tester) =>
 /// [addVideosRouteMarker], or with [addVideos] the app's own Add videos
 /// screens; the three VN copy routes show [copySpaceRouteMarker],
 /// [copyProgressRouteMarker] and [copyReadyRouteMarker], or with
-/// [copyScreens] the app's own copy screens)
+/// [copyScreens] the app's own copy screens; the Plans, Terms and Privacy
+/// routes show [plansRouteMarker], [termsRouteMarker] and
+/// [privacyRouteMarker], or with [subscription] the app's own pages)
 /// inside a `ProviderScope` with [overrides], the TakeTray
 /// theme and the app's localizations, on a phone-sized view.
 ///
@@ -164,6 +176,7 @@ Future<ProviderContainer> pumpScreen(
   bool midnightTick = false,
   bool addVideos = false,
   bool copyScreens = false,
+  bool subscription = false,
   bool inShell = false,
   String? location,
   TtCoachTargets? coach,
@@ -333,6 +346,30 @@ Future<ProviderContainer> pumpScreen(
               ),
             ),
           ),
+        ),
+      ],
+      if (subscription)
+        ...subscriptionRoutes()
+      else ...[
+        GoRoute(
+          path: Routes.plans,
+          builder: (context, state) => Scaffold(
+            body: Text(
+              plansRouteMarker(
+                state.uri.queryParameters[Routes.plansFromParameter],
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: Routes.terms,
+          builder: (context, state) =>
+              const Scaffold(body: Text(termsRouteMarker)),
+        ),
+        GoRoute(
+          path: Routes.privacy,
+          builder: (context, state) =>
+              const Scaffold(body: Text(privacyRouteMarker)),
         ),
       ],
       GoRoute(
