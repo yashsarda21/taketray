@@ -20,6 +20,7 @@ import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/practice_guide/views/practice_coach_layer.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
+import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/router/app_router.dart';
@@ -38,7 +39,8 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// scan at app start and on resume (D-75, D-106). The app also starts
 /// `BackgroundSync` once, which writes the phone's copy of the background
 /// state now (re-arming the job and the alarms) and after every change
-/// (D-106).
+/// (D-106). Then it reads the entitlement (D-230), which touches the free
+/// week's clock and asks Google Play.
 ///
 /// [DatabaseRefresh] wraps it all: on resume it re-reads the reels and
 /// their references, which the share screen's engine may have written
@@ -105,6 +107,9 @@ class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
       unawaited(_setDebugEvening());
     }
     ref.read(backgroundSyncProvider).start();
+    // The first launch of this build touches the free week's clock; then
+    // Google Play is asked (D-230).
+    ref.read(entitlementControllerProvider);
   }
 
   /// Holds the first frame until the gate knows the flags, or until

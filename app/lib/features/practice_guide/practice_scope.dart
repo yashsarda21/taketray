@@ -17,7 +17,9 @@ import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
+import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
@@ -84,6 +86,8 @@ List<Override> practiceOverrides({
   filesBridgeProvider.overrideWithValue(PracticeFilesBridge()),
   linksBridgeProvider.overrideWithValue(PracticeLinksBridge()),
   shareBridgeProvider.overrideWithValue(PracticeShareBridge()),
+  // Always unlocked, and Google Play is never asked (R15-14, R14-15).
+  billingBridgeProvider.overrideWithValue(PracticeBillingBridge()),
   thumbnailCacheProvider.overrideWith(
     (ref) async => ThumbnailCache(
       ref.watch(mediaBridgeProvider),
@@ -95,6 +99,7 @@ List<Override> practiceOverrides({
     PracticeShootingModeController.new,
   ),
   onboardingControllerProvider.overrideWith(PracticeOnboarding.new),
+  entitlementControllerProvider.overrideWith(PracticeEntitlement.new),
   rootMessengerKeyProvider.overrideWithValue(messengerKey),
   appRouterProvider.overrideWith(buildPracticeRouter),
   practiceModeProvider.overrideWithValue(true),

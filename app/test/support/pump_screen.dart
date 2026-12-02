@@ -8,8 +8,10 @@ import 'package:go_router/go_router.dart';
 import 'package:taketray/core/locale.dart';
 import 'package:taketray/core/midnight_tick.dart';
 import 'package:taketray/data/media/thumbnail_cache.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/features/shell/views/app_shell.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
+import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/router/app_router.dart'
     show addVideosRoute, copyRoutes;
@@ -18,6 +20,7 @@ import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import 'fake_media_bridge.dart';
+import 'fixed_entitlement.dart';
 
 /// A thumbnail cache on a bridge with no pictures and a folder that does not
 /// exist: every tile shows its placeholder, and nothing reaches the phone.
@@ -140,6 +143,12 @@ GoRouter routerOf(WidgetTester tester) =>
 /// so the tick's timer is cancelled before the test binding looks for pending
 /// timers; use it only with fake view models (a real database needs
 /// `testApp`).
+///
+/// The entitlement is a [FixedEntitlement] (F10): [entitlement], or a day-1
+/// trial, unlocked. It never asks Play, never touches a database and arms no
+/// end-of-week timer, which would still be pending when the test ends. With
+/// [realEntitlement] the container's own controller runs instead (the test
+/// then gives it a database and a billing bridge, and disposes it in time).
 Future<ProviderContainer> pumpScreen(
   WidgetTester tester,
   Widget screen, {
@@ -158,6 +167,8 @@ Future<ProviderContainer> pumpScreen(
   bool inShell = false,
   String? location,
   TtCoachTargets? coach,
+  Entitlement? entitlement,
+  bool realEntitlement = false,
 }) async {
   tester.view.physicalSize = size * devicePixelRatio;
   tester.view.devicePixelRatio = devicePixelRatio;
@@ -168,6 +179,10 @@ Future<ProviderContainer> pumpScreen(
       // ends with one pending before any tear-down runs. Screens that watch it
       // get a tick that never comes, unless the test is about the tick.
       if (!midnightTick) localDayProvider.overrideWith(_noTick),
+      if (!realEntitlement)
+        entitlementControllerProvider.overrideWith(
+          () => FixedEntitlement(entitlement),
+        ),
       ...overrides,
     ],
   );

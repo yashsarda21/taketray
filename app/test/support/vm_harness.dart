@@ -9,6 +9,7 @@ import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
@@ -17,6 +18,7 @@ import 'package:taketray/platform/media_bridge.dart';
 
 import '../data/media/media_harness.dart';
 import 'fake_background_bridge.dart';
+import 'fake_billing_bridge.dart';
 import 'fake_copy_bridge.dart';
 import 'fake_editors_bridge.dart';
 import 'fake_files_bridge.dart';
@@ -31,7 +33,8 @@ export '../data/media/media_harness.dart';
 /// The background bridge is a [FakeBackgroundBridge] ([background]), so the
 /// app's background copy (D-106) never reaches a phone channel; the editors
 /// and copy bridges are a [FakeEditorsBridge] ([editors]) and a
-/// [FakeCopyBridge] ([copy]), for the same reason (Phase 8).
+/// [FakeCopyBridge] ([copy]), for the same reason (Phase 8). The billing
+/// bridge is a [FakeBillingBridge] ([billing]) with no purchases (Phase 15).
 ///
 /// Those two fakes are strict: a view model or hook that calls a bridge
 /// method nobody expected throws a `StateError` (the editors bridge answers
@@ -100,6 +103,11 @@ class VmHarness {
   /// The links bridge in the overrides (Phase 9A: opening a reference).
   final FakeLinksBridge links = FakeLinksBridge();
 
+  /// The billing bridge in the overrides (Phase 15): Google Play with the
+  /// launch products and no purchases, so a fresh harness is in its free
+  /// week, unlocked.
+  final FakeBillingBridge billing = FakeBillingBridge();
+
   /// Makes the onboarding controller of [appOverrides], once per container.
   final OnboardingController Function() onboarding;
 
@@ -113,6 +121,7 @@ class VmHarness {
     copyBridgeProvider.overrideWithValue(copy),
     filesBridgeProvider.overrideWithValue(files),
     linksBridgeProvider.overrideWithValue(links),
+    billingBridgeProvider.overrideWithValue(billing),
     clockProvider.overrideWithValue(media.clock),
   ];
 

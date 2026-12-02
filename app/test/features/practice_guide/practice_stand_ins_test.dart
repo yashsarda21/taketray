@@ -5,9 +5,11 @@ import 'package:logging/logging.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
 import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/features/practice_guide/practice_samples.dart';
 import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
 import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
@@ -266,5 +268,23 @@ void main() {
       expect(record.message, isNot(contains('/')));
       expect(record.error, isNull);
     }
+  });
+
+  test('the billing stand-in answers unavailable to everything and records '
+      'each call; Play never changes anything (R15-14)', () async {
+    final billing = PracticeBillingBridge();
+
+    final products = await billing.products();
+    final purchases = await billing.purchases();
+    final bought = await billing.buy(PlanProduct.yearly, offerId: 'launch');
+
+    expect(products.status, BillingStatus.unavailable);
+    expect(products.products, isEmpty);
+    for (final answer in [purchases, bought]) {
+      expect(answer.status, BillingStatus.unavailable);
+      expect(answer.purchases, isEmpty);
+    }
+    expect(await billing.changes.isEmpty, isTrue);
+    expect(billing.refused, ['products', 'purchases', 'buy']);
   });
 }

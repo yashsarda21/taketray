@@ -285,6 +285,7 @@ void main() {
       'files',
       'links',
       'share',
+      'billing',
     ]);
 
     await p.runWholeGuide(tester);

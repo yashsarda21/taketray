@@ -866,6 +866,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(tester.takeException(), isNull);
+      // The process goes with the app: its kept-alive providers' timers (the
+      // end of the free week, D-230) go now, before the test's timer check.
+      container.dispose();
     });
   });
 

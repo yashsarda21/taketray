@@ -9,11 +9,13 @@ import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
 import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/models/zone_entry.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/practice_guide/practice_samples.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
 import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
@@ -374,6 +376,36 @@ class PracticeShareBridge with PracticeRefusals implements ShareBridge {
 
   @override
   Future<bool> openReel(int reelId) => refuse('openReel', false);
+}
+
+/// Google Play in a practice run (R15-14, D-230): every call is refused and
+/// answers `unavailable` with nothing in it, so nothing is ever asked of
+/// Play, bought or restored. No change ever arrives. The practice's own
+/// entitlement (`PracticeEntitlement`) never calls it, so a normal run
+/// leaves [refused] empty.
+class PracticeBillingBridge with PracticeRefusals implements BillingBridge {
+  new();
+
+  static const PlayPurchases _none = PlayPurchases(
+    status: BillingStatus.unavailable,
+    purchases: [],
+  );
+
+  @override
+  Future<PlayProducts> products() => refuse(
+    'products',
+    const PlayProducts(status: BillingStatus.unavailable, products: []),
+  );
+
+  @override
+  Future<PlayPurchases> purchases() => refuse('purchases', _none);
+
+  @override
+  Future<PlayPurchases> buy(PlanProduct product, {String? offerId}) =>
+      refuse('buy', _none);
+
+  @override
+  Stream<PlayPurchases> get changes => const Stream<PlayPurchases>.empty();
 }
 
 // Error types only (D-10).

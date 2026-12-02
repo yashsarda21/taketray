@@ -26,8 +26,10 @@ import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
+import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/features/tagging/views/to_tag_screen.dart';
 import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
@@ -437,6 +439,10 @@ void main() {
       'filesBridge': () => c.read(filesBridgeProvider) is PracticeFilesBridge,
       'linksBridge': () => c.read(linksBridgeProvider) is PracticeLinksBridge,
       'shareBridge': () => c.read(shareBridgeProvider) is PracticeShareBridge,
+      'billingBridge': () =>
+          c.read(billingBridgeProvider) is PracticeBillingBridge,
+      'entitlementController': () =>
+          c.read(entitlementControllerProvider.notifier) is PracticeEntitlement,
       'shootingModeController': () =>
           c.read(shootingModeControllerProvider.notifier)
               is PracticeShootingModeController,

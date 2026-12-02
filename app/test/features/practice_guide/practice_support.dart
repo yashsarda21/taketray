@@ -30,6 +30,7 @@ import 'package:taketray/features/practice_guide/view_models/practice_beats.dart
 import 'package:taketray/features/practice_guide/view_models/practice_guide_controller.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/platform/background_bridge.dart';
+import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
@@ -431,7 +432,7 @@ class PracticeHarness {
   /// "My first reel".
   int get practiceReelId => practice.read(practiceReelIdProvider);
 
-  /// The run's seven stand-ins, by bridge name: each one's `refused` list is
+  /// The run's eight stand-ins, by bridge name: each one's `refused` list is
   /// what it turned down. Read them at any time, the run's end included.
   Map<String, PracticeRefusals> standIns() => {
     'media': practice.read(mediaBridgeProvider) as PracticeMediaBridge,
@@ -442,6 +443,7 @@ class PracticeHarness {
     'files': practice.read(filesBridgeProvider) as PracticeFilesBridge,
     'links': practice.read(linksBridgeProvider) as PracticeLinksBridge,
     'share': practice.read(shareBridgeProvider) as PracticeShareBridge,
+    'billing': practice.read(billingBridgeProvider) as PracticeBillingBridge,
   };
 
   /// Starts the run the way a person does after setup: **Start** on Home's

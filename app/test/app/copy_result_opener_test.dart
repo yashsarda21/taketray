@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/app.dart';
@@ -39,6 +40,10 @@ const OnboardingFlags _doneFlags = OnboardingFlags(
 void main() {
   late VmHarness h;
 
+  /// The app started last in this test: a start after it is a new process,
+  /// so the one before is gone.
+  ProviderContainer? started;
+
   /// Makes [h] a harness with [onboarding] (null: onboarded, as every other
   /// test), its fakes open as the copy tests need them.
   void useHarness([OnboardingController Function()? onboarding]) {
@@ -55,7 +60,10 @@ void main() {
       ..bytesFree = 64000 * _mb;
   }
 
-  setUp(useHarness);
+  setUp(() {
+    useHarness();
+    started = null;
+  });
 
   /// A VN job of four clips, started, with the app not yet running.
   Future<VnJob> startedJob(WidgetTester tester) async {
@@ -64,7 +72,14 @@ void main() {
   }
 
   Future<ProviderContainer> startApp(WidgetTester tester) async {
-    final container = ProviderContainer(overrides: h.appOverrides);
+    final earlier = started;
+    if (earlier != null) {
+      // Its kept-alive providers own timers (the entitlement's end of the
+      // free week, D-230): disposed now, not after the test's timer check.
+      await tester.pumpWidget(const SizedBox.shrink());
+      earlier.dispose();
+    }
+    final container = started = ProviderContainer(overrides: h.appOverrides);
     addTearDown(container.dispose);
     await tester.pumpWidget(
       UncontrolledProviderScope(
