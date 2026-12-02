@@ -129,20 +129,69 @@ class ManifestTest {
         assertTrue("unexpected package queries: $others", others.all { p -> testTooling.any { p.startsWith(it) } })
     }
 
+    /** The merged manifest's `<queries><intent><action>` names (the `<package>` ones are `queriedPackages`). */
+    private fun queriedIntentActions(): List<String> {
+        val queries = mergedManifest().getElementsByTagName("queries")
+        return buildList {
+            for (q in 0 until queries.length) {
+                for (intent in (queries.item(q) as Element).children("intent")) {
+                    for (action in intent.children("action")) add(action.android("name").orEmpty())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the queries billing adds are the ones D-226 names, and no package query`() {
+        // D-226: Play Billing Library queries the Play Store's billing service and
+        // Google's billing test companion by intent action (they are how it finds
+        // them), and adds no <package> query: the editors and sources stay the seven.
+        val queried = queriedIntentActions()
+        val named =
+            listOf(
+                "android.intent.action.PROCESS_TEXT",
+                "com.android.vending.billing.InAppBillingService.BIND",
+                "com.google.android.apps.play.billingtestcompanion.BillingOverrideService.BIND",
+            )
+        assertEquals(named.sorted(), queried.filter { it in named }.sorted())
+        // The unit-test manifest also merges androidx.test's own queries (test builds only).
+        val others = queried.filter { it !in named }
+        assertTrue("unexpected intent queries: $others", others.all { it.startsWith("androidx.test.") })
+        assertEquals(queried.size, queried.toSet().size)
+    }
+
     @Test
     fun `copying adds no service, no foreground service and no wake lock`() {
-        // Copying runs in the app's own process (D-122): the only services are Phase 6's three JobServices.
+        // Copying runs in the app's own process (D-122): TakeTray's own services
+        // are Phase 6's three JobServices and nothing else. Play Billing Library
+        // (D-226) brings Google's logging uploader, two more services, neither
+        // exported and neither a foreground service; they cannot send anything,
+        // because INTERNET is removed (tool/check_release_permissions proves it on the
+        // release build; the debug manifest Flutter adds does request it). Any other service fails this test.
         val info = pm.getPackageInfo(app.packageName, PackageManager.GET_SERVICES)
         val services = info.services.orEmpty()
+        val own = services.filter { it.name.startsWith("app.taketray.") }
         assertEquals(
             setOf(
                 "app.taketray.background.NewClipsJobService",
                 "app.taketray.background.NewClipsSettleJobService",
                 "app.taketray.background.EveningDeferJobService",
             ),
-            services.map { it.name }.toSet(),
+            own.map { it.name }.toSet(),
         )
-        assertEquals(3, services.size)
+        assertEquals(3, own.size)
+        val library = services.filter { !it.name.startsWith("app.taketray.") }
+        assertEquals(
+            setOf(
+                "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery",
+                "com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService",
+            ),
+            library.map { it.name }.toSet(),
+        )
+        assertEquals(2, library.size)
+        for (service in library) {
+            assertFalse("${service.name} is exported", service.exported)
+        }
         for (service in services) {
             assertEquals("${service.name} has a foregroundServiceType", 0, service.foregroundServiceType)
         }
@@ -184,22 +233,22 @@ class ManifestTest {
     // ------------------------------------------------------------ no photo permission (D-199)
 
     /**
-     * Every `<uses-permission>` and `<uses-permission-sdk-23>` of the merged
-     * manifest: its name to its `maxSdkVersion` (null when it has none).
-     * Read from the XML because `PackageInfo` does not give `maxSdkVersion`.
+     * Every `<uses-permission>` and `<uses-permission-sdk-23>` of a manifest:
+     * each entry's name with its `maxSdkVersion` (null when it has none), in
+     * document order. A list of pairs, not a map by name: a merged library's
+     * second, unbounded entry of the same permission must be seen. Read from
+     * the XML because `PackageInfo` does not give `maxSdkVersion`.
      */
-    private fun declaredPermissions(): Map<String, String?> {
-        val doc = mergedManifest()
-        return buildMap {
+    private fun declaredPermissions(doc: org.w3c.dom.Document = mergedManifest()): List<Pair<String, String?>> =
+        buildList {
             for (tag in listOf("uses-permission", "uses-permission-sdk-23")) {
                 val nodes = doc.getElementsByTagName(tag)
                 for (i in 0 until nodes.length) {
                     val permission = nodes.item(i) as Element
-                    put(permission.android("name").orEmpty(), permission.android("maxSdkVersion"))
+                    add(permission.android("name").orEmpty() to permission.android("maxSdkVersion"))
                 }
             }
         }
-    }
 
     /** A permission that reads or manages shared media or storage. */
     private fun isMediaPermission(name: String): Boolean =
@@ -212,9 +261,9 @@ class ManifestTest {
         // permission (Phase 13 anti-goal): the media list is the video flow's
         // (D-68), and tool/check_release_permissions checks the same list on
         // the release APK.
-        val media = declaredPermissions().filterKeys(::isMediaPermission)
+        val media = declaredPermissions().filter { isMediaPermission(it.first) }.sortedBy { it.first }
         assertEquals(
-            mapOf(
+            listOf(
                 "android.permission.READ_EXTERNAL_STORAGE" to "32",
                 "android.permission.READ_MEDIA_VIDEO" to null,
                 "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" to null,
@@ -224,9 +273,39 @@ class ManifestTest {
     }
 
     @Test
+    fun `declared permissions keep every entry, also two of one name`() {
+        val xml =
+            """<manifest xmlns:android="$ANDROID">
+                 <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+                 <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+                 <uses-permission-sdk-23 android:name="android.permission.POST_NOTIFICATIONS"/>
+               </manifest>"""
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+            .newDocumentBuilder().parse(xml.byteInputStream())
+        assertEquals(
+            listOf(
+                "android.permission.READ_EXTERNAL_STORAGE" to "32",
+                "android.permission.READ_EXTERNAL_STORAGE" to null,
+                "android.permission.POST_NOTIFICATIONS" to null,
+            ),
+            declaredPermissions(doc),
+        )
+    }
+
+    @Test
+    fun `billing is requested, granted at install`() {
+        // D-226: Play Billing Library asks for com.android.vending.BILLING. It is a
+        // normal permission: granted at install, no prompt.
+        val billing = "com.android.vending.BILLING"
+        val requested = pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet()
+        assertTrue("$billing is not requested", billing in requested)
+        assertTrue("$billing is not in the merged manifest", billing in declaredPermissions().map { it.first })
+    }
+
+    @Test
     fun `READ_MEDIA_IMAGES is never declared`() {
         val images = "android.permission.READ_MEDIA_IMAGES"
-        assertFalse("$images is in the merged manifest", images in declaredPermissions())
+        assertFalse("$images is in the merged manifest", images in declaredPermissions().map { it.first })
         val requested = pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
         assertFalse("$images is requested", images in requested)
     }

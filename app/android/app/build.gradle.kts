@@ -103,6 +103,12 @@ dependencies {
     // bridge never depends on that by accident.
     implementation("androidx.core:core:1.13.1")
 
+    // Google Play Billing Library (D-226): the subscription (D-170) is bought
+    // and read through it, behind Pigeon. 8.3.0 is the newest 8.x; Play needs
+    // PBL 8 or newer for new apps and updates from 31 Aug 2026. It merges one
+    // permission, com.android.vending.BILLING (D-226).
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
+
     androidTestUtil("androidx.test:orchestrator:1.5.1")
 
     // Android unit tests on the JVM (tool/test_android, D-67). The SDK levels
