@@ -2088,3 +2088,22 @@ Runs inside `tool/check` (step "test widgetbook") and with `(cd widgetbook && ..
 3. `widgetbook/test/catalog_coverage_test.dart › _imports`: checks that `widgetbook/lib/catalog.dart` has an import of `components/<name>.dart` (`package:taketray_widgetbook/components/...`).
 4. Same test: `expect(problems, isEmpty)` fails listing every missing file and every missing import; a component without a catalogue file therefore fails `tool/check`.
 5. `widgetbook/lib/catalog.dart › ttCatalog`: the registered components, read by `widgetbook/lib/main.dart › TakeTrayCatalogue` (`Widgetbook.material`) when the catalogue runs.
+
+---
+
+### The free week and the subscription (`lib/features/subscription/`, Phase 15)
+
+Built task by task; this section grows with each (Task 2 is the rule and the clock, D-227).
+
+#### The rule (`lib/domain/rules/entitlement.dart`, `lib/domain/rules/free_week.dart`, `lib/domain/models/plan.dart`, Phase 15 Task 2, D-227)
+
+Pure Dart, no clock and no storage: callers pass `now` and the stored facts, so the same call answers at app start, on resume and in the background (`BackgroundSync`, Task 13).
+
+1. `domain/rules/entitlement.dart › entitlementOf(now, trialStartedAt, latestSeenAt, play, purchaseEverSeen, lastKnown)`: works out the effective now, `seenAt = max(now, latestSeenAt)`, and uses it for every clock decision below (a phone clock moved back never reopens an ended week). Builds the `FreeWeek` from `trialStartedAt`, or from `seenAt` when none is stored.
+2. **Play answered** (`play != null`, a purchases query succeeded in this session):
+   1. Purchased ones (not pending): if any renews, the state is `active` and the product is yearly when any renewing one is yearly, else monthly; if none renews, `cancelled` with the later `purchasedAt`'s product. A pending one beside a purchased one is ignored.
+   2. Only pending ones: `pending`, the later one's product.
+   3. None: `trial` while `FreeWeek.isOn(seenAt)` (R15-4: the free week is a floor, so a refund within it reads `trial` again), otherwise `lapsed` if `purchaseEverSeen`, else `ended` (R15-5: a declined pending is not "a purchase was seen").
+3. **Play not answered** (`play == null`): last known `active` or `cancelled`, of any age, is that state and product (a payer is never locked); last known `pending` checked less than `lastKnownWindow` (7 days) ago is `pending`; anything else goes to the clock, as in 2.3.
+4. `confirmed` is `play != null`. `domain/models/plan.dart › Entitlement.unlocks` is `active || cancelled || freeWeek.isOn(seenAt)`, so `pending` unlocks until the week's end; `Entitlement.weekOver` is `ended`, `lapsed`, or `pending` after the week.
+5. `domain/rules/free_week.dart › FreeWeek`: `endsAt` is `startedAt + freeWeekLength` (exactly 7 x 24 h); `isOn(now)` is `now < endsAt`; `dayOf(now)` is the local-date count from the start's date (day 1) clamped to 1..7; `daysLeft(now)` is local dates from now's to `endsAt`'s, never negative (1 is "ends tomorrow", 0 is "ends today"); `endsSoon(now)` is `isOn(now) && daysLeft(now) <= 1`, the Reels banner's window. The local-date arithmetic compares the year-month-day as UTC midnights, so the 25-hour and 23-hour days around a clock change count as one day each; `free_week_test.dart` proves it in `TZ=Europe/London` (it is in `tool/check`'s `DST_TESTS`).
