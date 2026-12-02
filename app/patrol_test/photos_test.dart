@@ -187,18 +187,16 @@ Future<void> _photoAmongVideos(PatrolIntegrationTester $, _Env env) async {
   }
   // What the screen reader gets is the same words. The semantics tree is
   // built on the frame after it is switched on, so the node is waited for.
+  // The tree is the view's own: the binding's root pipeline owner has no
+  // render object of its own, so its semantics owner never has a root node
+  // and a wait on it never ends.
   final semantics = $.tester.ensureSemantics();
   try {
     await waitFor(
       $,
-      () =>
-          $
-              .tester
-              .binding
-              .rootPipelineOwner
-              .semanticsOwner
-              ?.rootSemanticsNode !=
-          null,
+      () => $.tester.binding.renderViews.any(
+        (view) => view.owner?.semanticsOwner?.rootSemanticsNode != null,
+      ),
       what: 'the semantics tree to be built',
     );
     final node = $.tester.getSemantics(reelPhotoTiles());
@@ -614,9 +612,11 @@ Future<void> _editsMixedShare(PatrolIntegrationTester $, _Env env) async {
     title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
     what: 'the Ready to edit question',
   );
+  // The banner's title names the editor in the short form ("Editing in
+  // Edits"), as the reel card's pill does, not the sheet's "Instagram Edits".
   await waitFor(
     $,
-    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameEdits))) == 1,
+    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorShortEdits))) == 1,
     what: 'the Instagram Edits banner',
   );
   await _doneEditing($, env, reel, withCopies: false);
@@ -1296,11 +1296,15 @@ Future<void> _answerMarkDialog(
 }
 
 /// After CapCut's split send, the screens come in no fixed order: the Ready to
-/// edit question (about a second after the send), and, when the photo's copy
-/// ends, its progress screen and then "Ready to add in CapCut". This answers
-/// the question with **Not now** and leaves the ready screen with **Done**,
-/// whichever comes first, until the reel's page is showing with its banner
-/// and nothing over it.
+/// edit question (about 1.3 s after the send, in a dialog) and, when the
+/// photo's copy ends, the copy's progress screen and then "Ready to add in
+/// CapCut". Whichever was shown last is on top of the other, so the one that
+/// is not on top cannot be hit (the first S24 run: a wait for **Done** ran
+/// out its 45 s under the question). So no tap here waits: each frame, the
+/// question's **Not now** and the ready screen's **Done** are tried only when
+/// they can be hit and have stood still for a frame, and the loop goes on
+/// otherwise. It ends when the reel's page is showing with its banner and
+/// nothing over it.
 Future<void> _settleAfterCapcut(
   PatrolIntegrationTester $,
   _TestReel reel,
@@ -1310,26 +1314,39 @@ Future<void> _settleAfterCapcut(
     of: _dialog,
     matching: find.text(readyTitle),
   );
+  final notNow = find.descendant(
+    of: _dialog,
+    matching: find.text(_l10n.markStatusNotNow),
+  );
+  final done = find.widgetWithText(TtButton, _l10n.copyDone);
   var answered = false;
   var leftReady = false;
+  Rect? notNowAt;
+  Rect? doneAt;
+
+  /// Taps [target] when it can be hit and was in the same place on the frame
+  /// before; [seen] is where it was. True when the tap was made.
+  Future<bool> pressIfStill(
+    Finder target,
+    Rect? seen,
+    void Function(Rect?) set,
+  ) async {
+    final at = readyToTap(target) ? tapTarget($.tester, target) : null;
+    set(at);
+    if (at == null || at != seen) return false;
+    await $.tester.tap(target.first);
+    await $.tester.pump();
+    return true;
+  }
+
   await waitFor(
     $,
     () async {
       if (!answered && _count(readyQuestion) == 1) {
-        await tapWhenStill(
-          $,
-          find.descendant(
-            of: _dialog,
-            matching: find.text(_l10n.markStatusNotNow),
-          ),
-        );
-        answered = true;
-        return false;
+        answered = await pressIfStill(notNow, notNowAt, (r) => notNowAt = r);
       }
       if (!leftReady && _count(find.byType(CopyReadyScreen)) == 1) {
-        await tapWhenStill($, find.widgetWithText(TtButton, _l10n.copyDone));
-        leftReady = true;
-        return false;
+        leftReady = await pressIfStill(done, doneAt, (r) => doneAt = r);
       }
       return answered &&
           leftReady &&

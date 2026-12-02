@@ -255,6 +255,11 @@ void main() {
       expect(built, greaterThan(on), reason: 'a wait for the tree');
       expect(read, greaterThan(built), reason: 'read after the wait');
       expect(flow, hasCode('semantics.dispose()'));
+      // The view's own tree: the root pipeline owner has no render object, so
+      // its semantics owner never has a root node (S24, 2026-12-02: the wait
+      // ran out its 45 s).
+      expect(flow, hasCode('renderViews'));
+      expect(flow, isNot(hasCode('rootPipelineOwner')));
     });
 
     test('a swipe waits for the pager to stand still first (M-1)', () {
@@ -287,6 +292,11 @@ void main() {
       expect(helper, hasCode('find.byType(CopyProgressScreen)'));
       expect(helper, hasCode('answered'));
       expect(helper, hasCode('leftReady'));
+      // No tap waits for a target: the question and the ready screen cover
+      // each other, and the one underneath cannot be hit (S24, 2026-12-02:
+      // Done waited 45 s under the question).
+      expect(helper, isNot(hasCode('tapWhenStill(')));
+      expect(helper, hasCode('readyToTap('));
     });
 
     test('Edits answers the Ready question and ends through Done editing '
@@ -299,6 +309,10 @@ void main() {
       expect(done, greaterThan(answer));
       expect(flow, hasCode('statusReady'));
       expect(flow, hasCode('withCopies: false'));
+      // The banner names the editor in the short form, "Editing in Edits"
+      // (S24, 2026-12-02: "Instagram Edits" was never there).
+      expect(flow, hasCode('reelEditingIn(_l10n.editorShortEdits)'));
+      expect(flow, isNot(hasCode('reelEditingIn(_l10n.editorNameEdits)')));
       final end = bodyOf(photos, 'Future<void> _doneEditing(');
       expect(end, hasCode('statusPublished'));
       expect(end, hasCode('doneEditingDeleteCopies'));
