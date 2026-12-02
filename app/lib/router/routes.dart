@@ -191,6 +191,14 @@ abstract final class Routes {
     return ids;
   }
 
+  /// The Terms page (Phase 15, D-233): plain, read-only, full screen above the
+  /// tab shell on the root navigator. Opened from Plans and from Settings ›
+  /// Subscription; Back returns to where it was opened.
+  static const terms = '/terms';
+
+  /// The Privacy page (Phase 15, D-233): like [terms].
+  static const privacy = '/privacy';
+
   /// The practice guide's hand-off page (Phase 14, D-218): what happens next
   /// in real use, after the person picks an editor in the practice. Nothing
   /// is sent from it. It lives in the practice router only.

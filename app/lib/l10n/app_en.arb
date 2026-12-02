@@ -5279,5 +5279,109 @@
   "settingsReplayGuideSub": "A 2-minute practice run with sample clips",
   "@settingsReplayGuideSub": {
     "description": "Practice guide (D-222). The second line of the Replay the guide row in Settings."
+  },
+  "termsTitle": "Terms",
+  "@termsTitle": {
+    "description": "Title of the Terms page and its top bar (D-233). Phase 11 reuses the Terms text for the Play listing and the website."
+  },
+  "termsFreeWeekTitle": "Your free week",
+  "@termsFreeWeekTitle": {
+    "description": "Terms page (D-233). Heading of the free week section."
+  },
+  "termsFreeWeekBody": "TakeTray is free for 7 days from the first time you open it. You don't need a card and there's nothing to sign up for.",
+  "@termsFreeWeekBody": {
+    "description": "Terms page (D-233). The free week's length (pinned to freeWeekLength by legal_claims_test) and that it needs no card or sign-up."
+  },
+  "termsPlansTitle": "Plans and prices",
+  "@termsPlansTitle": {
+    "description": "Terms page (D-233). Heading of the plans section."
+  },
+  "termsPlansBody": "After the free week, a monthly or yearly plan keeps tagging, sending to your editor, adding videos and new reels working. Prices are set in Google Play and shown in your currency before you pay.",
+  "@termsPlansBody": {
+    "description": "Terms page (D-233). What a plan unlocks, and that Google Play sets the prices (no price is written in the app; legal_claims_test)."
+  },
+  "termsRenewTitle": "Renewal",
+  "@termsRenewTitle": {
+    "description": "Terms page (D-233). Heading of the renewal section."
+  },
+  "termsRenewBody": "Plans renew automatically through Google Play until you cancel. A launch offer's lower price lasts for the time it states; after that the regular price applies.",
+  "@termsRenewBody": {
+    "description": "Terms page (D-233). Automatic renewal and how a launch offer ends."
+  },
+  "termsCancelTitle": "Cancel anytime",
+  "@termsCancelTitle": {
+    "description": "Terms page (D-233). Heading of the cancel section."
+  },
+  "termsCancelBody": "Cancel in Google Play, under Payments & subscriptions. You keep everything until the end of the time you paid for.",
+  "@termsCancelBody": {
+    "description": "Terms page (D-233). Where to cancel and that the paid time is kept."
+  },
+  "termsReadOnlyTitle": "Without a plan",
+  "@termsReadOnlyTitle": {
+    "description": "Terms page (D-233). Heading of the section about a phone with no plan and no free week."
+  },
+  "termsReadOnlyBody": "TakeTray becomes read-only. You can still watch your clips, open your reels, keep Shooting mode on, finish editing, delete what you want, and export or import a backup.",
+  "@termsReadOnlyBody": {
+    "description": "Terms page (D-233). What still works without a plan."
+  },
+  "termsNothingDeletedTitle": "Nothing is deleted",
+  "@termsNothingDeletedTitle": {
+    "description": "Terms page (D-233). Heading of the no-deletion promise."
+  },
+  "termsNothingDeletedBody": "TakeTray never deletes or hides your reels or clips because a free week or a plan has ended.",
+  "@termsNothingDeletedBody": {
+    "description": "Terms page (D-233). The promise that the lock never deletes or hides anything."
+  },
+  "termsPaymentsTitle": "Payments",
+  "@termsPaymentsTitle": {
+    "description": "Terms page (D-233). Heading of the payments section."
+  },
+  "termsPaymentsBody": "Google Play takes the payments and handles refunds and payment problems under its own terms.",
+  "@termsPaymentsBody": {
+    "description": "Terms page (D-233). Google Play takes the payments and handles refunds."
+  },
+  "privacyTitle": "Privacy",
+  "@privacyTitle": {
+    "description": "Title of the Privacy page and its top bar (D-233). Phase 11 reuses the Privacy text for the Play listing and the website."
+  },
+  "privacyPhoneTitle": "Everything stays on your phone",
+  "@privacyPhoneTitle": {
+    "description": "Privacy page (D-233). Heading of the on-phone section."
+  },
+  "privacyPhoneBody": "Your reels, clips, shot ideas and references are kept only on this phone. TakeTray has no cloud and no servers. Nothing leaves the phone unless you share a backup file or an error log yourself.",
+  "@privacyPhoneBody": {
+    "description": "Privacy page (D-233). Everything stays on the phone (pinned to allowBackup false and its backup rules by legal_claims_test)."
+  },
+  "privacyAccountTitle": "No account",
+  "@privacyAccountTitle": {
+    "description": "Privacy page (D-233). Heading of the no-account section."
+  },
+  "privacyAccountBody": "You don't sign up or sign in. TakeTray doesn't know who you are.",
+  "@privacyAccountBody": {
+    "description": "Privacy page (D-233). No account (pinned to the pubspec's dependency list by legal_claims_test)."
+  },
+  "privacyInternetTitle": "No internet",
+  "@privacyInternetTitle": {
+    "description": "Privacy page (D-233). Heading of the no-internet section."
+  },
+  "privacyInternetBody": "TakeTray has no internet permission, so it can't send anything anywhere. There are no ads and no analytics.",
+  "@privacyInternetBody": {
+    "description": "Privacy page (D-233). No INTERNET permission (pinned to the manifest and the release check by legal_claims_test), no ads, no analytics."
+  },
+  "privacyPaymentsTitle": "Payments",
+  "@privacyPaymentsTitle": {
+    "description": "Privacy page (D-233). Heading of the payments section."
+  },
+  "privacyPaymentsBody": "Payments are handled by Google Play under Google's privacy policy; TakeTray never sees your payment details. Google Play tells TakeTray on this phone only whether you have a plan, which one, and whether it renews.",
+  "@privacyPaymentsBody": {
+    "description": "Privacy page (D-233). The sentence about payments, word for word from the design (pinned to the billing bridge's messages by legal_claims_test)."
+  },
+  "privacyPermissionsTitle": "What TakeTray asks for",
+  "@privacyPermissionsTitle": {
+    "description": "Privacy page (D-233). Heading of the permissions section."
+  },
+  "privacyPermissionsBody": "Video access, to find the clips you shoot. Notifications, for your reminders. Starting after a restart, so reminders still come. Google Play billing, to buy a plan.",
+  "@privacyPermissionsBody": {
+    "description": "Privacy page (D-233). The four permissions TakeTray asks for (pinned to the release allow-list by legal_claims_test)."
   }
 }

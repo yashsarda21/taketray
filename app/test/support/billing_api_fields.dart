@@ -12,7 +12,9 @@ const billingApiGeneratedPath = 'lib/platform/billing_api.g.dart';
 List<String> billingMessageFields() {
   final lines = File(billingApiGeneratedPath).readAsLinesSync();
   final classStart = RegExp(r'^class (\w+Msg) \{$');
-  final field = RegExp(r'^  (?:final |late )?[\w<>?, ]+ (\w+);$');
+  // `(?! )`: a field is declared at two spaces; a deeper line such as
+  // `      return false;` is code, not a field.
+  final field = RegExp(r'^  (?! )(?:final |late )?[\w<>?, ]+ (\w+);$');
   final fields = <String>[];
   String? current;
   for (final line in lines) {

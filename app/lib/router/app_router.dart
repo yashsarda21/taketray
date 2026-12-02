@@ -23,6 +23,8 @@ import 'package:taketray/features/settings/views/backup_screen.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
 import 'package:taketray/features/settings/views/watched_folders_screen.dart';
 import 'package:taketray/features/shell/views/app_shell.dart';
+import 'package:taketray/features/subscription/views/privacy_screen.dart';
+import 'package:taketray/features/subscription/views/terms_screen.dart';
 import 'package:taketray/features/tagging/views/skipped_screen.dart';
 import 'package:taketray/features/tagging/views/tag_player_screen.dart';
 import 'package:taketray/features/tagging/views/to_tag_screen.dart';
@@ -94,6 +96,7 @@ GoRouter appRouter(Ref ref) {
       addVideosRoute(),
       editSelectRoute(),
       ...copyRoutes(),
+      ...subscriptionRoutes(),
     ],
   );
   ref.onDispose(router.dispose);
@@ -264,6 +267,18 @@ List<RouteBase> onboardingRoutes() => [
   GoRoute(
     path: Routes.onboardingReels,
     builder: (context, state) => const ReelsStepScreen(),
+  ),
+];
+
+/// The subscription's pages (Phase 15): the Terms (D-233) and the Privacy
+/// page, top-level routes on the root navigator, above the tab shell and its
+/// nav pill, so whatever opened them (Plans, Settings) stays under them and
+/// Back returns there. Task 9 adds Plans.
+List<GoRoute> subscriptionRoutes() => [
+  GoRoute(path: Routes.terms, builder: (context, state) => const TermsScreen()),
+  GoRoute(
+    path: Routes.privacy,
+    builder: (context, state) => const PrivacyScreen(),
   ),
 ];
 

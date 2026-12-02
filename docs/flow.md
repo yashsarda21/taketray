@@ -2133,7 +2133,7 @@ Runs inside `tool/check` (step "test widgetbook") and with `(cd widgetbook && ..
 
 ### The free week and the subscription (`lib/features/subscription/`, Phase 15)
 
-Built task by task; this section grows with each (Task 2 is the rule and the clock, D-227; Task 3 is what is stored, D-228; Task 5 is the provider, D-230; Task 6 is TakeTray Dev's fake Google Play, D-231).
+Built task by task; this section grows with each (Task 2 is the rule and the clock, D-227; Task 3 is what is stored, D-228; Task 5 is the provider, D-230; Task 6 is TakeTray Dev's fake Google Play, D-231; Task 8 is Terms and Privacy, D-233).
 
 #### The rule (`lib/domain/rules/entitlement.dart`, `lib/domain/rules/free_week.dart`, `lib/domain/models/plan.dart`, Phase 15 Task 2, D-227)
 
@@ -2195,3 +2195,14 @@ Words are parameters (the app's strings and Play's product details); numbers are
 4. **`TtTagPill(label, icon:)`:** the "Launch offer" tag (with an icon) or a plan's badge (without).
 5. **`TtButton(busy:, busyLabel:)`:** an 18 dp spinner in place of the icon, the button off but not greyed, named by `busyLabel`.
 6. **Tests and catalogue:** `plan_card_test.dart`, `day_bar_test.dart`, `tag_pill_test.dart`, `buttons_test.dart` ("TtButton busy"), goldens `plan_card_*`, `day_bar_*`, `buttons_busy_*` (each file holds 1x and 2x); the catalogue has a "Subscription" folder with one file per component.
+
+#### Terms and Privacy (`lib/features/subscription/views/terms_screen.dart`, `privacy_screen.dart`, `legal_page.dart`, Phase 15 Task 8, D-233)
+
+Two read-only pages, opened from Plans and from Settings › Subscription (Tasks 9 and 11) with `context.push(Routes.terms)` or `context.push(Routes.privacy)`.
+
+1. **Routes:** `subscriptionRoutes()` in `router/app_router.dart` (Task 9 adds Plans) holds `/terms` and `/privacy`, top-level routes on the root navigator, above the tab shell, behind onboarding's redirect. Back pops to the opener; with nothing under the page it goes to Reels.
+2. **Layout (`LegalPage`):** `TtAppBar` (Back, the title; it wraps at large text), then a scroll view with the 16 dp gutters. Each section is a `titleSmall` heading in `onSurfaceVariant` (a screen-reader heading) over a `bodyMedium` paragraph. No link, no control but Back.
+3. **Terms** (7 sections): Your free week, Plans and prices, Renewal, Cancel anytime, Without a plan, Nothing is deleted, Payments. **Privacy** (5): Everything stays on your phone, No account, No internet, Payments, What TakeTray asks for. The strings are `terms…` and `privacy…` in `app_en.arb`; Phase 11 reuses them for the Play listing and the website.
+4. **Claims pinned to code** (`test/features/subscription/legal_claims_test.dart`, reading the repository's files): no INTERNET (manifest `tools:node="remove"`, the release check's forbidden list), nothing backed up (`allowBackup` false, both backup XML files exclude all five domains and include none), the permission list (the release allow-list is exactly the four named things), no account, ads or analytics (the pubspec's dependency list), the free week's 7 days (`freeWeekLength`), no payment details in the billing messages (`billingMessageFieldsWith`, and `PurchaseMsg` is exactly `productId`, `pending`, `autoRenewing`, `purchaseTimeMs`), and no price or currency symbol in `lib/` or the strings.
+5. **Tests:** `legal_pages_test.dart` (sections in order and verbatim, headings, read-only, 2x text at 360 dp, the routes and Back), `legal_claims_test.dart`, `legal_golden_test.dart`.
+
