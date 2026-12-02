@@ -179,6 +179,87 @@ void main() {
     expect(allowed.where(kinds.hasMatch), isEmpty);
   });
 
+  test('"Something leaves the phone only when you send it": every outward '
+      'Android intent is a path the Privacy page names', () {
+    // R15-26: TakeTray hands things to other apps through these intents, and
+    // only when the person asks. A new one must be listed here and in the
+    // page, so the page cannot go on saying less than the app does.
+    //
+    // Each outward intent, by file, and the words of the page that name it.
+    const outward = <String, List<String>>{
+      // Clips sent to an editor, or shared from the dock and the viewer.
+      'editors/ShareIntents.kt:ACTION_SEND': ['clips you send to an editor'],
+      'editors/ShareIntents.kt:ACTION_SEND_MULTIPLE': [
+        'clips you send to an editor',
+      ],
+      // A backup file and an error log, through the share sheet.
+      'files/FilesHostApiImpl.kt:ACTION_SEND': [
+        'a backup file',
+        'an error log',
+      ],
+      // A reference link, in the person's browser.
+      'links/LinksHostApiImpl.kt:ACTION_VIEW': [
+        'reference link you open in your browser',
+      ],
+      // `market://details?id=<editor>`: opens that editor's Google Play
+      // page. Nothing of the person's goes with it (no words to name).
+      'editors/ShareIntents.kt:ACTION_VIEW': [],
+    };
+    // Intents that bring something in, open a settings page, or write to a
+    // place the person picked (the backup file is named above).
+    const notOutward = {
+      'ACTION_BOOT_COMPLETED',
+      'ACTION_MY_PACKAGE_REPLACED',
+      'ACTION_TIME_CHANGED',
+      'ACTION_TIMEZONE_CHANGED',
+      'ACTION_POWER_USAGE_SUMMARY',
+      'ACTION_CREATE_DOCUMENT',
+      'ACTION_OPEN_DOCUMENT',
+      'ACTION_OPEN_DOCUMENT_TREE',
+      'ACTION_PICK_IMAGES',
+    };
+    // A share sent TO TakeTray (its share screen reads the incoming intent).
+    const incoming = {'share/ShareHostApiImpl.kt:ACTION_SEND'};
+    const root = 'android/app/src/main/kotlin/app/taketray/';
+    final found = <String>{};
+    for (final f in Directory(root).listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.kt')) continue;
+      final relative = f.path.substring(root.length);
+      // Comments say these words too; only code counts.
+      final code = f
+          .readAsLinesSync()
+          .where((l) => !RegExp(r'^\s*(//|/\*|\*)').hasMatch(l))
+          .join('\n');
+      for (final m in RegExp(r'\bIntent\.(ACTION_\w+)').allMatches(code)) {
+        final intent = '$relative:${m.group(1)}';
+        if (!notOutward.contains(m.group(1)) && !incoming.contains(intent)) {
+          found.add(intent);
+        }
+      }
+    }
+    // The scan has to be reading the code.
+    expect(found, isNotEmpty);
+    expect(
+      found,
+      outward.keys.toSet(),
+      reason:
+          'an intent that sends something out is not in the list above '
+          '(and the Privacy page); or one in the list is gone',
+    );
+    for (final MapEntry(:key, :value) in outward.entries) {
+      for (final words in value) {
+        expect(
+          _l10n.privacyPhoneBody,
+          contains(words),
+          reason: '$key is not named by the page',
+        );
+      }
+    }
+    // And the internet claim is about TakeTray itself.
+    expect(_l10n.privacyInternetBody, contains('TakeTray itself'));
+    expect(_l10n.privacyInternetBody, isNot(contains('anywhere')));
+  });
+
   test('"7 days": freeWeekLength is 7 days', () {
     expect(freeWeekLength, const Duration(days: 7));
     expect(_l10n.termsFreeWeekBody, contains('7 days'));

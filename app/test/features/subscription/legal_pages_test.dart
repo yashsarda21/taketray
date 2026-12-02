@@ -62,17 +62,19 @@ const privacySections = <(String, String)>[
   (
     'Everything stays on your phone',
     'Your reels, clips, shot ideas and references are kept only on this '
-        'phone. TakeTray has no cloud and no servers. Nothing leaves the phone '
-        'unless you share a backup file or an error log yourself.',
+        'phone. TakeTray has no cloud and no servers. Something leaves the '
+        'phone only when you send it: clips you send to an editor or share '
+        'with another app, a backup file, an error log, or a reference link '
+        'you open in your browser, which then loads that page.',
   ),
   (
     'No account',
     "You don't sign up or sign in. TakeTray doesn't know who you are.",
   ),
   (
-    'No internet',
-    "TakeTray has no internet permission, so it can't send anything "
-        'anywhere. There are no ads and no analytics.',
+    'TakeTray uses no internet',
+    "TakeTray itself has no internet permission, so it can't connect to the "
+        'internet. There are no ads and no analytics.',
   ),
   (
     'Payments',

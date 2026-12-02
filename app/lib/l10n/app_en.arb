@@ -5348,9 +5348,9 @@
   "@privacyPhoneTitle": {
     "description": "Privacy page (D-233). Heading of the on-phone section."
   },
-  "privacyPhoneBody": "Your reels, clips, shot ideas and references are kept only on this phone. TakeTray has no cloud and no servers. Nothing leaves the phone unless you share a backup file or an error log yourself.",
+  "privacyPhoneBody": "Your reels, clips, shot ideas and references are kept only on this phone. TakeTray has no cloud and no servers. Something leaves the phone only when you send it: clips you send to an editor or share with another app, a backup file, an error log, or a reference link you open in your browser, which then loads that page.",
   "@privacyPhoneBody": {
-    "description": "Privacy page (D-233). Everything stays on the phone (pinned to allowBackup false and its backup rules by legal_claims_test)."
+    "description": "Privacy page (D-233, R15-26). Everything stays on the phone, and the only ways out are the ones the person starts: clips sent or shared, a backup file, an error log, a reference link opened in the browser (pinned to allowBackup false and its backup rules, and to the outward Android intents, by legal_claims_test)."
   },
   "privacyAccountTitle": "No account",
   "@privacyAccountTitle": {
@@ -5360,13 +5360,13 @@
   "@privacyAccountBody": {
     "description": "Privacy page (D-233). No account (pinned to the pubspec's dependency list by legal_claims_test)."
   },
-  "privacyInternetTitle": "No internet",
+  "privacyInternetTitle": "TakeTray uses no internet",
   "@privacyInternetTitle": {
-    "description": "Privacy page (D-233). Heading of the no-internet section."
+    "description": "Privacy page (D-233, R15-26). Heading of the section saying TakeTray itself uses no internet."
   },
-  "privacyInternetBody": "TakeTray has no internet permission, so it can't send anything anywhere. There are no ads and no analytics.",
+  "privacyInternetBody": "TakeTray itself has no internet permission, so it can't connect to the internet. There are no ads and no analytics.",
   "@privacyInternetBody": {
-    "description": "Privacy page (D-233). No INTERNET permission (pinned to the manifest and the release check by legal_claims_test), no ads, no analytics."
+    "description": "Privacy page (D-233, R15-26). TakeTray itself has no INTERNET permission (pinned to the manifest and the release check by legal_claims_test), no ads, no analytics."
   },
   "privacyPaymentsTitle": "Payments",
   "@privacyPaymentsTitle": {
