@@ -140,6 +140,25 @@ class TestMedia {
     return made;
   }
 
+  /// Puts [count] test videos into the test folder like [insertMany], but
+  /// waits [gap] before each one after the first. MediaStore gives a test
+  /// video no date taken on some phones (the S24), and DATE_ADDED has whole
+  /// seconds, so only videos made more than a second apart carry different
+  /// times. For a flow that needs the videos in a known order by time.
+  Future<List<InsertedVideo>> insertSpaced(
+    int count, {
+    Duration gap = const Duration(milliseconds: 1100),
+  }) async {
+    final made = <InsertedVideo>[];
+    for (var i = 0; i < count; i++) {
+      if (i > 0) {
+        await Future<void>.delayed(gap);
+      }
+      made.add(await insert());
+    }
+    return made;
+  }
+
   /// Puts a small JPEG (a plain colour, [testPhotoWidth] x [testPhotoHeight])
   /// into `Pictures/TakeTray Test/`, published, with the date taken
   /// [takenAt] (D-209). Registered for the tear-down.

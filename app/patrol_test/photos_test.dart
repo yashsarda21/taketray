@@ -15,6 +15,7 @@ import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/rules/clip_date.dart';
 import 'package:taketray/domain/rules/media_clip.dart';
 import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/views/copy_progress_screen.dart';
@@ -928,7 +929,11 @@ class _Env {
       'the photo goes after 0 to every video',
     );
     final empty = await emptyReel();
-    final made = await media.insertMany(videos);
+    // A video may have no date taken (the S24 gives none), so each is dated
+    // by the app's own rule (shotAt), whose DATE_ADDED has whole seconds:
+    // the videos are made over a second apart so their times differ.
+    final made = await media.insertSpaced(videos);
+    final now = DateTime.now().toUtc();
     final rows = <MediaVideo>[];
     for (final video in made) {
       final row = await rowOf(mediaBridge, video);
@@ -936,13 +941,11 @@ class _Env {
       // Only a video in the test folder is ever added (D-77).
       expect(_isTestFolder(row!.relativePath), isTrue);
       expect(isUsable(row), isTrue, reason: 'finished, with a length');
-      expect(row.dateTakenMs, isNotNull, reason: 'the video has a date taken');
       rows.add(row);
     }
     final photo = await media.insertPhoto(
-      takenAt: _photoTime(rows, photoAfter),
+      takenAt: _photoTime(rows, photoAfter, now: now),
     );
-    final now = DateTime.now().toUtc();
     final newClips = [
       for (final row in rows) newClipFrom(row, now: now, zoneId: null),
     ];
@@ -979,11 +982,24 @@ class _Env {
 }
 
 /// When the test photo is taken: after the first [after] of the videos [rows]
-/// (by their dates taken), a second after the last when it is the last, a
-/// second before the first when it is the first, else halfway between its
-/// two neighbours.
-DateTime _photoTime(List<MediaVideo> rows, int after) {
-  final times = [for (final r in rows) r.dateTakenMs!];
+/// (by the time each is shown by, the app's own [shotAt]; not the date taken,
+/// which the S24 does not give a test video), a second after the last when it
+/// is the last, a second before the first when it is the first, else halfway
+/// between its two neighbours. The videos' times are whole seconds
+/// (DATE_ADDED), so two less than a second apart cannot have a photo between
+/// them.
+DateTime _photoTime(List<MediaVideo> rows, int after, {required DateTime now}) {
+  final times = [
+    for (final r in rows) shotAt(r, now: now).millisecondsSinceEpoch,
+  ];
+  for (var i = 1; i < times.length; i++) {
+    if (times[i] <= times[i - 1]) {
+      throw TestFailure(
+        'Two test videos have the same time (${times[i]} ms), so the reel '
+        'cannot show them in a known order: run the flow again',
+      );
+    }
+  }
   final int ms;
   if (after == 0) {
     ms = times.first - 1000;
@@ -991,9 +1007,9 @@ DateTime _photoTime(List<MediaVideo> rows, int after) {
     ms = times.last + 1000;
   } else {
     final gap = times[after] - times[after - 1];
-    if (gap < 2) {
+    if (gap < 1000) {
       throw TestFailure(
-        'Two test videos were made in the same millisecond, so a photo '
+        'Two test videos were made less than a second apart, so a photo '
         'cannot be taken between them: run the flow again',
       );
     }

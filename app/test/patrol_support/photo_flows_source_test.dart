@@ -367,6 +367,23 @@ void main() {
       );
     });
 
+    test('reelWithPhoto does not require a date taken: the S24 gives a test '
+        'video none, so each video is timed by the shotAt rule of the app, '
+        'made over a second apart (DATE_ADDED has whole seconds)', () {
+      final helper = bodyOf(photos, '  Future<_TestReel> reelWithPhoto(');
+      expect(helper, isNot(hasCode('dateTakenMs')));
+      expect(helper, hasCode('media.insertSpaced(videos)'));
+      expect(helper, isNot(hasCode('media.insertMany')));
+      final time = bodyOf(photos, 'DateTime _photoTime(');
+      expect(time, isNot(hasCode('dateTakenMs')));
+      expect(time, hasCode('shotAt(r, now: now)'));
+      expect(time, hasCode('gap < 1000'));
+      expect(
+        photos,
+        hasCode('takenAt: _photoTime(rows, photoAfter, now: now)'),
+      );
+    });
+
     test('only counts are logged (D-10): no reel name, address or file name '
         'is printed or put in a failure message', () {
       for (final line in photos.split('\n')) {
@@ -380,6 +397,16 @@ void main() {
   });
 
   group('test_media.dart', () {
+    test('insertSpaced waits between the videos, not before the first', () {
+      final spaced = bodyOf(
+        media,
+        '  Future<List<InsertedVideo>> insertSpaced(',
+      );
+      expect(spaced, hasCode('if (i > 0) {'));
+      expect(spaced, hasCode('Future<void>.delayed(gap)'));
+      expect(spaced, hasCode('Duration(milliseconds: 1100)'));
+    });
+
     test('the photo folder is the Pictures test folder, never the own copy '
         'folder of TakeTray', () {
       expect(media, hasCode("testPhotoFolder = 'Pictures/TakeTray Test'"));
