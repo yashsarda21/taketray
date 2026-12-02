@@ -18,6 +18,7 @@ import 'package:taketray/features/shooting_mode/view_models/shooting_mode_contro
 import 'package:taketray/features/shooting_mode/views/open_camera.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_time_text.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_tip.dart';
+import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray/features/tagging/views/add_earlier_videos.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
@@ -161,7 +162,7 @@ class ShootingModeSection extends ConsumerWidget {
               icon: Symbols.history_rounded,
               label: l10n.shootingEarlierChip,
               semanticLabel: l10n.earlierCardRowLabel,
-              onPressed: () => unawaited(showAddEarlierVideos(context)),
+              onPressed: () => unawaited(_addEarlier(context)),
             ),
         ],
       );
@@ -246,4 +247,11 @@ class _MarkTipSeenState extends ConsumerState<_MarkTipSeen> {
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// The card's **Earlier videos**: the Add earlier videos sheet, or after the
+/// free week the locked sheet (`add`, D-235).
+Future<void> _addEarlier(BuildContext context) async {
+  if (!await requirePlan(context, LockContext.add) || !context.mounted) return;
+  await showAddEarlierVideos(context);
 }

@@ -3367,4 +3367,31 @@ abstract final class TtMetrics {
   /// The space under the "Cancel anytime" line, beside the bar's gap.
   // proto.css:1310: .pl-cancel { margin: 0 0 2px }
   static const double plansCancelMarginBottom = 2;
+
+  // ---- Phase 15: the locked sheet (hub 43, D-235) -----------------------
+
+  /// The circle the lock sits in, over the locked sheet's title.
+  // proto.css:1274: .pl-lock { width: 44px; height: 44px; border-radius: 50% }
+  static const double lockedCircleSize = 44;
+
+  /// The lock in that circle.
+  // proto.css:1274: .pl-lock (a filled .ms icon at its default 24px)
+  static const double lockedIconSize = 24;
+
+  /// The space between the circle and the title under it.
+  // proto.css:1274: .pl-lock { margin-bottom: 8px }
+  static const double lockedCircleMarginBottom = 8;
+
+  /// The gap between a sheet's stacked buttons (See plans, Not now).
+  // proto.css:1272: .pl-sheet-acts { gap: 4px }
+  static const double sheetActionsGap = 4;
+
+  /// The space between a sheet's note and its stacked buttons.
+  // proto.css:1272: .pl-sheet-acts { margin-top: 8px }
+  static const double sheetActionsMarginTop = 8;
+
+  /// The side margins of the note and the stacked buttons in a sheet's body.
+  // proto.css:1273: .sheet .sh-body > .pl-free, … > .pl-sheet-acts {
+  // margin-inline: 16px }
+  static const double sheetActionsMarginSide = 16;
 }

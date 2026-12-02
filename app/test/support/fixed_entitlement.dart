@@ -1,3 +1,4 @@
+import 'package:riverpod_annotation/riverpod_annotation.dart' show AsyncData;
 import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/rules/free_week.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
@@ -49,6 +50,10 @@ class FixedEntitlement extends EntitlementController {
 
   @override
   Future<Entitlement> build() async => _entitlement;
+
+  /// What the person has from now on, as the end-of-week timer or an answer
+  /// of Play would make it (a test of the week ending mid-action).
+  void become(Entitlement entitlement) => state = AsyncData(entitlement);
 
   @override
   Future<void> check() async {}

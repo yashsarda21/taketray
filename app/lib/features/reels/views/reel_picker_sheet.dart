@@ -17,6 +17,7 @@ import 'package:taketray/features/reels/view_models/reel_picker.dart';
 import 'package:taketray/features/reels/views/reel_form_sheet.dart';
 import 'package:taketray/features/reels/views/sheet_failure.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
+import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/view_models/last_tags.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -308,6 +309,15 @@ class _ReelPickerSheetState extends ConsumerState<_ReelPickerSheet> {
     _failed = false;
   });
 
+  /// **New reel**: the row becomes a name field, or after the free week the
+  /// locked sheet opens over the picker, which stays (D-235, R15-13). The
+  /// gate is here, at the door: a name is never typed only to be refused.
+  /// **Create** is behind it and is not asked again.
+  Future<void> _openNew() async {
+    if (!await requirePlan(context, LockContext.reel) || !mounted) return;
+    setState(() => _newOpen = true);
+  }
+
   Future<void> _create() async {
     final provider = reelFormControllerProvider(null);
     if (ref.read(provider).saving) return;
@@ -503,7 +513,7 @@ class _ReelPickerSheetState extends ConsumerState<_ReelPickerSheet> {
           else
             TtReelPickNewRow(
               label: l10n.pickerNewReel,
-              onTap: () => setState(() => _newOpen = true),
+              onTap: () => unawaited(_openNew()),
             ),
           if (sections.collecting.isNotEmpty) ...[
             TtGroupLabel(l10n.statusCollecting),

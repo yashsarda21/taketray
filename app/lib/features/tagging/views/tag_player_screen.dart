@@ -24,6 +24,7 @@ import 'package:taketray/features/reels/views/open_once.dart';
 import 'package:taketray/features/reels/views/reel_form_sheet.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_time_text.dart';
+import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/view_models/last_tags.dart';
 import 'package:taketray/features/tagging/view_models/tag_player_muted.dart';
 import 'package:taketray/features/tagging/view_models/tag_session_controller.dart';
@@ -931,7 +932,8 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
           subtitle: none ? null : l10n.tagNewReelSubtitle,
           fullWidth: none,
           style: TtReelChipStyle.onVideo,
-          onTap: () => _openOnce.open(_newReel),
+          onTap: () =>
+              _openOnce.openSlow((pushing) => _newReel(pushing: pushing)),
         ),
     ];
     return TtReelDock(
@@ -1060,7 +1062,12 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
   /// Tells the user what [action] did, or that it failed. The snack's words,
   /// the messenger and the session notifier are looked up now, before the
   /// action awaits, so they are still there if the player closes meanwhile.
+  ///
+  /// Every tag, Same, Skip and Pick several's confirm asks the gate first
+  /// (D-235, R15-13): the player cannot be opened after the free week, but
+  /// the week can end while it is open. Locked, nothing is done.
   Future<void> _act(Future<TagOutcome?> Function() action) async {
+    if (!await requirePlan(context, LockContext.tag) || !mounted) return;
     final l10n = AppLocalizations.of(context);
     final snacks = ReelSnacks.of(context);
     final session = ref.read(_provider.notifier);
@@ -1100,7 +1107,12 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
   /// clip that was showing when it opened, if that clip is still waiting (or
   /// picks the reel in Pick several); the snack comes from here: "Added to
   /// {name}", or "{name} created" when the reel was only made.
-  Future<void> _newReel() async {
+  ///
+  /// After the free week, the locked sheet instead (D-235); [pushing] (the
+  /// dock's open-once window) is called only when the form opens.
+  Future<void> _newReel({VoidCallback? pushing}) async {
+    if (!await requirePlan(context, LockContext.reel) || !mounted) return;
+    pushing?.call();
     final l10n = AppLocalizations.of(context);
     final snacks = ReelSnacks.of(context);
     final session = ref.read(_provider.notifier);

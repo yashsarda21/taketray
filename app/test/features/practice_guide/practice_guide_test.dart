@@ -11,11 +11,13 @@ import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/models/reel_clip.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail_image.dart';
 import 'package:taketray/features/practice_guide/practice_samples.dart';
 import 'package:taketray/features/practice_guide/practice_scope.dart';
 import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/practice_stand_ins.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_guide_controller.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
@@ -23,15 +25,18 @@ import 'package:taketray/features/practice_guide/views/practice_film_control.dar
 import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
 import 'package:taketray/features/reels/views/reels_screen.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
+import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray/features/tagging/view_models/tag_session_controller.dart';
+import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../support/coach_targets.dart';
 import '../../support/fake_video_player.dart';
 import '../../support/test_app.dart';
-import '../../support/vm_harness.dart' show captureLogs;
+import '../../support/vm_harness.dart' show VmHarness, captureLogs;
+import '../subscription/locked_support.dart' show lockedSheet;
 import 'practice_support.dart';
 
 // The practice guide, beat by beat, on the whole app (Phase 14, D-221). Each
@@ -1178,6 +1183,44 @@ void main() {
     p.run!.router.go(Routes.toTag);
     await p.settle(tester);
     expect(_c(p).read(practiceFactsProvider).tag, isNull);
+  });
+
+  testApp('the whole guide runs with the real entitlement ended', (
+    tester,
+  ) async {
+    // R15-14, D-235: the person's own free week ended long ago, so every
+    // gate outside the run locks; inside it nothing is gated (the practice
+    // container's entitlement is its own), and Google Play is never asked.
+    FakeVideoPlayerPlatform.install();
+    tester.view
+      ..physicalSize = _phone * 3
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final vm = VmHarness();
+    await tester.runAsync(
+      () => vm.media.phoneState.touchPlanClock(
+        vm.media.clock.now().subtract(const Duration(days: 30)),
+      ),
+    );
+    final p = await PracticeHarness.pump(tester, vm: vm);
+    p.h.editors.installed = {_capcut: true, _edits: true, _vn: true};
+    final real = (await tester.runAsync(
+      () =>
+          p.real.read(entitlementControllerProvider.notifier).afterFirstCheck(),
+    ))!;
+    expect(real.state, PlanState.ended);
+    expect(real.unlocks, isFalse);
+    expect(await p.start(tester), isTrue);
+    final standIn = p.practice.read(billingBridgeProvider);
+
+    await p.runWholeGuide(
+      tester,
+      onBeat: (beat) => expect(lockedSheet, findsNothing, reason: '$beat'),
+    );
+
+    expect(lockedSheet, findsNothing);
+    expect((standIn as PracticeBillingBridge).refused, isEmpty);
+    expect(vm.billing.bought, isEmpty);
   });
 
   testApp('no snack in the whole run', (tester) async {

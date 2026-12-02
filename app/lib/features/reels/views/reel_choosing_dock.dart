@@ -15,6 +15,7 @@ import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/view_models/reel_selection.dart';
 import 'package:taketray/features/reels/views/reel_picker_sheet.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
+import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/views/to_tag_screen.dart'
     show formatClipDuration;
 import 'package:taketray/l10n/gen/app_localizations.dart';
@@ -170,6 +171,8 @@ class _ReelChoosingDockState extends ConsumerState<ReelChoosingDock> {
 
   /// **Edit {n} clips**: the editor sheet with the chosen clips in shooting
   /// order. Picking an editor ends choosing; a dismissed sheet keeps it.
+  /// After the free week, the locked sheet instead (`send`, D-235); the
+  /// choice is kept.
   Future<void> _edit() async {
     if (_editing) return;
     final chosen = _chosenInOrder();
@@ -177,6 +180,7 @@ class _ReelChoosingDockState extends ConsumerState<ReelChoosingDock> {
     final notifier = ref.read(reelSelectionProvider(widget.reelId).notifier);
     _editing = true;
     try {
+      if (!await requirePlan(context, LockContext.send) || !mounted) return;
       final outcome = await showEditorSheet(
         context,
         reelId: widget.reelId,

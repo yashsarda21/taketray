@@ -5,6 +5,7 @@ import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/editor_app.dart';
+import 'package:taketray/domain/models/plan.dart' show Entitlement;
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
 
 import '../../support/pump_screen.dart';
@@ -70,6 +71,7 @@ Future<void> settleApp(WidgetTester tester) async {
 
 /// Opens reel [id]'s page over `h`'s database on a phone-sized view; with
 /// [inShell], in the app's shell (for the dock while choosing, D-191).
+/// [entitlement] is `pumpScreen`'s (a day-1 trial when null).
 Future<void> openReelPage(
   WidgetTester tester,
   VmHarness h,
@@ -80,6 +82,7 @@ Future<void> openReelPage(
   Size size = const Size(360, 800),
   List<Override> overrides = const [],
   bool inShell = false,
+  Entitlement? entitlement,
 }) async {
   await pumpScreen(
     tester,
@@ -90,6 +93,7 @@ Future<void> openReelPage(
     size: size,
     settle: false,
     inShell: inShell,
+    entitlement: entitlement,
   );
   await settleApp(tester);
 }

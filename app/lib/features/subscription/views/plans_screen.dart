@@ -10,6 +10,7 @@ import 'package:taketray/domain/rules/plan_prices.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/features/subscription/view_models/plans_controller.dart';
+import 'package:taketray/features/subscription/views/free_note.dart';
 import 'package:taketray/features/subscription/views/restore_purchase.dart';
 import 'package:taketray/features/subscription/views/subscribed_dialog.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
@@ -476,43 +477,10 @@ class _Includes extends StatelessWidget {
               ),
           ],
         ),
-        // proto.css: .pl-free { margin: 2px 0 0; padding: 10px 12px;
-        // border-radius: 12px; background: surface-container; gap: 10px }
+        // proto.css: .pl-free { margin: 2px 0 0 }
         Padding(
           padding: const EdgeInsets.only(top: TtMetrics.plansFreeMarginTop),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(tt.radii.m),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: TtMetrics.plansFreePaddingHorizontal,
-                vertical: TtMetrics.plansFreePaddingVertical,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: TtMetrics.plansFreeIconGap,
-                children: [
-                  ExcludeSemantics(
-                    child: Icon(
-                      Symbols.shield_rounded,
-                      size: TtMetrics.plansFreeIconSize,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      l10n.plansAlwaysFree,
-                      style: text.bodySmall!.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          child: PlansFreeNote(l10n.plansAlwaysFree),
         ),
       ],
     );

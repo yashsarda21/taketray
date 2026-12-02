@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +17,7 @@ import 'package:taketray/features/reels/views/open_once.dart';
 import 'package:taketray/features/reels/views/reel_form_sheet.dart';
 import 'package:taketray/features/reels/views/reel_status_menu.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_mode_section.dart';
+import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/views/to_tag_screen.dart'
     show formatClipDuration;
 import 'package:taketray/l10n/gen/app_localizations.dart';
@@ -103,6 +106,13 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
     controller.setFilter(filter);
   }
 
+  /// **New reel** (the header's + New and the empty state's button): the
+  /// reel form, or after the free week the locked sheet (D-235).
+  Future<void> _newReel() async {
+    if (!await requirePlan(context, LockContext.reel) || !mounted) return;
+    await showReelForm(context);
+  }
+
   @override
   void dispose() {
     _fadeCurve.dispose();
@@ -135,7 +145,7 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
                     icon: Symbols.add_rounded,
                     label: l10n.reelsNew,
                     semanticLabel: l10n.reelsNewReel,
-                    onPressed: () => showReelForm(context),
+                    onPressed: () => unawaited(_newReel()),
                   ),
                 ],
               ),
@@ -158,7 +168,7 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
                       TtButton(
                         label: l10n.reelsNewReel,
                         icon: Symbols.add_rounded,
-                        onPressed: () => showReelForm(context),
+                        onPressed: () => unawaited(_newReel()),
                       ),
                     ],
                   ),

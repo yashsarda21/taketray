@@ -30,6 +30,7 @@ import 'package:taketray/features/reels/views/reel_status_menu.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/references/views/references_section.dart';
 import 'package:taketray/features/shell/view_models/choosing_reel.dart';
+import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/views/to_tag_screen.dart'
     show formatClipDuration;
 import 'package:taketray/l10n/gen/app_localizations.dart';
@@ -186,17 +187,26 @@ class _ReelDetailScreenState extends ConsumerState<ReelDetailScreen> {
   /// Opens Add videos once however fast the taps.
   final OpenOnce _addVideos = OpenOnce();
 
-  void _openAddVideos() => _addVideos.openSlow(
-    (pushing) =>
-        openAddVideos(context, ref, AddToReel(widget.reelId), pushing: pushing),
-  );
+  void _openAddVideos() => _addVideos.openSlow((pushing) async {
+    if (!await requirePlan(context, LockContext.add) || !mounted) return;
+    await openAddVideos(
+      context,
+      ref,
+      AddToReel(widget.reelId),
+      pushing: pushing,
+    );
+  });
 
   /// Opens Add photos (the photo picker) once however fast the taps: the
   /// window stays shut until the pick and its add are over.
   final OpenOnce _addPhotos = OpenOnce();
 
-  void _openAddPhotos() =>
-      _addPhotos.openSlow((_) => addPhotosToReel(context, ref, widget.reelId));
+  void _openAddPhotos() => _addPhotos.openSlow((_) async {
+    if (!await requirePlan(context, LockContext.addPhotos) || !mounted) {
+      return;
+    }
+    await addPhotosToReel(context, ref, widget.reelId);
+  });
 
   /// **Edit video**: the editor sheet with every live clip in shooting order,
   /// once however fast the taps. **Choose clips instead** starts choosing
@@ -213,6 +223,7 @@ class _ReelDetailScreenState extends ConsumerState<ReelDetailScreen> {
     final selection = ref.read(reelSelectionProvider(widget.reelId).notifier);
     _sheetOpen = true;
     try {
+      if (!await requirePlan(context, LockContext.send) || !mounted) return;
       final outcome = await showEditorSheet(
         context,
         reelId: widget.reelId,
@@ -229,9 +240,13 @@ class _ReelDetailScreenState extends ConsumerState<ReelDetailScreen> {
   }
 
   /// **Add more clips** and **Copy to VN folder**: the picking screen in add
-  /// mode.
-  void _openAdd() =>
-      _edit.open(() => context.push(Routes.editAddOf(widget.reelId)));
+  /// mode, or after the free week the locked sheet (`send`, R15-13: both put
+  /// new clips into an editor's folder). **Done editing** is never locked.
+  void _openAdd() => _edit.openSlow((pushing) async {
+    if (!await requirePlan(context, LockContext.send) || !mounted) return;
+    pushing();
+    unawaited(context.push(Routes.editAddOf(widget.reelId)));
+  });
 
   /// Opens the copying screen of the running job once however fast the taps.
   final OpenOnce _progress = OpenOnce();

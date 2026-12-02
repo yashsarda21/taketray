@@ -25,6 +25,7 @@ import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
 import 'package:taketray/features/shooting_mode/views/open_camera.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_time_text.dart';
+import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray/features/tagging/view_models/to_tag_controller.dart';
 import 'package:taketray/features/tagging/view_models/to_tag_scenes.dart';
@@ -205,16 +206,28 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
 
   void _checkAgain() => ref.read(toTagControllerProvider.notifier).onResume();
 
-  void _openPlayer(int clipId) =>
-      _player.open(() => context.push<void>(Routes.tagFrom(clipId)));
+  /// The tag player on [clipId], once however fast the taps; after the
+  /// free week, the locked sheet instead (D-235). The window stays shut
+  /// while the gate waits, and opens again at once when it locks.
+  void _openPlayer(int clipId) => _player.openSlow((pushing) async {
+    if (!await requirePlan(context, LockContext.tag) || !mounted) return;
+    pushing();
+    unawaited(context.push<void>(Routes.tagFrom(clipId)));
+  });
 
   void _openSkipped() =>
       _skippedPage.open(() => context.push<void>(Routes.skipped));
 
-  void _openAddVideos() => _addVideos.openSlow(
-    (pushing) =>
-        openAddVideos(context, ref, const AddToToTag(), pushing: pushing),
-  );
+  void _openAddVideos() => _addVideos.openSlow((pushing) async {
+    if (!await requirePlan(context, LockContext.add) || !mounted) return;
+    await openAddVideos(context, ref, const AddToToTag(), pushing: pushing);
+  });
+
+  /// **Add earlier videos** from the ⋮ menu, after the gate (D-235).
+  Future<void> _addEarlier() async {
+    if (!await requirePlan(context, LockContext.add) || !mounted) return;
+    await showAddEarlierVideos(context);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -504,7 +517,7 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
   void _onMenu(_ToTagAction action) {
     switch (action) {
       case _ToTagAction.addEarlier:
-        unawaited(showAddEarlierVideos(context));
+        unawaited(_addEarlier());
       case _ToTagAction.select:
         ref.read(toTagSelectionProvider.notifier).begin();
       case _ToTagAction.skipped:
@@ -884,6 +897,10 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
   /// closed.
   Future<void> _tag(Set<int> ids) async {
     if (_busy || ids.isEmpty) return;
+    _busy = true;
+    final allowed = await requirePlan(context, LockContext.tag);
+    _busy = false;
+    if (!allowed || !mounted) return;
     final l10n = AppLocalizations.of(context);
     final snacks = ReelSnacks.of(context);
     final actions = ref.read(reelClipActionsProvider);
@@ -981,6 +998,7 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
     final selection = ref.read(toTagSelectionProvider.notifier);
     _busy = true;
     try {
+      if (!await requirePlan(context, LockContext.tag)) return;
       final record = await clips.skipClips(ids);
       // Some of them may have left To tag meanwhile; the snack counts what
       // moved, and says nothing when nothing did.
@@ -1019,6 +1037,7 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
     final selection = ref.read(toTagSelectionProvider.notifier);
     _busy = true;
     try {
+      if (!await requirePlan(context, LockContext.tag) || !mounted) return;
       final confirmed = await showSkipAllDialog(context, count: count);
       if (confirmed != true) return;
       final record = await clips.skipClips(ids);

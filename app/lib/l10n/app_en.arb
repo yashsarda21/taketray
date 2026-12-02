@@ -5778,5 +5778,108 @@
   "restoreOk": "OK",
   "@restoreOk": {
     "description": "Buying and restoring (D-234, hub 45). Button that closes the no-subscription dialog."
+  },
+  "lockedTitleTag": "Subscribe to tag clips",
+  "@lockedTitleTag": {
+    "description": "Read-only (D-235, hub 43). Title of the locked sheet when tagging needs a plan (Start tagging, a clip tile, Tag scene, Tag, Skip, Skip all, a reel chip, Same or Skip in the tag player)."
+  },
+  "lockedTitleSend": "Subscribe to send reels",
+  "@lockedTitleSend": {
+    "description": "Read-only (D-235, hub 43). Title of the locked sheet when sending clips to an editor needs a plan (Edit video, Add more clips, Copy to VN folder)."
+  },
+  "lockedTitleAdd": "Subscribe to add videos",
+  "@lockedTitleAdd": {
+    "description": "Read-only (D-235, hub 43). Title of the locked sheet when adding videos needs a plan (Add videos, Add earlier videos)."
+  },
+  "lockedTitleAddPhotos": "Subscribe to add videos and photos",
+  "@lockedTitleAddPhotos": {
+    "description": "Read-only (D-235, hub 43). Title of the locked sheet from a reel's Add photos."
+  },
+  "lockedTitleReel": "Subscribe to plan new reels",
+  "@lockedTitleReel": {
+    "description": "Read-only (D-235, hub 43). Title of the locked sheet when making a new reel needs a plan."
+  },
+  "lockedWaiting": "{count, plural, =1{1 clip is waiting in To tag.} other{{count} clips are waiting in To tag.}}",
+  "@lockedWaiting": {
+    "description": "Read-only (D-235, hub 43). First sentence of the tagging locked sheet: how many clips wait in To tag. Left out when none wait.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedWhyTag": "{why, select, lapsed{Your plan has ended} other{Your free week has ended}}, so tagging needs a plan.",
+  "@lockedWhyTag": {
+    "description": "Read-only (D-235, hub 43). Why tagging is locked. why is lapsed when a plan ended, otherwise the free week ended.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "ended"
+      }
+    }
+  },
+  "lockedWhySend": "{why, select, lapsed{Your plan has ended} other{Your free week has ended}}, so sending clips to CapCut, Instagram Edits or VN needs a plan.",
+  "@lockedWhySend": {
+    "description": "Read-only (D-235, hub 43). Why sending is locked. why is lapsed when a plan ended, otherwise the free week ended.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "ended"
+      }
+    }
+  },
+  "lockedWhyAdd": "{why, select, lapsed{Your plan has ended} other{Your free week has ended}}, so adding friends' videos and earlier days needs a plan.",
+  "@lockedWhyAdd": {
+    "description": "Read-only (D-235, hub 43). Why adding videos is locked. why is lapsed when a plan ended, otherwise the free week ended.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "ended"
+      }
+    }
+  },
+  "lockedWhyAddPhotos": "{why, select, lapsed{Your plan has ended} other{Your free week has ended}}, so adding videos and photos needs a plan.",
+  "@lockedWhyAddPhotos": {
+    "description": "Read-only (D-235, hub 43). Why Add photos is locked. why is lapsed when a plan ended, otherwise the free week ended.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "ended"
+      }
+    }
+  },
+  "lockedWhyReel": "{why, select, lapsed{Your plan has ended} other{Your free week has ended}}, so new reels need a plan.",
+  "@lockedWhyReel": {
+    "description": "Read-only (D-235, hub 43). Why New reel is locked. why is lapsed when a plan ended, otherwise the free week ended.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "ended"
+      }
+    }
+  },
+  "lockedSafe": "Your reels and clips are safe. You can still watch them, keep Shooting mode on and export a backup.",
+  "@lockedSafe": {
+    "description": "Read-only (D-235, hub 43). The note under the locked sheet's text: nothing is lost."
+  },
+  "lockedSeePlans": "See plans",
+  "@lockedSeePlans": {
+    "description": "Read-only (D-235, hub 43). The locked sheet's filled button: closes the sheet and opens Plans."
+  },
+  "lockedNotNow": "Not now",
+  "@lockedNotNow": {
+    "description": "Read-only (D-235, hub 43). The locked sheet's text button: closes the sheet."
+  },
+  "lockedPendingTitle": "Payment pending",
+  "@lockedPendingTitle": {
+    "description": "Read-only (D-235, hub 43). Title of the locked sheet while a payment is still pending after the free week."
+  },
+  "lockedPendingBody": "Google Play is still confirming your payment. This unlocks as soon as it's done.",
+  "@lockedPendingBody": {
+    "description": "Read-only (D-235, hub 43). Text of the Payment pending sheet."
+  },
+  "lockedOk": "OK",
+  "@lockedOk": {
+    "description": "Read-only (D-235, hub 43). The Payment pending sheet's only button: closes it."
   }
 }
