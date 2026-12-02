@@ -7,6 +7,12 @@ import app.taketray.background.BackgroundFlutterApi
 import app.taketray.background.BackgroundHostApi
 import app.taketray.background.BackgroundHostApiImpl
 import app.taketray.background.LaunchActionRelay
+import app.taketray.billing.BillingFlutterApi
+import app.taketray.billing.BillingHostApi
+import app.taketray.billing.BillingHostApiImpl
+import app.taketray.billing.PlayBilling
+import app.taketray.billing.PlayLicenceKey
+import app.taketray.billing.SignatureCheck
 import app.taketray.editors.EditorsHostApi
 import app.taketray.editors.EditorsHostApiImpl
 import app.taketray.editors.CopyEngine
@@ -39,6 +45,9 @@ class MainActivity : FlutterActivity() {
 
     /** The links bridge of the current engine (D-155); null before configure and after clean-up. */
     private var links: LinksHostApiImpl? = null
+
+    /** The billing bridge of the current engine (D-229); Google Play itself is the process-wide [PlayBilling]. */
+    private var billing: BillingHostApiImpl? = null
 
     /**
      * True when Android re-created this activity from saved state (after the
@@ -92,6 +101,20 @@ class MainActivity : FlutterActivity() {
         links = linksApi
         LinksHostApi.setUp(messenger, linksApi)
 
+        // Billing (D-229): a debug build may swap in its fake Google Play (Task 6); otherwise the
+        // process-wide Play client, with purchases checked against the Play licence key.
+        val debugBilling = DebugHooks.billing(this)
+        val billingFlutterApi = BillingFlutterApi(messenger)
+        val billingApi =
+            BillingHostApiImpl(
+                this,
+                debugBilling?.port ?: PlayBilling.shared(this).port,
+                debugBilling?.check ?: SignatureCheck(PlayLicenceKey.BASE64),
+                send = billingFlutterApi::onPurchasesChanged,
+            )
+        billing = billingApi
+        BillingHostApi.setUp(messenger, billingApi)
+
         // The activity itself: the debug copy hooks read its window (the others use the application context).
         DebugHooks.register(flutterEngine, this)
     }
@@ -119,7 +142,16 @@ class MainActivity : FlutterActivity() {
         LinksHostApi.setUp(messenger, null)
         links?.onHostGone()
         links = null
+        BillingHostApi.setUp(messenger, null)
+        billing?.onHostGone()
+        billing = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    /** Start and every resume: Google Play's in-app messages (D-229), for example a declined payment. */
+    override fun onResume() {
+        super.onResume()
+        billing?.onHostResumed(this)
     }
 
     /** A notification tapped while the activity runs (singleTop): its launch action, if any. */
@@ -174,6 +206,7 @@ class MainActivity : FlutterActivity() {
         copy?.onHostGone()
         files?.onHostGone()
         links?.onHostGone()
+        billing?.onHostGone()
         super.onDestroy()
     }
 }

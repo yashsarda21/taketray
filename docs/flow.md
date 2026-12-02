@@ -1357,6 +1357,7 @@ Run by `tool/check` (step 9c) and so by CI, or by hand: `tool/test_android`, wit
 4b. The launch splash (Phase 10A Task 4, D-137): `SplashTest.kt` (Robolectric, every SDK level, some in the night configuration) reads the resources as Android does: the theme the activity starts with (`LaunchTheme`, `windowSplashScreenAnimationDuration` 900, `postSplashScreenTheme`, the light and dark colours, the Android 12+ branding image), the vector's groups, pivot and the animator numbers parsed from `res/animator` and `res/interpolator` (the squash as two-value animators, no keyframes; a zero-length hold at 0 ms for each delayed clip animator; the vector's static values settled), the wordmark, `LaunchSplash.fadeOut` (200 ms, removes after the fade), `LaunchSplash.install` (no keep-on-screen condition; the exit listener on Android 11) and, by reading `MainActivity.kt`, that the install comes before `super.onCreate`.
 4c. The files bridge (Phase 10B Task 4, D-147): `android/app/src/test/kotlin/app/taketray/files/FilesHostApiImplTest.kt` (Robolectric, every SDK level, on a Robolectric `Activity` with `ShadowContentResolver`'s registered streams) and the provider tests in `ManifestTest` (see "Files bridge").
 4d. The share entry (Phase 9B Task 2, D-163): `android/app/src/test/kotlin/app/taketray/share/` (`ShareHostApiImplTest`, `ShareActivityTest`) and the share-screen tests in `ManifestTest` (see "Sharing into TakeTray").
+4e. The billing bridge (Phase 15 Task 4, D-229): `android/app/src/test/kotlin/app/taketray/billing/` (`BillingHostApiImplTest`, Robolectric on `FakePlayPort` with `TestCheck`; `SignatureCheckTest` and `PlayLicenceKeyTest`, plain JUnit; see "Billing bridge").
 5. Gradle exits non-zero on any failing test; reports are in `app/build/app/reports/tests/testDebugUnitTest/` and `app/build/app/test-results/testDebugUnitTest/`.
 
 ### Token build (`design/tools/build_tokens.py`)
@@ -1759,6 +1760,44 @@ Opens a reference link in the app or browser the phone picks, and reads the Inst
 4. A throwing bridge gives `{}` and logs `Asking the phone for the source icons failed: <ErrorType>` under the logger `sourceIcons`. The failure is kept for the life of the app (no retry).
 
 **Manifest:** `<queries>` names the three editors and the four source packages; `editor_packages_manifest_test.dart` (against `sourceAppPackages` and `EditorApp`) and `ManifestTest.kt` check exactly these seven.
+
+### Billing bridge (`lib/platform/billing_bridge.dart`, `pigeons/billing_api.dart`, `android/.../billing/`, Phase 15, D-229)
+
+Google Play's subscription products, what the person owns, and buying, through Google's Play Billing Library in Kotlin (D-226). Kotlin checks every purchase before Dart sees it. Paths are relative to `app/`; Kotlin files are in `android/app/src/main/kotlin/app/taketray/billing/`. The Dart side (`billing_bridge.dart`, `PigeonBillingBridge`) is Task 5's.
+
+**Making the contract:** `pigeons/billing_api.dart` → `lib/platform/billing_api.g.dart` and `billing/BillingApi.g.kt` (package `app.taketray.billing`, error class `BillingError`); `cd app && ../tool/dart run pigeon --input pigeons/billing_api.dart` (`tool/check_generated` covers it). `BillingHostApi` has three `@async` methods (`products`, `purchases`, `buy`); `BillingFlutterApi` has `onPurchasesChanged`. No message carries a purchase token, offer token, order id, signature, purchase JSON or account (R15-3; `test/platform/billing_api_shape_test.dart` reads the generated classes through `test/support/billing_api_fields.dart › billingMessageFieldsWith`).
+
+**The seam (R15-2):** `BillingHostApiImpl` talks to `PlayPort` (`PlayPort.kt`: `products(ids)`, `purchases()`, `launch(activity, productId, offerToken)`, `acknowledge(token)`, `showInAppMessages(activity, onStatusUpdated)`, and `updates`, Play's PurchasesUpdatedListener) in TakeTray's own classes (`PlayProduct`, `PlayOffer`, `PlayPhase`, `PlayPurchase`, `PlayCode`). `RealPlayPort.kt` is the only file that touches `BillingClient`:
+1. `BillingClient.newBuilder(applicationContext)` with the one listener (forwarding to `updates` as `(playCodeOf(code), purchases)`), `enablePendingPurchases(PendingPurchasesParams…enableOneTimeProducts())` and `enableAutoServiceReconnection()`.
+2. `connected()`: `isReady` → `OK`; else one `startConnection` that every caller waits for; set-up finished gives its code, a disconnect before that gives `SERVICE_UNAVAILABLE`. `products`, `purchases` and `acknowledge` connect first; `showInAppMessages` connects on the port's own main scope first.
+3. `products(ids)`: `queryProductDetails` (`SUBS`); the details are kept by product id (replacing the last ones) for `launch`. `purchases()`: `queryPurchasesAsync` (`SUBS`). `launch`: the kept details and the token → `launchBillingFlow` (no kept details → `ERROR`). In-app messages: `TRANSACTIONAL`; a `SUBSCRIPTION_STATUS_UPDATED` result calls `onStatusUpdated`.
+4. `playCodeOf`: `OK`, `USER_CANCELED`, `ITEM_ALREADY_OWNED`, `BILLING_UNAVAILABLE`, `SERVICE_UNAVAILABLE` by name; anything else `ERROR`.
+
+**Kotlin set-up:** `PlayBilling.shared(context)` holds one `RealPlayPort` per process. `MainActivity.configureFlutterEngine` makes `BillingHostApiImpl(this, DebugHooks.billing(this)?.port ?: PlayBilling.shared(this).port, DebugHooks.billing(this)?.check ?: SignatureCheck(PlayLicenceKey.BASE64), send = BillingFlutterApi::onPurchasesChanged)` (the hook is read once) and calls `BillingHostApi.setUp`; the bridge sets itself as the port's `updates`. `onResume` calls `onHostResumed(this)` (start and every resume). `cleanUpFlutterEngine` unregisters it and calls `onHostGone`; `onDestroy` calls `onHostGone` too. `DebugHooks.billing` is null in debug, release and profile until Task 6.
+
+**`products()`:** `port.products([taketray_monthly, taketray_yearly])`. Not `OK` → `BILLING_UNAVAILABLE` is `unavailable`, anything else `error`, with no products. `OK` → the products kept (with their offer tokens) for `buy`; each maps to `ProductMsg` with every offer in Play's order (`OfferMsg(basePlanId, offerId (null for the base plan), phases)`) and each phase to `PricePhaseMsg(priceMicros, currencyCode, billingPeriod, billingCycleCount, recurrence)` (`PlayRecurrence` 1 `infinite`, 2 `finite`, anything else `once`). Logs the product names and the offer count.
+
+**`purchases()`:** `port.purchases()`. Not `OK` → `unavailable` or `error` as above, with no purchases. `OK` → **the checks** (`checked`), in order:
+1. a purchase whose `check.verify(originalJson, signature)` is false (or throws) is dropped; "`<n>` dropped, signature check failed" is logged;
+2. one naming neither product is dropped ("another product"); one neither purchased nor pending is dropped ("state neither purchased nor pending");
+3. each purchased one not yet acknowledged → `port.acknowledge(token)` (Play refunds it after 3 days otherwise). A failed acknowledge logs "acknowledge failed: `<code>`" and the purchase is still reported; the next query tries again. A pending one is never acknowledged;
+4. each left → `PurchaseMsg(productId, pending = !purchased, autoRenewing, purchaseTimeMs)`. So every reported purchase is verified, and `pending: false` is a verified `PURCHASED` one (the only kind that may mark a purchase seen, R15-5).
+
+**`buy(productId, offerId)`:**
+1. A buy already waiting → `busy`, nothing launched. No activity → `BillingError("no-activity")`.
+2. The slot is taken; with no products known yet, `products()` runs once. The offer is the one whose `offerId` matches, or the base plan (`offerId` null) when `offerId` is null (R15-3). None (an unknown product, offer or base plan, or Play could not answer) → `error`, nothing launched.
+3. `port.launch(activity, productId, offer.offerToken)`. Not `OK` → answered at once (`USER_CANCELED` `userCancelled`, `ITEM_ALREADY_OWNED` `alreadyOwned`, anything else `error`).
+4. Play's listener answers the waiting buy: `OK` → the checks above on the purchases it reported, then `ok` with that list; `USER_CANCELED` → `userCancelled`; `ITEM_ALREADY_OWNED` → `alreadyOwned`; anything else → `error`. This answer is not also sent to Flutter.
+
+**Outside a buy:** a listener call (any code), or an in-app message that updated a subscription, runs a full `purchases()` and sends it through `BillingFlutterApi.onPurchasesChanged`; a failed send logs "purchases not delivered: `<ExceptionClass>`".
+
+**The host gone:** `onHostGone` fails a waiting buy with `no-activity` (also a buy whose answer was being checked), drops the activity, clears the port's `updates` only if it is still this bridge's, and cancels the bridge's scope.
+
+**The key:** `SignatureCheck(PlayLicenceKey.BASE64)`: RSA, `SHA1withRSA`, X.509 in Base64; any failure is false. `BASE64` is the placeholder `TAKETRAY_PLACEHOLDER_PLAY_LICENCE_KEY` (verifies nothing) until Task 17; `isPlaceholder` checks the prefix `TAKETRAY_PLACEHOLDER_` (F14).
+
+**Errors and logs:** `billingFailure` keeps a `BillingError`; anything else is `BillingError("native-error", "<method> failed: <ExceptionClass>")`, logged at warning. Logs (tag `TakeTrayBilling`) say the method, the status or Play's code, product names (`monthly`, `yearly`) and counts, never a token, JSON, a signature, an order id or an account (D-10).
+
+**In tests:** Kotlin (Robolectric, `tool/test_android`): `billing/BillingHostApiImplTest.kt` on `FakePlayPort` (answers a test sets, records product queries, launches with their tokens, acknowledges and in-app message calls; acknowledging marks the purchase acknowledged at the next query, as Play does; `answer(code, purchases)` fires the listener, `statusUpdate()` an in-app status update) and `TestCheck` (accepts the signature `good`); the bridge and the buys run on `Dispatchers.Unconfined`, and every test ends with a `ShadowLog` scan for secrets. `SignatureCheckTest` and `PlayLicenceKeyTest` are plain JUnit. Dart: `test/platform/billing_api_shape_test.dart`.
 
 ### The reference card's menu and large-text Open (`packages/taketray_ui/lib/src/components/reference_card.dart`, Phase 9A Task 4, D-156)
 
