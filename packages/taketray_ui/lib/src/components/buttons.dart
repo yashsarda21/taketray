@@ -69,9 +69,9 @@ class TtButton extends StatelessWidget {
   });
 
   /// The text shown on the button; one line, with an ellipsis if too long.
-  /// Two lines for [TtButtonSize.dialog], with [wrapLabel], and from
-  /// [TtMetrics.largeTextScale] up, so a long label stays readable at large
-  /// text.
+  /// Two lines for [TtButtonSize.dialog] and from [TtMetrics.largeTextScale]
+  /// up, so a long label stays readable at large text; with [wrapLabel], as
+  /// many lines as it needs.
   final String label;
 
   /// Called when the button is tapped; null disables the button.
@@ -103,9 +103,10 @@ class TtButton extends StatelessWidget {
   /// null says [semanticLabel] or [label]. The spinner adds no name of its own.
   final String? busyLabel;
 
-  /// Whether the label may take two lines at any text size, centred, instead
-  /// of ending in an ellipsis: for a label that must be read whole, such as
-  /// Plans' "Subscribe for {price}", which states what is bought.
+  /// Whether the label may take as many lines as it needs at any text size,
+  /// centred, instead of ending in an ellipsis; the button grows to hold
+  /// them. For a label that must be read whole, such as Plans' "Subscribe
+  /// for {price}", which states what is bought.
   final bool wrapLabel;
 
   @override
@@ -131,10 +132,17 @@ class TtButton extends StatelessWidget {
           child: Text(
             label,
             semanticsLabel: busy ? busyLabel ?? semanticLabel : semanticLabel,
-            maxLines: wrap ? TtMetrics.buttonDialogMaxLines.toInt() : 1,
+            // wrapLabel: as many lines as the label needs (it is never cut);
+            // otherwise two at most when wrapping, else one.
+            maxLines: wrapLabel
+                ? null
+                : wrap
+                ? TtMetrics.buttonDialogMaxLines.toInt()
+                : 1,
             // A wrapped label is centred like the one-line ones.
             textAlign: wrap ? TextAlign.center : null,
-            overflow: TextOverflow.ellipsis,
+            // An ellipsis with no line cap would still cut after one line.
+            overflow: wrapLabel ? TextOverflow.visible : TextOverflow.ellipsis,
           ),
         ),
       ],

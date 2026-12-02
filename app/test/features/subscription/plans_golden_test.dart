@@ -109,6 +109,16 @@ final List<_State> _states = [
     scale: 2,
     entitlement: fixedEntitlement(PlanState.ended),
   ),
+  // The bottom of the page at 2x: the bar scrolls with it, and Subscribe's
+  // label is whole however many lines it takes (D-234, fix round 1).
+  _state(
+    'plans_foot_2x',
+    scale: 2,
+    act: (tester, h) async {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -6000));
+      await tester.pumpAndSettle();
+    },
+  ),
   // Hub 45.
   _state('buy_done', before: sellOn, act: _tapSubscribe),
   _state(

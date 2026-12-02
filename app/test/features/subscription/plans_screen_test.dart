@@ -159,16 +159,47 @@ void main() {
       semantics.dispose();
     });
 
-    testApp('the Subscribe label is never cut at 1x on 360 dp', (tester) async {
-      await pumpPlans(tester, h);
-      for (final name in const ['Yearly', 'Monthly']) {
-        await tester.tap(planCard(name));
-        await tester.pumpAndSettle();
-        final label = subscribeOf(tester).label;
-        final paragraph = tester.renderObject<RenderParagraph>(
-          find.descendant(of: subscribeButton, matching: find.text(label)),
-        );
-        expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+    testApp('the Subscribe label is never cut: 1x, 1.5x and 2x on 360 dp, '
+        'both plans, with and without the offer, and a long price', (
+      tester,
+    ) async {
+      final cases = <String, List<PlayProduct>>{
+        'launch offers': launchProducts(),
+        'no offers': launchProducts(monthlyOffer: false, yearlyOffer: false),
+        // A long price: another currency, thousands, and decimals.
+        'a long price': _pricedProducts(
+          currency: 'IDR',
+          monthlyOffer: 49999500000,
+          monthly: 59999000000,
+          yearlyOffer: 449999500000,
+          yearly: 599999000000,
+        ),
+      };
+      for (final MapEntry(key: what, value: products) in cases.entries) {
+        for (final scale in const [1.0, 1.5, 2.0]) {
+          h.billing.productList = products;
+          await pumpPlans(tester, h, textScale: scale);
+          for (final name in const ['Yearly', 'Monthly']) {
+            await tester.ensureVisible(planCard(name));
+            await tester.pumpAndSettle();
+            await tester.tap(planCard(name));
+            await tester.pumpAndSettle();
+            final label = subscribeOf(tester).label;
+            final text = find.descendant(
+              of: subscribeButton,
+              matching: find.text(label),
+            );
+            final paragraph = tester.renderObject<RenderParagraph>(text);
+            final why = '$what, ${scale}x, $name: "$label"';
+            expect(paragraph.didExceedMaxLines, isFalse, reason: why);
+            final button = tester.getRect(subscribeButton);
+            final rect = tester.getRect(text);
+            expect(rect.left, greaterThanOrEqualTo(button.left), reason: why);
+            expect(rect.right, lessThanOrEqualTo(button.right), reason: why);
+            expect(rect.bottom, lessThanOrEqualTo(button.bottom), reason: why);
+            expect(tester.takeException(), isNull, reason: why);
+          }
+        }
       }
     });
 
@@ -794,4 +825,49 @@ void main() {
       }
     });
   });
+}
+
+/// The launch products' shape with other amounts (micros) in [currency].
+List<PlayProduct> _pricedProducts({
+  required String currency,
+  required int monthlyOffer,
+  required int monthly,
+  required int yearlyOffer,
+  required int yearly,
+}) {
+  PricePhase phase(int micros, String period, {int cycles = 0}) => PricePhase(
+    priceMicros: micros,
+    currency: currency,
+    period: period,
+    cycles: cycles,
+    recurrence: cycles == 0 ? Recurrence.infinite : Recurrence.finite,
+  );
+  PlayProduct product(
+    PlanProduct plan,
+    String period,
+    int offer,
+    int base,
+    int cycles,
+  ) => PlayProduct(
+    product: plan,
+    offers: [
+      PlayOffer(
+        basePlanId: plan.name,
+        offerId: 'launch',
+        phases: [
+          phase(offer, period, cycles: cycles),
+          phase(base, period),
+        ],
+      ),
+      PlayOffer(
+        basePlanId: plan.name,
+        offerId: null,
+        phases: [phase(base, period)],
+      ),
+    ],
+  );
+  return [
+    product(PlanProduct.monthly, 'P1M', monthlyOffer, monthly, 12),
+    product(PlanProduct.yearly, 'P1Y', yearlyOffer, yearly, 1),
+  ];
 }

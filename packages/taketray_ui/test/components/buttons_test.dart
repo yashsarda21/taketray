@@ -640,11 +640,32 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(ttTestApp(button(wrapLabel: true)));
-      expect(tester.widget<Text>(find.text(label)).maxLines, 2);
+      // No line cap: as many lines as the label needs.
+      expect(tester.widget<Text>(find.text(label)).maxLines, isNull);
       expect(tester.widget<Text>(find.text(label)).textAlign, TextAlign.center);
       final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
       expect(paragraph.didExceedMaxLines, isFalse);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('never cut at any text size: the button grows instead', (
+      tester,
+    ) async {
+      for (final scale in const [1.0, 1.5, 2.0, 3.0]) {
+        await tester.pumpWidget(
+          ttTestApp(button(wrapLabel: true), textScale: scale),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text(label),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse, reason: '${scale}x');
+        // The label sits inside the button, however many lines it takes.
+        final box = tester.getRect(find.byType(TtButton));
+        final text = tester.getRect(find.text(label));
+        expect(text.bottom, lessThanOrEqualTo(box.bottom), reason: '${scale}x');
+        expect(text.top, greaterThanOrEqualTo(box.top), reason: '${scale}x');
+        expect(tester.takeException(), isNull, reason: '${scale}x');
+      }
     });
 
     testWidgets('off (the default): one line at 1x, as before', (tester) async {
