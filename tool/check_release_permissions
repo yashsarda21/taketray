@@ -183,14 +183,17 @@ done < <(awk '$1 == "permission" { print $2 }' <<<"$facts" | sort -u)
 # test_editors, the intent recorder, D-121) and copy hooks (src/debug:
 # DebugCopyHooks, channel test_copy, Task 5; listed here by Task 4 so Task 5
 # never edits this script) and Phase 9B's share hook (src/debug:
-# DebugShareHooks, channel test_share, D-169). The strings are looked for in every classes*.dex of the APK, and
+# DebugShareHooks, channel test_share, D-169) and Phase 15's fake Google Play
+# (src/debug: FakeGooglePlay, DebugBillingHooks, TrustingCheck, channel
+# test_billing, D-231). The strings are looked for in every classes*.dex of the APK, and
 # in R8's mapping file when there is one (the dex only holds the renamed class,
 # the mapping holds the real name). The scan itself is proved by finding a
 # class that must be there.
-FORBIDDEN_DEX_STRINGS=(TestMedia test_media DebugBackgroundHooks test_background quiet-rule DebugEditorHooks test_editors DebugCopyHooks test_copy DebugShareHooks test_share)
+FORBIDDEN_DEX_STRINGS=(TestMedia test_media DebugBackgroundHooks test_background quiet-rule DebugEditorHooks test_editors DebugCopyHooks test_copy DebugShareHooks test_share FakeGooglePlay DebugBillingHooks TrustingCheck test_billing)
 MUST_FIND_IN_DEX="app/taketray/MainActivity"
 dex_dir="$(mktemp -d)"
-trap 'rm -rf "$dex_dir"' EXIT
+snapshot_dir="$(mktemp -d)"
+trap 'rm -rf "$dex_dir" "$snapshot_dir"' EXIT
 unzip -q -o "$APK" 'classes*.dex' -d "$dex_dir" || true
 dex_files=("$dex_dir"/classes*.dex)
 if [ ! -e "${dex_files[0]}" ]; then
@@ -224,6 +227,33 @@ elif [ -e "${dex_files[0]}" ] && ! grep -aqF -- "$APP_CLASS_PROBE" "${dex_files[
   problems+=("no R8 mapping file ($MAPPING) and the dex has no unrenamed app class ($APP_CLASS_PROBE), so a class named TestMedia could not be seen; the class-name check cannot run")
 fi
 
+# --- TakeTray Dev's fake Google Play switches are not in the Dart snapshot (D-231). ---
+# The Fake Google Play group of Settings and its debug channel are Dart code
+# under `if (kDebugMode)`, which a release build folds away. They must not be
+# in libapp.so, the release Dart snapshot (one copy per ABI in this APK): the
+# channel name and the group's title are plain strings there if the guard
+# ever goes. The probe is a string that is always in it, the Pigeon channel
+# of the billing bridge (BillingHostApi): a scan that finds nothing cannot pass.
+SNAPSHOT_PROBE="BillingHostApi"
+FORBIDDEN_SNAPSHOT_STRINGS=(test_billing "Fake Google Play")
+unzip -q -o "$APK" 'lib/*/libapp.so' -d "$snapshot_dir" || true
+snapshots=("$snapshot_dir"/lib/*/libapp.so)
+if [ ! -e "${snapshots[0]}" ]; then
+  problems+=("no lib/*/libapp.so found in the release APK, so the Dart snapshot check could not run")
+else
+  for snapshot in "${snapshots[@]}"; do
+    abi="$(basename "$(dirname "$snapshot")")"
+    if ! grep -aqF -- "$SNAPSHOT_PROBE" "$snapshot"; then
+      problems+=("the Dart snapshot scan could not find $SNAPSHOT_PROBE in $abi/libapp.so, so it cannot be trusted")
+    fi
+    for needle in "${FORBIDDEN_SNAPSHOT_STRINGS[@]}"; do
+      if grep -aqF -- "$needle" "$snapshot"; then
+        problems+=("debug billing code found in the release Dart snapshot: '$needle' in $abi/libapp.so (the Fake Google Play group must be under kDebugMode, D-231)")
+      fi
+    done
+  done
+fi
+
 if [ "${#problems[@]}" -gt 0 ]; then
   echo "$permissions" >&2
   for problem in "${problems[@]}"; do
@@ -234,4 +264,5 @@ fi
 
 echo "$permissions"
 echo "No test-only code in the release dex (${FORBIDDEN_DEX_STRINGS[*]})"
+echo "No debug billing code in the release Dart snapshot (${FORBIDDEN_SNAPSHOT_STRINGS[*]})"
 echo "RELEASE PERMISSIONS OK"

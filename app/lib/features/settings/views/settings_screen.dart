@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:taketray/features/settings/views/settings_rows/about_group.dart';
 import 'package:taketray/features/settings/views/settings_rows/clips_group.dart';
@@ -5,6 +6,7 @@ import 'package:taketray/features/settings/views/settings_rows/data_group.dart';
 import 'package:taketray/features/settings/views/settings_rows/help_group.dart';
 import 'package:taketray/features/settings/views/settings_rows/permissions_group.dart';
 import 'package:taketray/features/settings/views/settings_rows/reminder_groups.dart';
+import 'package:taketray/features/subscription/debug/debug_billing_group.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
@@ -23,7 +25,8 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// - **Your data:** "Export and import" (`Routes.backup`);
 /// - **Permissions:** "Video access" and "Notifications", each with its
 ///   Allow button;
-/// - **About:** the privacy line and the app version.
+/// - **About:** the privacy line and the app version;
+/// - in a debug build only, **Fake Google Play** (`DebugBillingGroup`, D-231).
 ///
 /// The switches save at once (`SettingsController`) and follow the saved
 /// settings. Times follow the phone's 12 or 24-hour setting.
@@ -51,6 +54,10 @@ class SettingsScreen extends StatelessWidget {
             DataGroup(),
             PermissionsGroup(),
             AboutGroup(),
+            // TakeTray Dev's fake Google Play (D-231): debug builds only, and
+            // empty until its debug channel answers. A release build has no
+            // trace of it (`tool/check_release_permissions`).
+            if (kDebugMode) DebugBillingGroup(),
           ],
         ),
       ),

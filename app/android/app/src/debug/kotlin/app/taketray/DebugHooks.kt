@@ -12,7 +12,8 @@ import io.flutter.plugin.common.MethodChannel
  * ([DebugBackgroundHooks], Phase 6), `app.taketray/test_editors`
  * ([DebugEditorHooks], Phase 8), `app.taketray/test_copy`
  * ([DebugCopyHooks], Phase 8) and `app.taketray/test_share`
- * ([DebugShareHooks], Phase 9B). The release and profile copies of this
+ * ([DebugShareHooks], Phase 9B) and `app.taketray/test_billing`
+ * ([DebugBillingHooks], Phase 15, the fake Google Play). The release and profile copies of this
  * object register nothing, and `tool/check_release_permissions` fails if the
  * release build holds any of this.
  */
@@ -30,13 +31,14 @@ object DebugHooks {
         // MainActivity passes itself: the copy hooks read its window's screen-on flag.
         DebugCopyHooks.register(engine, context)
         DebugShareHooks.register(engine, context)
+        // The same fake the billing bridge talks to (P12).
+        DebugBillingHooks.register(engine, FakeGooglePlay.shared(app))
     }
 
     /**
-     * The billing stand-in TakeTray Dev uses instead of Google Play (D-229).
-     * Null until Task 6 adds the debug-only fake Google Play; until then
-     * TakeTray Dev talks to the real Play client too.
+     * The billing stand-in TakeTray Dev uses instead of Google Play (D-229,
+     * D-231): the fake Google Play, its purchases trusted without a
+     * signature. The release and profile copies answer null: the real Play.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun billing(context: Context): DebugBilling? = null
+    fun billing(context: Context): DebugBilling? = DebugBillingHooks.billing(context)
 }

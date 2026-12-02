@@ -437,6 +437,38 @@ class PhoneStateRepository {
     return stored;
   }
 
+  /// **TakeTray Dev's switch only** (D-231): writes the free week's two dates
+  /// as given, in one transaction: the start is [startedAt], and the latest
+  /// time seen is [now], moved back too if it was ahead (the monotonic rule of
+  /// [touchPlanClock] is what a switch needs to undo). Both are UTC
+  /// milliseconds. The app never calls it outside a debug build's Settings.
+  Future<void> debugSetFreeWeek(
+    DateTime startedAt, {
+    required DateTime now,
+  }) async {
+    await _db.transaction(() async {
+      await _putInstant(freeWeekStartedAtKey, startedAt);
+      await _putInstant(latestSeenAtKey, now);
+    });
+    _log.info('Set the free week (debug)');
+  }
+
+  /// **TakeTray Dev's switch only** (D-231): both once-only moments (the
+  /// free-week sheet and Plans at the end of the week) read "not shown yet"
+  /// again. Nothing else changes.
+  Future<void> debugClearMoments() async {
+    await _db.transaction(() async {
+      for (final key in const [freeWeekSheetShownKey, plansAtEndShownKey]) {
+        await _db
+            .into(_db.settings)
+            .insertOnConflictUpdate(
+              SettingsCompanion.insert(key: key, value: jsonEncode(false)),
+            );
+      }
+    });
+    _log.info('Cleared the once-only moments (debug)');
+  }
+
   /// The plan Google Play last confirmed and when (D-228), or null when none
   /// is stored or the value cannot be read (not JSON, an unknown state or
   /// product, a time that is not a time; only the key's name is logged).

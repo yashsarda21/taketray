@@ -2083,6 +2083,82 @@ void main() {
       });
     });
 
+    group('the debug switches of TakeTray Dev (D-231)', () {
+      test('debugSetFreeWeek writes the start and the time seen as given, '
+          'moving the time seen back too', () async {
+        await repo.touchPlanClock(t0.add(const Duration(days: 3)));
+
+        await repo.debugSetFreeWeek(
+          t0.subtract(const Duration(days: 6)),
+          now: t0,
+        );
+
+        final stored = await repo.planClock();
+        expect(stored.startedAt, t0.subtract(const Duration(days: 6)));
+        expect(stored.latestSeenAt, t0);
+      });
+
+      test(
+        'debugSetFreeWeek on an empty store writes both, nothing else',
+        () async {
+          await repo.debugSetFreeWeek(t0, now: t0);
+
+          final keys = (await db.select(db.settings).get())
+              .map((row) => row.key)
+              .toSet();
+          expect(keys, {
+            PhoneStateRepository.freeWeekStartedAtKey,
+            PhoneStateRepository.latestSeenAtKey,
+          });
+          final stored = await repo.planClock();
+          expect(stored.startedAt, t0);
+          expect(stored.latestSeenAt, t0);
+        },
+      );
+
+      test('debugSetFreeWeek keeps whole milliseconds, as touchPlanClock '
+          'does (a time with microseconds)', () async {
+        await repo.debugSetFreeWeek(
+          DateTime.utc(2026, 12, 2, 9, 0, 0, 123, 456),
+          now: DateTime.utc(2026, 12, 2, 9, 0, 0, 789, 12),
+        );
+
+        final stored = await repo.planClock();
+        expect(stored.startedAt, DateTime.utc(2026, 12, 2, 9, 0, 0, 123));
+        expect(stored.latestSeenAt, DateTime.utc(2026, 12, 2, 9, 0, 0, 789));
+      });
+
+      test('debugClearMoments makes both once-only flags false and touches '
+          'no other key', () async {
+        await repo.markFreeWeekSheetShown();
+        await repo.markPlansAtEndShown();
+        await repo.markPurchaseSeen();
+        await repo.markPracticeGuideOffered();
+        await repo.touchPlanClock(t0);
+
+        await repo.debugClearMoments();
+
+        expect(await repo.freeWeekSheetShown(), isFalse);
+        expect(await repo.plansAtEndShown(), isFalse);
+        expect(await repo.purchaseEverSeen(), isTrue);
+        expect(await repo.practiceGuideOffered(), isTrue);
+        expect((await repo.planClock()).startedAt, t0);
+      });
+
+      test('debugClearMoments on an empty store is harmless and the flags '
+          'can be marked again', () async {
+        await repo.debugClearMoments();
+        expect(await repo.freeWeekSheetShown(), isFalse);
+
+        await repo.markFreeWeekSheetShown();
+        expect(await repo.freeWeekSheetShown(), isTrue);
+        await repo.debugClearMoments();
+        await repo.markPlansAtEndShown();
+        expect(await repo.freeWeekSheetShown(), isFalse);
+        expect(await repo.plansAtEndShown(), isTrue);
+      });
+    });
+
     test('none of the six keys is exported', () async {
       const keys = [
         PhoneStateRepository.freeWeekStartedAtKey,

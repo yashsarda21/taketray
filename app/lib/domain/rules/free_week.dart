@@ -3,6 +3,19 @@ import 'package:meta/meta.dart';
 /// The free week is exactly 7 x 24 hours from its start (R15-7, D-227).
 const Duration freeWeekLength = Duration(days: 7);
 
+/// How long ago TakeTray Dev's "Free week › Ends tomorrow" switch says the
+/// week started: 6 days (a day short of [freeWeekLength]), so the week ends
+/// 24 hours from now (D-231). Debug
+/// use only; it lives here and not beside the switch because the style rules
+/// forbid a raw duration under `features/`.
+const Duration debugEndsTomorrowAgo = Duration(days: 6);
+
+/// How long ago TakeTray Dev's "Free week › Ended" switch says the week
+/// started: 7 days and 1 minute (a minute over [freeWeekLength]), so the
+/// week ended a minute ago (D-231).
+/// Debug use only (see [debugEndsTomorrowAgo]).
+const Duration debugEndedAgo = Duration(days: 7, minutes: 1);
+
 /// The days of the free week: the start, the end, and the local dates the
 /// handoff counts ("Day 4 of 7", "Ends tomorrow") (D-227, D-170 decision 1).
 ///
