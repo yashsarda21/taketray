@@ -8,6 +8,7 @@ import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/domain/models/copy_job_plan.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/rules/rematch_window.dart';
 
 part 'phone_state_repository.g.dart';
@@ -21,22 +22,27 @@ final Logger _log = Logger('phoneState');
 /// full access to the videos, whether it ever asked for the notification
 /// permission, which rebuilt volumes have clips to match again, whether
 /// Add videos' folder tip was dismissed, which row of the editor sheet
-/// was used last, and whether the practice guide was offered.
+/// was used last, whether the practice guide was offered, and where the free
+/// week and the subscription stand.
 ///
-/// It lives in the `settings` table under thirteen keys, `shootingMode`,
+/// It lives in the `settings` table under nineteen keys, `shootingMode`,
 /// `mediaAccessWasFull`, `mediaVolumeVersions`, `notificationsAsked`,
 /// `mediaRematchWindows`, `folderTipSeen`, `copyJobPlan` (the running copy
 /// job's plan, D-123), the three first-launch flags `onboardingDone`,
 /// `introPlayed` and `homeTipSeen` (D-135), `lastExport` (when a backup
 /// file was last saved, D-145) and `lastEditor` (the editor sheet's last
 /// pick, D-189) and `practiceGuideOffered` (the start card was answered, or
-/// the guide was started, D-222). None is in
+/// the guide was started, D-222), and the six of Phase 15 (D-228):
+/// `freeWeekStartedAt` and `latestSeenAt` (the free week's clock, UTC
+/// milliseconds), `lastKnownPlan` (the plan Google Play last confirmed, with
+/// when), `purchaseEverSeen` (a verified purchase was seen, R15-5) and the
+/// once-only flags `freeWeekSheetShown` and `plansAtEndShown`. None is in
 /// `SettingsRepository.exportedKeys`, so a backup never holds them. An import
-/// keeps them, except `shootingMode` and `copyJobPlan` (D-146): after a
-/// restore Shooting mode is off (its baselines belong to the old clips,
-/// D-71), and no copy job is saved (an import is refused while one is).
-/// The volume versions and re-match windows stay: they belong to the phone's
-/// own media library, not to the backup.
+/// keeps them, the six plan keys among them, except `shootingMode` and
+/// `copyJobPlan` (D-146): after a restore Shooting mode is off (its
+/// baselines belong to the old clips, D-71), and no copy job is saved (an
+/// import is refused while one is). The volume versions and re-match windows
+/// stay: they belong to the phone's own media library, not to the backup.
 ///
 /// `shootingMode` holds the whole [ShootingState] as one JSON value, so
 /// switching on, the start time and the baselines change together or not at
@@ -61,6 +67,20 @@ class PhoneStateRepository {
   static const copyJobPlanKey = 'copyJobPlan';
   static const lastExportKey = 'lastExport';
   static const lastEditorKey = 'lastEditor';
+  static const freeWeekStartedAtKey = 'freeWeekStartedAt';
+  static const latestSeenAtKey = 'latestSeenAt';
+  static const lastKnownPlanKey = 'lastKnownPlan';
+  static const purchaseEverSeenKey = 'purchaseEverSeen';
+  static const freeWeekSheetShownKey = 'freeWeekSheetShown';
+  static const plansAtEndShownKey = 'plansAtEndShown';
+
+  /// The four keys [watchPlan] follows.
+  static const List<String> _planKeys = [
+    freeWeekStartedAtKey,
+    latestSeenAtKey,
+    lastKnownPlanKey,
+    purchaseEverSeenKey,
+  ];
 
   /// The MediaStore version last seen for each volume, by volume name: the
   /// version the stored clips' numbers belong to (D-72, Ruling V). Kept
@@ -370,6 +390,193 @@ class PhoneStateRepository {
   Future<void> markPracticeGuideOffered() async {
     await _markFlag(practiceGuideOfferedKey);
     _log.info('Marked the practice guide offered');
+  }
+
+  /// The free week's two dates (D-228), read only: when the week started and
+  /// the latest time TakeTray has seen. A missing or unreadable date is null
+  /// (an unreadable one is logged by key name only, never its value).
+  Future<({DateTime? startedAt, DateTime? latestSeenAt})> planClock() async => (
+    startedAt: await _instant(freeWeekStartedAtKey),
+    latestSeenAt: await _instant(latestSeenAtKey),
+  );
+
+  /// Moves the free week's clock to [now] and returns what is stored after,
+  /// all in one transaction, so two touches at once write one start:
+  /// - the start becomes [now] when none is stored or the stored one is
+  ///   unreadable (R15-6: a person who reinstalls, or whose value is lost,
+  ///   gets a new week; an install that already had onboarding gets its week
+  ///   from this build's first touch);
+  /// - the latest time seen becomes the later of the stored one and [now], so
+  ///   a clock moved back never moves it back (a missing or unreadable one is
+  ///   [now]).
+  ///
+  /// Both are UTC milliseconds.
+  Future<({DateTime startedAt, DateTime latestSeenAt})> touchPlanClock(
+    DateTime now,
+  ) async {
+    final at = DateTime.fromMillisecondsSinceEpoch(
+      now.millisecondsSinceEpoch,
+      isUtc: true,
+    );
+    final stored = await _db.transaction(() async {
+      final storedStart = await _instant(freeWeekStartedAtKey);
+      final storedSeen = await _instant(latestSeenAtKey);
+      final startedAt = storedStart ?? at;
+      final latestSeenAt = storedSeen != null && storedSeen.isAfter(at)
+          ? storedSeen
+          : at;
+      if (storedStart == null) {
+        await _putInstant(freeWeekStartedAtKey, startedAt);
+      }
+      if (storedSeen != latestSeenAt) {
+        await _putInstant(latestSeenAtKey, latestSeenAt);
+      }
+      return (startedAt: startedAt, latestSeenAt: latestSeenAt);
+    });
+    _log.info('Touched the plan clock');
+    return stored;
+  }
+
+  /// The plan Google Play last confirmed and when (D-228), or null when none
+  /// is stored or the value cannot be read (not JSON, an unknown state or
+  /// product, a time that is not a time; only the key's name is logged).
+  Future<LastKnownPlan?> lastKnownPlan() async {
+    final text = await _rawValue(lastKnownPlanKey);
+    if (text == null) return null;
+    try {
+      final json = jsonDecode(text);
+      if (json is Map<String, dynamic>) {
+        final state = _byName(PlanState.values, json['state']);
+        final product = json['product'];
+        final checkedAtMs = json['checkedAtMs'];
+        final productOk = product == null || product is String;
+        final knownProduct = product is String
+            ? _byName(PlanProduct.values, product)
+            : null;
+        if (state != null &&
+            productOk &&
+            (product == null || knownProduct != null) &&
+            checkedAtMs is int &&
+            checkedAtMs.abs() <= _maxEpochMs) {
+          return LastKnownPlan(
+            state: state,
+            product: knownProduct,
+            checkedAt: DateTime.fromMillisecondsSinceEpoch(
+              checkedAtMs,
+              isUtc: true,
+            ),
+          );
+        }
+      }
+    } on FormatException {
+      // Not JSON: fall through to the log line.
+    }
+    _log.warning('Setting $lastKnownPlanKey is corrupt, reading it as none');
+    return null;
+  }
+
+  /// Remembers what Google Play said, and when, in place of the one before
+  /// or an unreadable value. Only the state and the product are logged.
+  Future<void> recordPlanCheck(LastKnownPlan plan) async {
+    await _db
+        .into(_db.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(
+            key: lastKnownPlanKey,
+            value: jsonEncode({
+              'state': plan.state.name,
+              'product': plan.product?.name,
+              'checkedAtMs': plan.checkedAt.millisecondsSinceEpoch,
+            }),
+          ),
+        );
+    _log.info(
+      'Recorded a plan check: ${plan.state.name}, ${plan.product?.name}',
+    );
+  }
+
+  /// Whether a verified **purchased** purchase was ever seen on this phone
+  /// (R15-5, D-228): what separates "Your plan has ended" from "Your free
+  /// week has ended". Unreadable counts as no.
+  Future<bool> purchaseEverSeen() => _flag(purchaseEverSeenKey);
+
+  /// Remembers that a purchased purchase was seen. The only writer of the
+  /// key: a pending payment, a plan check or a clock touch never sets it, so
+  /// a declined pending payment is not "a purchase was seen" (R15-5). Its
+  /// caller passes only a purchase whose state is purchased.
+  Future<void> markPurchaseSeen() async {
+    await _markFlag(purchaseEverSeenKey);
+    _log.info('Marked that a purchase was seen');
+  }
+
+  /// Whether the free-week sheet was shown on this phone (D-228): it shows
+  /// once. Unreadable counts as no.
+  Future<bool> freeWeekSheetShown() => _flag(freeWeekSheetShownKey);
+
+  /// Remembers that the free-week sheet was shown.
+  Future<void> markFreeWeekSheetShown() async {
+    await _markFlag(freeWeekSheetShownKey);
+    _log.info('Marked the free-week sheet shown');
+  }
+
+  /// Whether Plans was opened by itself once the free week ended (D-228): it
+  /// opens once. Unreadable counts as no.
+  Future<bool> plansAtEndShown() => _flag(plansAtEndShownKey);
+
+  /// Remembers that Plans was shown at the end of the week.
+  Future<void> markPlansAtEndShown() async {
+    await _markFlag(plansAtEndShownKey);
+    _log.info('Marked Plans shown at the end');
+  }
+
+  /// The plan's own keys now and each time one of them changes: the week's
+  /// start, the latest time seen, the last known plan and `purchaseEverSeen`.
+  /// It also emits once on listening. Writes to other keys (the two once-only
+  /// flags among them), and writes that change nothing, do not emit.
+  Stream<void> watchPlan() =>
+      (_db.select(_db.settings)..where((s) => s.key.isIn(_planKeys)))
+          .watch()
+          .map(
+            (rows) =>
+                (rows.map((row) => '${row.key}=${row.value}').toList()..sort())
+                    .join('\n'),
+          )
+          .distinct()
+          .map((_) {});
+
+  /// The instant stored (UTC milliseconds) under [key]: null when there is
+  /// none or it cannot be read (logged by key name only).
+  Future<DateTime?> _instant(String key) async {
+    final text = await _rawValue(key);
+    if (text == null) return null;
+    try {
+      final value = jsonDecode(text);
+      if (value is int && value.abs() <= _maxEpochMs) {
+        return DateTime.fromMillisecondsSinceEpoch(value, isUtc: true);
+      }
+    } on FormatException {
+      // Not JSON: fall through to the log line.
+    }
+    _log.warning('Setting $key is corrupt, reading it as none');
+    return null;
+  }
+
+  Future<void> _putInstant(String key, DateTime at) => _db
+      .into(_db.settings)
+      .insertOnConflictUpdate(
+        SettingsCompanion.insert(
+          key: key,
+          value: jsonEncode(at.millisecondsSinceEpoch),
+        ),
+      );
+
+  /// The value of [values] named [name], or null (also when [name] is not a
+  /// string).
+  static T? _byName<T extends Enum>(List<T> values, Object? name) {
+    for (final value in values) {
+      if (value.name == name) return value;
+    }
+    return null;
   }
 
   /// When the last backup file was saved on this phone (D-145), or null when

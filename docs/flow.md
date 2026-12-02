@@ -2093,7 +2093,7 @@ Runs inside `tool/check` (step "test widgetbook") and with `(cd widgetbook && ..
 
 ### The free week and the subscription (`lib/features/subscription/`, Phase 15)
 
-Built task by task; this section grows with each (Task 2 is the rule and the clock, D-227).
+Built task by task; this section grows with each (Task 2 is the rule and the clock, D-227; Task 3 is what is stored, D-228).
 
 #### The rule (`lib/domain/rules/entitlement.dart`, `lib/domain/rules/free_week.dart`, `lib/domain/models/plan.dart`, Phase 15 Task 2, D-227)
 
@@ -2107,3 +2107,13 @@ Pure Dart, no clock and no storage: callers pass `now` and the stored facts, so 
 3. **Play not answered** (`play == null`): last known `active` or `cancelled`, of any age, is that state and product (a payer is never locked); last known `pending` checked less than `lastKnownWindow` (7 days) ago is `pending`; anything else goes to the clock, as in 2.3.
 4. `confirmed` is `play != null`. `domain/models/plan.dart › Entitlement.unlocks` is `active || cancelled || freeWeek.isOn(seenAt)`, so `pending` unlocks until the week's end; `Entitlement.weekOver` is `ended`, `lapsed`, or `pending` after the week.
 5. `domain/rules/free_week.dart › FreeWeek`: `endsAt` is `startedAt + freeWeekLength` (exactly 7 x 24 h); `isOn(now)` is `now < endsAt`; `dayOf(now)` is the local-date count from the start's date (day 1) clamped to 1..7; `daysLeft(now)` is local dates from now's to `endsAt`'s, never negative (1 is "ends tomorrow", 0 is "ends today"); `endsSoon(now)` is `isOn(now) && daysLeft(now) <= 1`, the Reels banner's window. The local-date arithmetic compares the year-month-day as UTC midnights, so the 25-hour and 23-hour days around a clock change count as one day each; `free_week_test.dart` proves it in `TZ=Europe/London` (it is in `tool/check`'s `DST_TESTS`).
+
+#### What is stored (`lib/data/repositories/phone_state_repository.dart`, Phase 15 Task 3, D-228)
+
+Six rows of the `settings` table, read and written only by `PhoneStateRepository`. None is in `SettingsRepository.exportedKeys`, so a backup never holds them, and `backup/backup_service.dart › _removedSettingKeys` does not name them, so an import keeps all six as they were (D-146).
+
+1. `freeWeekStartedAt` and `latestSeenAt`: UTC milliseconds as a JSON integer. `planClock()` reads them (a missing or unreadable one is null, logged by key name only). `touchPlanClock(now)` works in one transaction: the start becomes `now` when none is stored or it is unreadable (R15-6), `latestSeenAt` becomes the later of the stored value and `now`, and it returns what is stored. An install that already had onboarding has no start, so its week begins at this build's first touch.
+2. `lastKnownPlan`: one JSON object, `{"state", "product" or null, "checkedAtMs"}`. `recordPlanCheck(plan)` replaces it; `lastKnownPlan()` returns null for anything unreadable. It is what `entitlementOf` uses while Google Play cannot be asked.
+3. `purchaseEverSeen`: JSON `true`. `markPurchaseSeen()` is its only writer, and is called only for a verified purchased purchase, never a pending one (R15-5).
+4. `freeWeekSheetShown` and `plansAtEndShown`: JSON `true`, the once-only flags of the free-week sheet and of Plans opening by itself at the end of the week. Read with `freeWeekSheetShown()` and `plansAtEndShown()`, set with `markFreeWeekSheetShown()` and `markPlansAtEndShown()`; unreadable reads as not shown.
+5. `watchPlan()`: emits once on listening, then whenever the stored value of the start, `latestSeenAt`, `lastKnownPlan` or `purchaseEverSeen` changes. The two flags and other keys do not emit.

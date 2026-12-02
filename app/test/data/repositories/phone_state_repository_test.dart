@@ -11,6 +11,7 @@ import 'package:taketray/domain/models/copy_job_plan.dart';
 import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/rules/rematch_window.dart';
 
 import '../../support/fixed_clock.dart';
@@ -1550,5 +1551,561 @@ void main() {
     final lines = records.map((r) => r.message).join('\n');
     expect(lines, isNot(contains('"v1"')));
     expect(lines, isNot(contains('2026')));
+  });
+
+  group('the free week and the last known plan (D-228)', () {
+    final t0 = DateTime.utc(2026, 12, 2, 9);
+
+    Future<void> touchAt(DateTime at) => repo.touchPlanClock(at);
+
+    test('the keys are the documented names', () {
+      expect(PhoneStateRepository.freeWeekStartedAtKey, 'freeWeekStartedAt');
+      expect(PhoneStateRepository.latestSeenAtKey, 'latestSeenAt');
+      expect(PhoneStateRepository.lastKnownPlanKey, 'lastKnownPlan');
+      expect(PhoneStateRepository.purchaseEverSeenKey, 'purchaseEverSeen');
+      expect(PhoneStateRepository.freeWeekSheetShownKey, 'freeWeekSheetShown');
+      expect(PhoneStateRepository.plansAtEndShownKey, 'plansAtEndShown');
+    });
+
+    group('the clock', () {
+      test(
+        'planClock on an empty store is two nulls and writes nothing',
+        () async {
+          final clockNow = await repo.planClock();
+
+          expect(clockNow.startedAt, isNull);
+          expect(clockNow.latestSeenAt, isNull);
+          expect(await db.select(db.settings).get(), isEmpty);
+        },
+      );
+
+      test('touchPlanClock on an empty store: both dates are now', () async {
+        final stored = await repo.touchPlanClock(t0);
+
+        expect(stored.startedAt, t0);
+        expect(stored.latestSeenAt, t0);
+        expect(stored.startedAt.isUtc, isTrue);
+        expect(stored.latestSeenAt.isUtc, isTrue);
+        expect(await _raw('freeWeekStartedAt'), '${t0.millisecondsSinceEpoch}');
+        expect(await _raw('latestSeenAt'), '${t0.millisecondsSinceEpoch}');
+        final read = await repo.planClock();
+        expect(read.startedAt, t0);
+        expect(read.latestSeenAt, t0);
+      });
+
+      test('a second touch keeps the start and moves latestSeenAt only '
+          'forward', () async {
+        await touchAt(t0);
+        final later = t0.add(const Duration(days: 2));
+
+        final stored = await repo.touchPlanClock(later);
+
+        expect(stored.startedAt, t0);
+        expect(stored.latestSeenAt, later);
+        final read = await repo.planClock();
+        expect(read.startedAt, t0);
+        expect(read.latestSeenAt, later);
+      });
+
+      test('a touch with the clock moved back: latestSeenAt stays', () async {
+        await touchAt(t0.add(const Duration(days: 8)));
+
+        final stored = await repo.touchPlanClock(t0);
+
+        expect(stored.startedAt, t0.add(const Duration(days: 8)));
+        expect(stored.latestSeenAt, t0.add(const Duration(days: 8)));
+        expect(
+          (await repo.planClock()).latestSeenAt,
+          t0.add(const Duration(days: 8)),
+        );
+      });
+
+      test('an existing install (onboardingDone, no start): its week starts '
+          'at this touch', () async {
+        await repo.markOnboardingDone();
+        expect((await repo.planClock()).startedAt, isNull);
+
+        final stored = await repo.touchPlanClock(t0);
+
+        expect(stored.startedAt, t0);
+        expect(stored.latestSeenAt, t0);
+      });
+
+      test('two touches at once write one start', () async {
+        final later = t0.add(const Duration(minutes: 1));
+
+        final results = await Future.wait([
+          repo.touchPlanClock(t0),
+          repo.touchPlanClock(later),
+        ]);
+
+        expect(results[0].startedAt, t0);
+        expect(results[1].startedAt, t0, reason: 'the second saw the first');
+        expect(results[1].latestSeenAt, later);
+        final read = await repo.planClock();
+        expect(read.startedAt, t0);
+        expect(read.latestSeenAt, later);
+      });
+
+      test('a touch changes nothing else in the settings', () async {
+        await repo.markOnboardingDone();
+
+        await touchAt(t0);
+
+        final keys = [
+          for (final row in await db.select(db.settings).get()) row.key,
+        ]..sort();
+        expect(keys, ['freeWeekStartedAt', 'latestSeenAt', 'onboardingDone']);
+      });
+
+      test('microseconds are cut to whole milliseconds', () async {
+        final stored = await repo.touchPlanClock(
+          DateTime.utc(2026, 12, 2, 9, 0, 0, 5, 999),
+        );
+
+        expect(stored.startedAt, DateTime.utc(2026, 12, 2, 9, 0, 0, 5));
+        expect(stored.latestSeenAt, DateTime.utc(2026, 12, 2, 9, 0, 0, 5));
+      });
+
+      test('a local time is stored as the same instant', () async {
+        final local = DateTime.fromMillisecondsSinceEpoch(
+          t0.millisecondsSinceEpoch,
+        );
+
+        final stored = await repo.touchPlanClock(local);
+
+        expect(stored.startedAt, t0);
+        expect(await _raw('freeWeekStartedAt'), '${t0.millisecondsSinceEpoch}');
+      });
+
+      for (final bad in [
+        '{not json',
+        '"yesterday"',
+        'true',
+        '1.5',
+        'null',
+        '[1]',
+        '9999999999999999',
+      ]) {
+        test('an unreadable start ($bad) is replaced by now and its key '
+            'logged, not its value', () async {
+          await _put('freeWeekStartedAt', bad);
+          await _put('latestSeenAt', '${t0.millisecondsSinceEpoch}');
+          final records = _record();
+          final now = t0.add(const Duration(days: 1));
+
+          final stored = await repo.touchPlanClock(now);
+
+          expect(stored.startedAt, now);
+          expect(stored.latestSeenAt, now);
+          expect(
+            await _raw('freeWeekStartedAt'),
+            '${now.millisecondsSinceEpoch}',
+          );
+          final lines = records.map((r) => r.message).join('\n');
+          expect(lines, contains('freeWeekStartedAt'));
+          expect(lines, isNot(contains(bad)));
+        });
+
+        test('an unreadable latestSeenAt ($bad) is replaced by now and its '
+            'key logged, not its value; the start stays', () async {
+          await _put('freeWeekStartedAt', '${t0.millisecondsSinceEpoch}');
+          await _put('latestSeenAt', bad);
+          final records = _record();
+          final now = t0.add(const Duration(days: 1));
+
+          final stored = await repo.touchPlanClock(now);
+
+          expect(stored.startedAt, t0);
+          expect(stored.latestSeenAt, now);
+          final lines = records.map((r) => r.message).join('\n');
+          expect(lines, contains('latestSeenAt'));
+          expect(lines, isNot(contains(bad)));
+        });
+
+        test('planClock reads an unreadable value ($bad) as none, key name '
+            'only, and writes nothing', () async {
+          await _put('freeWeekStartedAt', bad);
+          await _put('latestSeenAt', bad);
+          final records = _record();
+
+          final read = await repo.planClock();
+
+          expect(read.startedAt, isNull);
+          expect(read.latestSeenAt, isNull);
+          expect(await _raw('freeWeekStartedAt'), bad);
+          final lines = records.map((r) => r.message).join('\n');
+          expect(lines, contains('freeWeekStartedAt'));
+          expect(lines, contains('latestSeenAt'));
+          expect(lines, isNot(contains(bad)));
+        });
+      }
+
+      test('a time before 1970 survives', () async {
+        final old = DateTime.utc(1969, 12, 31, 23);
+
+        await touchAt(old);
+
+        expect((await repo.planClock()).startedAt, old);
+      });
+
+      test('touching logs no date', () async {
+        final records = _record();
+
+        await touchAt(t0);
+        await touchAt(t0.add(const Duration(days: 1)));
+
+        final lines = records.map((r) => r.message).join('\n');
+        expect(lines, isNot(contains('2026')));
+        expect(lines, isNot(contains('${t0.millisecondsSinceEpoch}')));
+      });
+    });
+
+    group('the last known plan', () {
+      LastKnownPlan plan(
+        PlanState state,
+        PlanProduct? product, [
+        DateTime? at,
+      ]) => LastKnownPlan(state: state, product: product, checkedAt: at ?? t0);
+
+      test('none stored is null', () async {
+        expect(await repo.lastKnownPlan(), isNull);
+      });
+
+      for (final state in PlanState.values) {
+        for (final product in [null, ...PlanProduct.values]) {
+          test('round trip: ${state.name} / ${product?.name}', () async {
+            await repo.recordPlanCheck(plan(state, product));
+
+            final read = await repo.lastKnownPlan();
+
+            expect(read, isNotNull);
+            expect(read!.state, state);
+            expect(read.product, product);
+            expect(read.checkedAt, t0);
+            expect(read.checkedAt.isUtc, isTrue);
+          });
+        }
+      }
+
+      test('is stored as one JSON object with the documented names', () async {
+        await repo.recordPlanCheck(plan(PlanState.active, PlanProduct.yearly));
+
+        expect(jsonDecode((await _raw('lastKnownPlan'))!), {
+          'state': 'active',
+          'product': 'yearly',
+          'checkedAtMs': t0.millisecondsSinceEpoch,
+        });
+        await repo.recordPlanCheck(plan(PlanState.ended, null));
+        expect(
+          (jsonDecode((await _raw('lastKnownPlan'))!) as Map)['product'],
+          isNull,
+        );
+      });
+
+      test('recording again replaces it, never adds a row', () async {
+        await repo.recordPlanCheck(plan(PlanState.active, PlanProduct.monthly));
+        final later = t0.add(const Duration(days: 3));
+        await repo.recordPlanCheck(
+          plan(PlanState.cancelled, PlanProduct.monthly, later),
+        );
+
+        final read = await repo.lastKnownPlan();
+        expect(read!.state, PlanState.cancelled);
+        expect(read.checkedAt, later);
+        final rows = await (db.select(
+          db.settings,
+        )..where((s) => s.key.equals('lastKnownPlan'))).get();
+        expect(rows, hasLength(1));
+      });
+
+      test('microseconds are cut to whole milliseconds', () async {
+        await repo.recordPlanCheck(
+          plan(
+            PlanState.trial,
+            null,
+            DateTime.utc(2026, 12, 2, 9, 0, 0, 5, 999),
+          ),
+        );
+
+        expect(
+          (await repo.lastKnownPlan())!.checkedAt,
+          DateTime.utc(2026, 12, 2, 9, 0, 0, 5),
+        );
+      });
+
+      for (final bad in [
+        '{not json',
+        'null',
+        '[]',
+        '"active"',
+        '42',
+        '{}',
+        '{"state":"active","product":"yearly"}',
+        '{"state":"gold","product":"yearly","checkedAtMs":1}',
+        '{"state":"active","product":"weekly","checkedAtMs":1}',
+        '{"state":"active","product":7,"checkedAtMs":1}',
+        '{"state":7,"product":null,"checkedAtMs":1}',
+        '{"state":"active","product":"yearly","checkedAtMs":"1"}',
+        '{"state":"active","product":"yearly","checkedAtMs":1.5}',
+        '{"state":"active","product":"yearly","checkedAtMs":9999999999999999}',
+        '{"state":"active","product":"yearly","checkedAtMs":null}',
+      ]) {
+        test('an unreadable value ($bad) is null, key name only', () async {
+          await _put('lastKnownPlan', bad);
+          final records = _record();
+
+          expect(await repo.lastKnownPlan(), isNull);
+
+          final lines = records.map((r) => r.message).join('\n');
+          expect(lines, contains('lastKnownPlan'));
+          expect(lines, isNot(contains(bad)));
+          expect(lines, isNot(contains('gold')));
+          expect(lines, isNot(contains('weekly')));
+        });
+      }
+
+      test('a corrupt value is replaced by a new record', () async {
+        await _put('lastKnownPlan', '{not json');
+
+        await repo.recordPlanCheck(
+          plan(PlanState.pending, PlanProduct.monthly),
+        );
+
+        expect((await repo.lastKnownPlan())!.state, PlanState.pending);
+      });
+
+      test('recording logs the state and product only', () async {
+        final records = _record();
+
+        await repo.recordPlanCheck(plan(PlanState.active, PlanProduct.yearly));
+
+        final lines = records.map((r) => r.message).join('\n');
+        expect(lines, contains('active'));
+        expect(lines, contains('yearly'));
+        expect(lines, isNot(contains('2026')));
+        expect(lines, isNot(contains('${t0.millisecondsSinceEpoch}')));
+      });
+    });
+
+    group('purchaseEverSeen and the two once-only flags', () {
+      final flags =
+          <
+            ({
+              String name,
+              String key,
+              Future<bool> Function() read,
+              Future<void> Function() mark,
+            })
+          >[
+            (
+              name: 'purchaseEverSeen',
+              key: PhoneStateRepository.purchaseEverSeenKey,
+              read: () => repo.purchaseEverSeen(),
+              mark: () => repo.markPurchaseSeen(),
+            ),
+            (
+              name: 'freeWeekSheetShown',
+              key: PhoneStateRepository.freeWeekSheetShownKey,
+              read: () => repo.freeWeekSheetShown(),
+              mark: () => repo.markFreeWeekSheetShown(),
+            ),
+            (
+              name: 'plansAtEndShown',
+              key: PhoneStateRepository.plansAtEndShownKey,
+              read: () => repo.plansAtEndShown(),
+              mark: () => repo.markPlansAtEndShown(),
+            ),
+          ];
+
+      for (final flag in flags) {
+        group(flag.name, () {
+          test('false until marked, true after, once or twice', () async {
+            expect(await flag.read(), isFalse);
+
+            await flag.mark();
+            await flag.mark();
+
+            expect(await flag.read(), isTrue);
+            expect(await _raw(flag.key), 'true');
+          });
+
+          test('marking one leaves the other two false', () async {
+            await flag.mark();
+
+            final answers = [
+              for (final other in flags)
+                if (other.key != flag.key) await other.read(),
+            ];
+            expect(answers, [false, false]);
+          });
+
+          for (final bad in ['"yes"', 'not json', '1', 'null']) {
+            test(
+              'an unreadable value ($bad) is false, key name only',
+              () async {
+                await _put(flag.key, bad);
+                final records = _record();
+
+                expect(await flag.read(), isFalse);
+
+                final lines = records.map((r) => r.message).join('\n');
+                expect(lines, contains(flag.key));
+                expect(lines, isNot(contains(bad)));
+              },
+            );
+          }
+        });
+      }
+
+      test('marks log what happened, never a value', () async {
+        final records = _record();
+
+        await repo.markPurchaseSeen();
+        await repo.markFreeWeekSheetShown();
+        await repo.markPlansAtEndShown();
+
+        final lines = records.map((r) => r.message).toList();
+        expect(lines, contains('Marked that a purchase was seen'));
+        expect(lines, contains('Marked the free-week sheet shown'));
+        expect(lines, contains('Marked Plans shown at the end'));
+      });
+
+      // R15-5: only a verified PURCHASED purchase sets it, through
+      // markPurchaseSeen alone. Task 5 must still pin that its controller
+      // calls markPurchaseSeen only for `pending == false`.
+      test('purchaseEverSeen is written by markPurchaseSeen alone', () async {
+        await repo.touchPlanClock(t0);
+        for (final state in PlanState.values) {
+          for (final product in [null, ...PlanProduct.values]) {
+            await repo.recordPlanCheck(
+              LastKnownPlan(state: state, product: product, checkedAt: t0),
+            );
+          }
+        }
+        await repo.markFreeWeekSheetShown();
+        await repo.markPlansAtEndShown();
+        await repo.markOnboardingDone();
+        await repo.recordVolumeVersion('external_primary', 'v1');
+
+        expect(await repo.purchaseEverSeen(), isFalse);
+        expect(await _raw('purchaseEverSeen'), isNull);
+
+        await repo.markPurchaseSeen();
+
+        expect(await repo.purchaseEverSeen(), isTrue);
+      });
+    });
+
+    group('watchPlan', () {
+      Future<List<int>> collect(Future<void> Function() writes) async {
+        var count = 0;
+        final counts = <int>[];
+        final sub = repo.watchPlan().listen((_) => counts.add(++count));
+        addTearDown(sub.cancel);
+        await pumpEventQueue();
+        counts.clear();
+        count = 0;
+        await writes();
+        await pumpEventQueue();
+        return counts;
+      }
+
+      test('emits for the start', () async {
+        expect(await collect(() => repo.touchPlanClock(t0)), isNotEmpty);
+      });
+
+      test('emits when only latestSeenAt moves', () async {
+        await repo.touchPlanClock(t0);
+
+        final counts = await collect(
+          () => repo.touchPlanClock(t0.add(const Duration(hours: 1))),
+        );
+
+        expect(counts, hasLength(1));
+      });
+
+      test('emits for lastKnownPlan', () async {
+        final counts = await collect(
+          () => repo.recordPlanCheck(
+            LastKnownPlan(
+              state: PlanState.active,
+              product: PlanProduct.monthly,
+              checkedAt: t0,
+            ),
+          ),
+        );
+
+        expect(counts, hasLength(1));
+      });
+
+      test('emits for purchaseEverSeen', () async {
+        expect(await collect(() => repo.markPurchaseSeen()), hasLength(1));
+      });
+
+      test(
+        'does not emit for homeTipSeen, the two flags or other keys',
+        () async {
+          final counts = await collect(() async {
+            await repo.markHomeTipSeen();
+            await repo.markFreeWeekSheetShown();
+            await repo.markPlansAtEndShown();
+            await repo.markOnboardingDone();
+            await _put('somethingElse', '1');
+          });
+
+          expect(counts, isEmpty);
+        },
+      );
+
+      test(
+        'a touch that changes nothing, and a repeat mark, do not emit',
+        () async {
+          await repo.touchPlanClock(t0);
+          await repo.markPurchaseSeen();
+
+          final counts = await collect(() async {
+            await repo.touchPlanClock(t0.subtract(const Duration(days: 1)));
+            await repo.markPurchaseSeen();
+          });
+
+          expect(counts, isEmpty);
+        },
+      );
+
+      test('emits once on listening, then only on a change', () async {
+        var count = 0;
+        final sub = repo.watchPlan().listen((_) => count++);
+        addTearDown(sub.cancel);
+        await pumpEventQueue();
+
+        expect(count, 1);
+      });
+    });
+
+    test('none of the six keys is exported', () async {
+      const keys = [
+        PhoneStateRepository.freeWeekStartedAtKey,
+        PhoneStateRepository.latestSeenAtKey,
+        PhoneStateRepository.lastKnownPlanKey,
+        PhoneStateRepository.purchaseEverSeenKey,
+        PhoneStateRepository.freeWeekSheetShownKey,
+        PhoneStateRepository.plansAtEndShownKey,
+      ];
+      await repo.touchPlanClock(t0);
+      await repo.recordPlanCheck(
+        LastKnownPlan(state: PlanState.trial, product: null, checkedAt: t0),
+      );
+      await repo.markPurchaseSeen();
+      await repo.markFreeWeekSheetShown();
+      await repo.markPlansAtEndShown();
+
+      final exported = await BackupService(db, clock).exportJson();
+
+      for (final key in keys) {
+        expect(SettingsRepository.exportedKeys, isNot(contains(key)));
+        expect(exported, isNot(contains(key)), reason: key);
+      }
+    });
   });
 }

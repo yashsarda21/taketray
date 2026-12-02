@@ -1329,6 +1329,59 @@ void main() {
       }
     });
 
+    /// The six plan keys of Phase 15 (D-228), with a value of their own.
+    const planKeys = {
+      PhoneStateRepository.freeWeekStartedAtKey: '1764666000000',
+      PhoneStateRepository.latestSeenAtKey: '1764752400000',
+      PhoneStateRepository.lastKnownPlanKey:
+          '{"state":"active","product":"yearly","checkedAtMs":1764752400000}',
+      PhoneStateRepository.purchaseEverSeenKey: 'true',
+      PhoneStateRepository.freeWeekSheetShownKey: 'true',
+      PhoneStateRepository.plansAtEndShownKey: 'true',
+    };
+
+    test('no plan key is exported', () async {
+      for (final e in planKeys.entries) {
+        await put(e.key, e.value);
+      }
+
+      final exported = await backup.exportJson();
+
+      for (final key in planKeys.keys) {
+        expect(SettingsRepository.exportedKeys, isNot(contains(key)));
+        expect(exported, isNot(contains(key)), reason: key);
+      }
+    });
+
+    test('an import keeps all six plan keys as they were', () async {
+      for (final e in planKeys.entries) {
+        await put(e.key, e.value);
+      }
+
+      await backup.importJson(_fixture());
+
+      final after = await settingsDump();
+      for (final e in planKeys.entries) {
+        expect(after[e.key], e.value, reason: e.key);
+      }
+    });
+
+    test('an import still removes only Shooting mode and the copy plan from '
+        'the phone state, next to the plan keys', () async {
+      for (final e in planKeys.entries) {
+        await put(e.key, e.value);
+      }
+      await put(PhoneStateRepository.shootingModeKey, '{"on":true}');
+      await put(PhoneStateRepository.copyJobPlanKey, '{"jobId":"j"}');
+
+      await backup.importJson(_fixture());
+
+      expect((await settingsDump()).keys.toSet(), {
+        ...SettingsRepository.exportedKeys,
+        ...planKeys.keys,
+      });
+    });
+
     test('removes Shooting mode and the copy plan', () async {
       await put(PhoneStateRepository.shootingModeKey, '{"on":true}');
       await put(PhoneStateRepository.copyJobPlanKey, '{"jobId":"j"}');
