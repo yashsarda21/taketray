@@ -31,6 +31,7 @@ final WidgetbookComponent ttButtonComponent = WidgetbookComponent(
           initialValue: true,
         );
         final expand = context.knobs.boolean(label: 'expand');
+        final busy = context.knobs.boolean(label: 'busy (spinner, off)');
         final onPhoto = context.knobs.boolean(
           label: 'on a photo (for ghost)',
           initialValue: kind == TtButtonKind.ghost,
@@ -41,6 +42,8 @@ final WidgetbookComponent ttButtonComponent = WidgetbookComponent(
           size: size,
           icon: withIcon ? Symbols.sell_rounded : null,
           expand: expand,
+          busy: busy,
+          busyLabel: 'Opening Google Play',
           onPressed: enabled ? () {} : null,
         );
         return _Stage(onPhoto: onPhoto, child: button);

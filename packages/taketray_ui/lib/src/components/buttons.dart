@@ -50,7 +50,8 @@ enum TtButtonSize {
 ///
 /// Sized by [size] (36, 44, 56 or, in a dialog, 48 dp tall) and coloured
 /// by [kind]. The tap target is at least 48 x 48 dp even for the small size.
-/// A null [onPressed] disables it.
+/// A null [onPressed] disables it. While [busy] it is off too, with a spinner
+/// in place of its icon (see [busy]).
 class TtButton extends StatelessWidget {
   /// A button showing [label] that calls [onPressed] when tapped.
   const new({
@@ -61,6 +62,8 @@ class TtButton extends StatelessWidget {
     this.icon,
     this.semanticLabel,
     this.expand = false,
+    this.busy = false,
+    this.busyLabel,
     super.key,
   });
 
@@ -88,6 +91,17 @@ class TtButton extends StatelessWidget {
   /// Whether the button fills the width it is given.
   final bool expand;
 
+  /// While true: an 18 dp spinner in place of the [icon], the button off (a
+  /// tap does nothing and it is announced as not enabled) and [busyLabel] as
+  /// its name. It keeps its colours: it is off because it is working, not
+  /// because it is unavailable (`.btn[aria-disabled]` is not greyed in the
+  /// prototype). Without animations the spinner stands still.
+  final bool busy;
+
+  /// What a screen reader says while [busy], such as "Opening Google Play";
+  /// null says [semanticLabel] or [label]. The spinner adds no name of its own.
+  final String? busyLabel;
+
   @override
   Widget build(BuildContext context) {
     final style = _style(context);
@@ -99,14 +113,17 @@ class TtButton extends StatelessWidget {
     final child = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[
+        if (busy) ...[
+          const _BusySpinner(),
+          SizedBox(width: context.tt.spacing.xs),
+        ] else if (icon != null) ...[
           Icon(icon),
           SizedBox(width: context.tt.spacing.xs),
         ],
         Flexible(
           child: Text(
             label,
-            semanticsLabel: semanticLabel,
+            semanticsLabel: busy ? busyLabel ?? semanticLabel : semanticLabel,
             maxLines: wrap ? TtMetrics.buttonDialogMaxLines.toInt() : 1,
             // A wrapped label is centred like the one-line ones.
             textAlign: wrap ? TextAlign.center : null,
@@ -115,22 +132,24 @@ class TtButton extends StatelessWidget {
         ),
       ],
     );
+    // A busy button is off: it ignores taps and is not enabled.
+    final onTap = busy ? null : onPressed;
     final button = switch (kind) {
       TtButtonKind.filled ||
       TtButtonKind.tonal ||
       TtButtonKind.danger ||
       TtButtonKind.attention => FilledButton(
-        onPressed: onPressed,
+        onPressed: onTap,
         style: style,
         child: child,
       ),
       TtButtonKind.outlined || TtButtonKind.ghost => OutlinedButton(
-        onPressed: onPressed,
+        onPressed: onTap,
         style: style,
         child: child,
       ),
       TtButtonKind.text => TextButton(
-        onPressed: onPressed,
+        onPressed: onTap,
         style: style,
         child: child,
       ),
@@ -206,32 +225,29 @@ class TtButton extends StatelessWidget {
         : TtMetrics.buttonIconInset;
 
     final text = tt.text.material;
+    // Off and greyed; a busy button is off but keeps its colours.
+    bool dimmed(Set<WidgetState> states) =>
+        !busy && states.contains(WidgetState.disabled);
     return ButtonStyle(
       backgroundColor: fill == null
           ? null
           : WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.disabled)
-                  ? disabledContainer
-                  : fill,
+              (states) => dimmed(states) ? disabledContainer : fill,
             ),
       foregroundColor: WidgetStateProperty.resolveWith(
-        (states) =>
-            states.contains(WidgetState.disabled) ? disabledContent : content,
+        (states) => dimmed(states) ? disabledContent : content,
       ),
       side: edge == null
           ? null
           : WidgetStateProperty.resolveWith(
-              (states) => BorderSide(
-                color: states.contains(WidgetState.disabled)
-                    ? disabledContainer
-                    : edge,
-              ),
+              (states) =>
+                  BorderSide(color: dimmed(states) ? disabledContainer : edge),
             ),
       shape: const WidgetStatePropertyAll(StadiumBorder()),
       minimumSize: WidgetStatePropertyAll(Size(0, height)),
       padding: WidgetStatePropertyAll(
         EdgeInsetsDirectional.only(
-          start: icon == null ? sides : sides - iconInset,
+          start: icon == null && !busy ? sides : sides - iconInset,
           end: sides,
         ),
       ),
@@ -243,6 +259,29 @@ class TtButton extends StatelessWidget {
       ),
       tapTargetSize: MaterialTapTargetSize.padded,
       visualDensity: VisualDensity.standard,
+    );
+  }
+}
+
+/// The spinner of a busy [TtButton]: 18 dp, 2 dp stroke, in the colour of the
+/// button's label. Still, as a quarter arc, without animations. Not announced:
+/// the button says [TtButton.busyLabel].
+class _BusySpinner extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final still = context.tt.motion.isReduced;
+    // proto.css: .pl-foot .btn.lg .spin { color: currentColor }
+    return ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: TtMetrics.buttonSpinnerSize,
+        child: CircularProgressIndicator(
+          strokeWidth: TtMetrics.buttonSpinnerStroke,
+          color: IconTheme.of(context).color,
+          value: still ? TtMetrics.rowSpinnerStillValue : null,
+        ),
+      ),
     );
   }
 }

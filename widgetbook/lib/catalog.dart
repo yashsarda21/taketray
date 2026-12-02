@@ -10,6 +10,7 @@ import 'package:taketray_widgetbook/components/coach_note.dart';
 import 'package:taketray_widgetbook/components/coach_overlay.dart';
 import 'package:taketray_widgetbook/components/date_range_calendar.dart';
 import 'package:taketray_widgetbook/components/date_range_picker.dart';
+import 'package:taketray_widgetbook/components/day_bar.dart';
 import 'package:taketray_widgetbook/components/dialog.dart';
 import 'package:taketray_widgetbook/components/empty_state.dart';
 import 'package:taketray_widgetbook/components/expand_card.dart';
@@ -20,6 +21,7 @@ import 'package:taketray_widgetbook/components/illustrated_steps.dart';
 import 'package:taketray_widgetbook/components/menu.dart';
 import 'package:taketray_widgetbook/components/nav_pill.dart';
 import 'package:taketray_widgetbook/components/pill_tabs.dart';
+import 'package:taketray_widgetbook/components/plan_card.dart';
 import 'package:taketray_widgetbook/components/player_chrome.dart';
 import 'package:taketray_widgetbook/components/progress.dart';
 import 'package:taketray_widgetbook/components/quiet_tabs.dart';
@@ -43,6 +45,7 @@ import 'package:taketray_widgetbook/components/status_pill.dart';
 import 'package:taketray_widgetbook/components/step_list.dart';
 import 'package:taketray_widgetbook/components/storage_bar.dart';
 import 'package:taketray_widgetbook/components/tag_done.dart';
+import 'package:taketray_widgetbook/components/tag_pill.dart';
 import 'package:taketray_widgetbook/components/text_field.dart';
 import 'package:taketray_widgetbook/components/theme.dart';
 import 'package:taketray_widgetbook/components/video_surface.dart';
@@ -171,6 +174,10 @@ final List<WidgetbookNode> ttCatalog = [
       ttReelPickNewRowComponent,
       ttSelectionDockComponent,
     ],
+  ),
+  WidgetbookFolder(
+    name: 'Subscription',
+    children: [ttPlanCardComponent, ttDayBarComponent, ttTagPillComponent],
   ),
   WidgetbookFolder(
     name: 'Practice guide',

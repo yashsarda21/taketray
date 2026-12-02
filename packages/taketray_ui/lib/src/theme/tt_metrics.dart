@@ -3121,4 +3121,137 @@ abstract final class TtMetrics {
   /// The scale a landed slot pops from (over `short4`).
   // proto.css:753: @keyframes pop { from { transform: scale(.4); opacity: 0 } }
   static const double practiceSlotPopFrom = 0.4;
+
+  // ---- Phase 15: the plan card, the day bar, the tag pill, the busy button
+  // (D-232) ----
+
+  /// The least height of a plan card, border included.
+  // proto.css:1248: .pl-plan { min-height: 72px; box-sizing: border-box }
+  static const double planCardMinHeight = 72;
+
+  /// The padding of a plan card that is not picked, beside its 1 dp border,
+  /// top and bottom.
+  // proto.css:1248: .pl-plan { padding: 14px 16px }
+  static const double planCardPaddingVertical = 14;
+
+  /// The same, left and right.
+  // proto.css:1248: .pl-plan { padding: 14px 16px }
+  static const double planCardPaddingHorizontal = 16;
+
+  /// The padding of the picked card, top and bottom: one less than the
+  /// other, as its border is 1 dp thicker, so the text does not move.
+  // proto.css:1249: .pl-plan[aria-checked="true"] { padding: 13px 15px }
+  static const double planCardPickedPaddingVertical = 13;
+
+  /// The same, left and right.
+  // proto.css:1249: .pl-plan[aria-checked="true"] { padding: 13px 15px }
+  static const double planCardPickedPaddingHorizontal = 15;
+
+  /// The border of a plan card that is not picked.
+  // proto.css:1248: .pl-plan { border: 1px solid var(--md-outline-variant) }
+  static const double planCardBorder = 1;
+
+  /// The border of the picked plan card.
+  // proto.css:1249: .pl-plan[aria-checked="true"] { border: 2px solid … }
+  static const double planCardPickedBorder = 2;
+
+  /// The gap between the radio mark and the text, and between the name and
+  /// the price column.
+  // proto.css:1248: .pl-plan { column-gap: 12px }
+  static const double planCardColumnGap = 12;
+
+  /// The gap between a card's name row and its sub-line.
+  // proto.css:1248: .pl-plan { row-gap: 2px }
+  static const double planCardRowGap = 2;
+
+  /// The gap between the cards of a group.
+  // proto.css:1247: .pl-plans { gap: 10px }
+  static const double planGroupGap = 10;
+
+  /// The gap between a plan's name and its badge, and the gap between
+  /// badge lines that wrap.
+  // proto.css:1255: .pl-name { gap: 4px 8px }
+  static const double planNameGap = 8;
+
+  /// The gap between name lines when the badge wraps under the name.
+  // proto.css:1255: .pl-name { gap: 4px 8px }
+  static const double planNameRunGap = 4;
+
+  /// How opaque the period of a price is ("first year", "a month").
+  // proto.css:1260: .pl-price span { opacity: .85 }
+  static const double planPricePeriodOpacity = 0.85;
+
+  /// How thick the line through a crossed-out price is.
+  // proto.css:1308: .pl-price s { text-decoration-thickness: 1.5px }
+  static const double planPriceStrikeThickness = 1.5;
+
+  /// The gap between the parts of the price when it sits under the name, in
+  /// one line (strike, price, period).
+  // proto.css:1300: .fs2 .pl-price { gap: 6px }
+  static const double planPriceInlineGap = 6;
+
+  /// The extra space after the crossed-out price in that line.
+  // proto.css:1313: .fs2 .pl-price s { margin-right: 4px }
+  static const double planPriceStrikeInlineMargin = 4;
+
+  /// The text scale from which a plan card puts the price under the name
+  /// (`.fs2 .pl-plan`): the same threshold as [largeTextScale].
+  // proto.css:1299: .fs2 .pl-plan { grid-template-columns: auto minmax(0,
+  // 1fr) }
+  static const double planCardInlinePriceTextScale = largeTextScale;
+
+  /// The width of the second line of a loading plan card (the first is 40 %,
+  /// the `TtSkeletonLine` default).
+  // subs.js: .pl-plan.skel > .skel-line style="width:65%"
+  static const double planSkeletonSecondLine = 0.65;
+
+  /// The gap between the two lines of a loading plan card.
+  // proto.css:1251: .pl-plan.skel { gap: 10px }
+  static const double planSkeletonGap = 10;
+
+  /// The number of segments of a day bar.
+  // subs.js: dots(), [1, 2, 3, 4, 5, 6, 7]
+  static const int dayBarSegments = 7;
+
+  /// The gap between the segments of a day bar.
+  // proto.css:1267: .pl-days { gap: 4px }
+  static const double dayBarGap = 4;
+
+  /// The height of a segment of a day bar.
+  // proto.css:1268: .pl-days i { height: 6px }
+  static const double dayBarHeight = 6;
+
+  /// The corner radius of a segment of a day bar.
+  // proto.css:1268: .pl-days i { border-radius: 3px }
+  static const double dayBarRadius = 3;
+
+  /// The icon of a tag pill.
+  // proto.css:1307: .pl-tag .ms { font-size: 16px }
+  static const double tagPillIconSize = 16;
+
+  /// The gap between a tag pill's icon and its label.
+  // proto.css:1306: .pl-tag { gap: 4px }
+  static const double tagPillGap = 4;
+
+  /// The padding of a tag pill, top and bottom (and of a plan badge).
+  // proto.css:1306: .pl-tag { padding: 2px 10px 2px 8px }
+  static const double tagPillPaddingVertical = 2;
+
+  /// The padding at the start of a tag pill (its icon side), and at both
+  /// sides of a plan badge.
+  // proto.css:1306: .pl-tag { padding: 2px 10px 2px 8px }; 1257: .pl-save
+  static const double tagPillPaddingStart = 8;
+
+  /// The padding at the end of a tag pill with an icon.
+  // proto.css:1306: .pl-tag { padding: 2px 10px 2px 8px }
+  static const double tagPillPaddingEndWithIcon = 10;
+
+  /// The spinner in a busy button, in place of the icon.
+  // Not in the prototype's CSS (it reuses `.ev-spin`, 20 dp): the plan's
+  // ruling for D-232 is 18 dp, to sit on the 56 dp button's label line.
+  static const double buttonSpinnerSize = 18;
+
+  /// The stroke of that spinner.
+  // proto.css:1091: .ev-spin { border-width: 2px }
+  static const double buttonSpinnerStroke = 2;
 }

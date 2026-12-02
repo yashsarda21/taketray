@@ -81,6 +81,57 @@ void main() {
   );
 
   ttGoldenTest(
+    'Busy button',
+    fileName: 'buttons_busy',
+    // The spinner never settles: show it 0.3 s into a turn.
+    pumpBeforeTest: (tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    },
+    scenarios: const [
+      TtScenario(
+        'busy (a large filled button, then each other kind)',
+        _OnSurface(
+          children: [
+            TtButton(
+              label: 'Opening Google Play…',
+              size: TtButtonSize.large,
+              expand: true,
+              busy: true,
+              busyLabel: 'Opening Google Play',
+              onPressed: _noop,
+            ),
+            TtButton(
+              label: 'Subscribe',
+              size: TtButtonSize.large,
+              expand: true,
+              onPressed: null,
+            ),
+            TtButton(
+              label: 'Working',
+              kind: TtButtonKind.tonal,
+              busy: true,
+              onPressed: _noop,
+            ),
+            TtButton(
+              label: 'Working',
+              kind: TtButtonKind.outlined,
+              busy: true,
+              onPressed: _noop,
+            ),
+            TtButton(
+              label: 'Working',
+              kind: TtButtonKind.text,
+              busy: true,
+              onPressed: _noop,
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  ttGoldenTest(
     'Icon buttons',
     fileName: 'icon_buttons',
     scenarios: [

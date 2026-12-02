@@ -356,6 +356,210 @@ void main() {
     });
   });
 
+  group('TtButton busy', () {
+    Widget busyButton({
+      bool busy = true,
+      String? busyLabel = 'Opening Google Play',
+      VoidCallback? onPressed,
+      IconData? icon,
+      TtButtonSize size = TtButtonSize.large,
+    }) => Center(
+      child: TtButton(
+        label: busy ? 'Opening Google Play…' : 'Subscribe for ₹899',
+        icon: icon,
+        size: size,
+        busy: busy,
+        busyLabel: busyLabel,
+        onPressed: onPressed,
+      ),
+    );
+
+    testWidgets('a busy button shows an 18 dp spinner in place of the icon', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ttTestApp(busyButton(icon: Symbols.sell_rounded, onPressed: () {})),
+      );
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byIcon(Symbols.sell_rounded), findsNothing);
+      final spinner = find.ancestor(
+        of: find.byType(CircularProgressIndicator),
+        matching: find.byType(SizedBox),
+      );
+      expect(tester.getSize(spinner.first), const Size.square(18));
+      expect(
+        tester
+            .widget<CircularProgressIndicator>(
+              find.byType(CircularProgressIndicator),
+            )
+            .strokeWidth,
+        2,
+      );
+      // 8 dp between the spinner and the label.
+      expect(
+        tester.getRect(find.text('Opening Google Play…')).left -
+            tester.getRect(find.byType(CircularProgressIndicator)).right,
+        8,
+      );
+    });
+
+    testWidgets('the busy button is off: a tap does nothing, not enabled', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      var taps = 0;
+      await tester.pumpWidget(ttTestApp(busyButton(onPressed: () => taps++)));
+      await tester.tap(find.byType(TtButton), warnIfMissed: false);
+      expect(taps, 0);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      expect(
+        _semantics(tester, TtButton).flagsCollection.isEnabled,
+        ui.Tristate.isFalse,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('a busy button is named by busyLabel, once; the spinner adds '
+        'nothing of its own', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(ttTestApp(busyButton(onPressed: () {})));
+      expect(_semantics(tester, TtButton).label, 'Opening Google Play');
+      // Without a busyLabel it reads the label.
+      await tester.pumpWidget(
+        ttTestApp(busyButton(busyLabel: null, onPressed: () {})),
+      );
+      expect(_semantics(tester, TtButton).label, 'Opening Google Play…');
+      semantics.dispose();
+    });
+
+    testWidgets('a busy button keeps its colours (off, but not greyed)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(ttTestApp(busyButton(onPressed: () {})));
+      final scheme = Theme.of(tester.element(find.byType(TtButton)))
+          .colorScheme;
+      final style = tester
+          .widget<FilledButton>(find.byType(FilledButton))
+          .style!;
+      expect(
+        style.backgroundColor!.resolve({WidgetState.disabled}),
+        scheme.primary,
+      );
+      expect(
+        style.foregroundColor!.resolve({WidgetState.disabled}),
+        scheme.onPrimary,
+      );
+      // The spinner is drawn in the label's colour.
+      expect(
+        tester
+            .widget<CircularProgressIndicator>(
+              find.byType(CircularProgressIndicator),
+            )
+            .color,
+        scheme.onPrimary,
+      );
+    });
+
+    testWidgets('not busy: as before (icon, enabled, tap, plain label)', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      var taps = 0;
+      await tester.pumpWidget(
+        ttTestApp(
+          busyButton(
+            busy: false,
+            icon: Symbols.sell_rounded,
+            onPressed: () => taps++,
+          ),
+        ),
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byIcon(Symbols.sell_rounded), findsOneWidget);
+      await tester.tap(find.byType(TtButton));
+      expect(taps, 1);
+      expect(
+        _semantics(tester, TtButton).flagsCollection.isEnabled,
+        ui.Tristate.isTrue,
+      );
+      expect(_semantics(tester, TtButton).label, 'Subscribe for ₹899');
+      // A busyLabel without busy changes nothing; no onPressed still disables.
+      await tester.pumpWidget(ttTestApp(busyButton(busy: false)));
+      expect(
+        _semantics(tester, TtButton).flagsCollection.isEnabled,
+        ui.Tristate.isFalse,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'the spinner stands still as a quarter arc without animations',
+      (tester) async {
+        await tester.pumpWidget(
+          ttTestApp(busyButton(onPressed: () {}), disableAnimations: true),
+        );
+        expect(
+          tester
+              .widget<CircularProgressIndicator>(
+                find.byType(CircularProgressIndicator),
+              )
+              .value,
+          0.25,
+        );
+        await tester.pumpWidget(ttTestApp(busyButton(onPressed: () {})));
+        expect(
+          tester
+              .widget<CircularProgressIndicator>(
+                find.byType(CircularProgressIndicator),
+              )
+              .value,
+          isNull,
+        );
+      },
+    );
+
+    testWidgets('still 56 dp (large) with a 48 dp target; no overflow at 2x', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(360, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ttTestApp(busyButton(onPressed: () {})));
+      expect(tester.getSize(find.byType(FilledButton)).height, 56);
+      await tester.pumpWidget(
+        ttTestApp(
+          Center(
+            child: TtButton(
+              label: 'Opening Google Play, this can take a moment',
+              size: TtButtonSize.large,
+              expand: true,
+              busy: true,
+              busyLabel: 'Opening Google Play',
+              onPressed: () {},
+            ),
+          ),
+          textScale: 2,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('passes the accessibility guidelines (${brightness.name})', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          ttTestApp(busyButton(onPressed: () {}), brightness: brightness),
+        );
+        await expectTtAccessible(tester);
+      });
+    }
+  });
+
   group('TtButton at large text', () {
     const label = 'Turn on Shooting mode';
 
