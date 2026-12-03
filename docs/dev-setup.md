@@ -12,6 +12,7 @@ Everything goes through the wrappers in `tool/`. The `flutter` on `PATH` is 2.8.
 
 - `tool/check`: generated-file and token freshness, format, analysis, style rules, all tests (including the Android unit tests, `tool/test_android`) and the coverage gate; must end with `ALL CHECKS PASSED`. GitHub runs the same script (below). The Android unit tests need a JDK (17 or newer; Gradle uses `JAVA_HOME`) and the Android SDK, and their first run downloads Gradle and Robolectric's Android framework jars (about 650 MB into `~/.m2`, D-67).
 - `tool/check_release_permissions`: builds the release APK and fails on a forbidden permission (`INTERNET`, `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `READ_MEDIA_IMAGES`, `MANAGE_EXTERNAL_STORAGE`, `ACCESS_MEDIA_LOCATION`), a missing or wrong media permission (D-68), Google backup turned on (D-64) or on-device test code in the release build (`TestMedia`, `test_media`, `DebugBackgroundHooks`, `test_background`; D-77); must end with `RELEASE PERMISSIONS OK`. Slow; run at the end of every phase.
+- `tool/build_release_bundle [--placeholder-key-ok]`: builds the signed release bundle for Google Play and prints its version, path and SHA-256 (D-239; see "Release signing and uploads" below). It needs `app/android/key.properties`.
 - `tool/make_test_video`: makes the 2 second test video that the on-device media tests put on the phone and writes it as `app/patrol_test/fixtures/test_video.dart` (needs `ffmpeg`, for example `brew install ffmpeg`; refuses to touch the file without it). `tool/make_test_video --check` writes nothing and fails if the committed file differs from what this ffmpeg makes (a different ffmpeg build can give other bytes, which is harmless).
 - `tool/make_practice_clips`: makes the practice guide's five sample clips and their posters in `app/assets/practice/` (D-214) from the prototype's thumbnails. It needs Node, headless Chrome, ImageMagick (`magick`) and `ffmpeg` with `ffprobe`; each is found from its environment variable (`NODE`, `CHROME`, `MAGICK`, `FFMPEG`, `FFPROBE`), then `PATH`, then known places (`/Applications/Google Chrome.app`, `~/.nvm/versions/node/*/bin`, `/opt/homebrew/bin`), and a missing one is named before anything is touched. `tool/make_practice_clips --check` writes nothing and fails unless the committed clips are 540 x 960 H.264 without audio, of their length, at most 400 KB each and 1.9 MB together.
 - Run the catalogue on the phone: `cd widgetbook && ../tool/flutter run -d <device>` (list device ids with `tool/adb devices`). It installs as "TakeTray UI" (`app.taketray.widgetbook`) next to the app.
@@ -22,6 +23,25 @@ Everything goes through the wrappers in `tool/`. The `flutter` on `PATH` is 2.8.
 ## Fake Google Play in TakeTray Dev (D-231)
 
 TakeTray Dev (`app.taketray.dev`) never talks to Google Play: its subscription answers come from a fake that lives in the debug build only. In a debug build, the last group of **Settings**, "Fake Google Play · TakeTray Dev only", sets what the fake says (what you own, a pending payment, renewing or cancelled, which launch offers are offered, whether Google Play is reachable, how the next Subscribe ends) and moves the free week (start again now, ends tomorrow, ended); each row applies at once and the app asks again. The fake keeps its state in the app's own data, so it survives a restart, and `adb shell pm clear app.taketray.dev` (or **Reset the fake Google Play**) puts it back. The release app has none of this, and `tool/check_release_permissions` fails if the release build holds any of it, in the Kotlin code or in the Dart snapshot. Until the real licence key is in (Task 17), run that check with `TAKETRAY_ALLOW_PLACEHOLDER_KEY=1`.
+
+## Release signing and uploads (D-239)
+
+TakeTray never signs a release with the debug key. A release (`flutter build appbundle --release`, `flutter build apk --release`) fails at once, in Gradle's `preReleaseBuild`, unless `app/android/key.properties` exists. Debug builds, TakeTray Dev, `tool/test_android` and Patrol need nothing.
+
+1. **Make the upload key once, outside the repository** (the owner does this; nothing here makes or stores a key): `keytool -genkeypair -v -keystore ~/keys/taketray-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`. It must be the upload key the testing track already knows, or be reset in Play Console (Setup > App signing > Request upload key reset). Back it up outside the repository: a lost upload key means a reset request to Google.
+2. **`app/android/key.properties`** (git-ignored, like `*.jks` and `*.keystore`; `tool/test/build_release_bundle_test.dart` fails if either could be committed). Four fields, an absolute path for the keystore (Gradle does not expand `~`):
+
+   ```
+   storeFile=/Users/<you>/keys/taketray-upload.jks
+   storePassword=<the keystore password>
+   keyAlias=upload
+   keyPassword=<the key password>
+   ```
+
+   A field that is missing fails the release build and names the field, never its value.
+3. **The version code rule:** `app/pubspec.yaml`'s `version: 1.0.0+N` has `N` as the version code. `N` is the testing track's last version code plus one, raised in its own commit before each upload. Play refuses a code it has already seen.
+4. **Build the upload:** `tool/build_release_bundle`. It fails without `key.properties`, fails while the Play licence key in `PlayLicenceKey.kt` is still the placeholder (the first upload before Play has given the key passes `--placeholder-key-ok`), builds `app/build/app/outputs/bundle/release/app-release.aab`, fails if `keytool` shows it is signed with the debug key, and prints the version name and code, the path and the SHA-256. Upload that file in Play Console. Delete `app/build` afterwards (the disk is small).
+5. **Why the release check signs with the debug key:** `tool/check_release_permissions` builds a release APK only to read its manifest and dex, on a machine that may have no upload key. It sets `TAKETRAY_RELEASE_CHECK_ONLY=1`, which makes Gradle sign that one build with the debug key and say so. Nothing else sets it, and `tool/build_release_bundle` removes it from the environment, so an upload is never debug-signed. Until the real licence key is in, run the check with `TAKETRAY_ALLOW_PLACEHOLDER_KEY=1`, which turns the placeholder from a failure into a warning.
 
 ## Automatic checks on GitHub (D-60)
 

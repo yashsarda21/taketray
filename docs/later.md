@@ -192,7 +192,7 @@ Each Minor a Phase 14 step review parked and the Minors batch did not fix is lis
 - The Play Console declaration for video access (`READ_MEDIA_VIDEO`). The Phase 3 research rates approval at about 50/50. The case to make: TakeTray's core feature is continuous detection of new camera clips as they are shot, which the one-off system photo picker cannot do. Say too that Manual mode (limited or denied access) already works without the permission, so a refusal costs the automatic detection and leaves the rest of the app working (spec: Play policy).
 
 - `design/tools/build_tokens.py --check` scans only `design/tokens/colour-options/` and `design/handoff/compose/` for orphans. Add `packages/taketray_ui/lib/src/tokens/` (it holds only `tokens.g.dart`) to `GENERATED_DIRS`.
-- Release as an app bundle or split per ABI (the APK is 48.9 MB for 3 ABIs).
+- ~~Release as an app bundle or split per ABI (the APK is 48.9 MB for 3 ABIs).~~ Done in Phase 15 (D-239): `tool/build_release_bundle` builds the `.aab` and Play splits it per ABI itself, so a split per ABI is no longer needed.
 - Build warnings: CupertinoIcons not bundled, and the Patrol plugin applies KGP.
 - Wrapped two-line buttons need more vertical padding. The `TtSwitch` focus highlight is taller than the track.
 - `TtThemeData` value equality; badge `TextPainter` re-measures on every build.

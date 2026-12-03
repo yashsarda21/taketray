@@ -8,7 +8,9 @@
 # Play Billing's com.android.vending.BILLING, D-226). It
 # also checks that the on-device test code (the debug-only test media channel,
 # D-77, and the background test hooks) is not in the release dex. Slow (full release build), so
-# it is not part of tool/check; run it at the end of every phase. Steps are
+# it is not part of tool/check; run it at the end of every phase. It also fails
+# while the Play licence key is still the placeholder, unless
+# TAKETRAY_ALLOW_PLACEHOLDER_KEY=1 (D-239). Steps are
 # documented in docs/flow.md ("Release permission check").
 set -euo pipefail
 
@@ -31,7 +33,10 @@ fi
 AAPT2="$BUILD_TOOLS/$latest/aapt2"
 echo "Using aapt2 from build-tools $latest"
 
-(cd app && ../tool/flutter build apk --release)
+# TAKETRAY_RELEASE_CHECK_ONLY=1 lets Gradle sign this one build with the debug
+# key when there is no app/android/key.properties (D-239): the APK is only read
+# here, never installed or uploaded. Any other release build refuses to.
+(cd app && TAKETRAY_RELEASE_CHECK_ONLY=1 ../tool/flutter build apk --release)
 
 APK="app/build/app/outputs/flutter-apk/app-release.apk"
 if [ ! -f "$APK" ]; then
@@ -208,6 +213,30 @@ else
       problems+=("test-only code found in the release dex: '$needle' (the debug test channels must not ship, D-77)")
     fi
   done
+fi
+# --- The Play licence key is not the placeholder (D-239, pre-flight F14). ---
+# Looked for by its FULL name, in the dex and in the source file, so the check
+# does not depend on R8 keeping a constant: the source holds only the prefix
+# (`isPlaceholder`) apart from BASE64's own value, and that prefix is not this
+# string. TAKETRAY_ALLOW_PLACEHOLDER_KEY=1 turns the problem into a warning, for
+# every run before the real key is in (Task 17).
+PLACEHOLDER_KEY="TAKETRAY_PLACEHOLDER_PLAY_LICENCE_KEY"
+LICENCE_KEY_SOURCE="app/android/app/src/main/kotlin/app/taketray/billing/PlayLicenceKey.kt"
+placeholder_where=()
+if [ -e "${dex_files[0]}" ] && grep -aqF -- "$PLACEHOLDER_KEY" "${dex_files[@]}"; then
+  placeholder_where+=("the release dex")
+fi
+if [ ! -f "$LICENCE_KEY_SOURCE" ]; then
+  problems+=("$LICENCE_KEY_SOURCE not found, so the Play licence key could not be checked in the source")
+elif grep -qF -- "$PLACEHOLDER_KEY" "$LICENCE_KEY_SOURCE"; then
+  placeholder_where+=("$LICENCE_KEY_SOURCE")
+fi
+if [ "${#placeholder_where[@]}" -gt 0 ]; then
+  if [ "${TAKETRAY_ALLOW_PLACEHOLDER_KEY:-0}" = "1" ]; then
+    echo "WARNING: the Play licence key is still the placeholder (D-239)" >&2
+  else
+    problems+=("the Play licence key is still the placeholder (D-239), found in ${placeholder_where[*]}")
+  fi
 fi
 # Without R8's mapping file the class names can only be read from the dex, and
 # that works only if the dex keeps the real names. APP_CLASS_PROBE is an

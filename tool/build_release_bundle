@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Builds the release app bundle (.aab) that goes to Google Play, signed with
+# the owner's upload key from app/android/key.properties (D-239). It refuses to
+# build without that file, refuses while the Play licence key is still the
+# placeholder (unless --placeholder-key-ok, for the first upload of Phase 15,
+# before Play has given the key), and refuses a bundle signed with the debug
+# key. Prints the version name and code, the bundle's path and its SHA-256.
+# Steps are documented in docs/flow.md and docs/dev-setup.md ("Release signing
+# and uploads").
+#
+#   tool/build_release_bundle [--placeholder-key-ok]
+#
+# FLUTTER and KEYTOOL can point at other programs (the test uses stubs).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+root="$PWD"
+
+placeholder_ok=0
+for arg in "$@"; do
+  case "$arg" in
+    --placeholder-key-ok) placeholder_ok=1 ;;
+    *)
+      echo "Unknown argument: $arg (usage: tool/build_release_bundle [--placeholder-key-ok])" >&2
+      exit 2
+      ;;
+  esac
+done
+
+FLUTTER="${FLUTTER:-$root/tool/flutter}"
+KEYTOOL="${KEYTOOL:-keytool}"
+
+KEY_PROPERTIES="app/android/key.properties"
+LICENCE_KEY_SOURCE="app/android/app/src/main/kotlin/app/taketray/billing/PlayLicenceKey.kt"
+# The FULL name, never its prefix: the source keeps `startsWith("TAKETRAY_
+# PLACEHOLDER_")` after the real key is in, and that must not refuse a build
+# (pre-flight F14).
+PLACEHOLDER="TAKETRAY_PLACEHOLDER_PLAY_LICENCE_KEY"
+BUNDLE="app/build/app/outputs/bundle/release/app-release.aab"
+
+# 1. The upload key's settings.
+if [ ! -f "$KEY_PROPERTIES" ]; then
+  echo "Release signing needs $KEY_PROPERTIES (storeFile, storePassword, keyAlias, keyPassword); see docs/dev-setup.md, \"Release signing and uploads\". TakeTray never signs a release with the debug key (D-239)." >&2
+  exit 1
+fi
+
+# 2. The Play licence key.
+if [ ! -f "$LICENCE_KEY_SOURCE" ]; then
+  echo "$LICENCE_KEY_SOURCE not found, so the Play licence key could not be checked." >&2
+  exit 1
+fi
+if grep -qF -- "$PLACEHOLDER" "$LICENCE_KEY_SOURCE"; then
+  if [ "$placeholder_ok" = "1" ]; then
+    echo "WARNING: the Play licence key in $LICENCE_KEY_SOURCE is still the placeholder; this bundle verifies no purchase (--placeholder-key-ok)." >&2
+  else
+    echo "The Play licence key in $LICENCE_KEY_SOURCE is still the placeholder (D-239). Put the key from Play Console in, or pass --placeholder-key-ok for the first upload." >&2
+    exit 1
+  fi
+fi
+
+# 3. The build. A TAKETRAY_RELEASE_CHECK_ONLY left in the shell would let
+# Gradle sign with the debug key, so it never reaches Flutter.
+rm -f "$BUNDLE"
+(cd app && env -u TAKETRAY_RELEASE_CHECK_ONLY "$FLUTTER" build appbundle --release)
+
+if [ ! -f "$BUNDLE" ]; then
+  echo "The build left no bundle: $BUNDLE (.aab) not found." >&2
+  exit 1
+fi
+
+# 4. Not signed with the debug key. keytool failing (an unsigned bundle) is a
+# failure too.
+if ! certificate="$("$KEYTOOL" -printcert -jarfile "$BUNDLE")"; then
+  echo "keytool could not read the signing certificate of $BUNDLE; the bundle may be unsigned." >&2
+  exit 1
+fi
+if grep -qF -- "CN=Android Debug" <<<"$certificate"; then
+  echo "$BUNDLE is signed with the debug key (CN=Android Debug). Play would refuse it, and TakeTray never signs a release that way (D-239)." >&2
+  exit 1
+fi
+
+# 5. What to upload.
+version="$(sed -n 's/^version: *//p' app/pubspec.yaml | head -n 1)"
+if command -v shasum >/dev/null 2>&1; then
+  sha="$(shasum -a 256 "$BUNDLE" | cut -d' ' -f1)"
+else
+  sha="$(sha256sum "$BUNDLE" | cut -d' ' -f1)"
+fi
+echo "Version: ${version%%+*} (code ${version##*+})"
+echo "Bundle: $BUNDLE"
+echo "SHA-256: $sha"

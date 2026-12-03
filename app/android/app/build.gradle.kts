@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing (D-239). The owner's upload key is described by
+// app/android/key.properties (git-ignored, with the keystore outside the
+// repository): storeFile, storePassword, keyAlias, keyPassword. See
+// docs/dev-setup.md, "Release signing and uploads".
+val keyPropertiesFile = rootProject.file("key.properties")
+val hasUploadKey = keyPropertiesFile.isFile
+val uploadKeyProperties = Properties().apply {
+    if (hasUploadKey) keyPropertiesFile.inputStream().use { load(it) }
+}
+// Only tool/check_release_permissions sets this: it builds a release to read
+// its manifest and dex, which no one installs, and has no upload key.
+val releaseCheckOnly = System.getenv("TAKETRAY_RELEASE_CHECK_ONLY") == "1"
+val uploadKeyFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
 
 android {
     namespace = "app.taketray"
@@ -47,6 +63,20 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            // A missing field is reported when a release is built (below), by
+            // name; configuring leniently keeps debug builds and
+            // tool/test_android working with a half-written file.
+            create("upload") {
+                uploadKeyProperties.getProperty("storeFile")?.let { storeFile = rootProject.file(it) }
+                storePassword = uploadKeyProperties.getProperty("storePassword")
+                keyAlias = uploadKeyProperties.getProperty("keyAlias")
+                keyPassword = uploadKeyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Debug builds (flutter run, Patrol) are a second app, so Patrol's
@@ -55,10 +85,42 @@ android {
             manifestPlaceholders["appLabel"] = "TakeTray Dev"
         }
         release {
-            // Note: signed with the debug keys for now, so `flutter run --release`
-            // and tool/check_release_permissions work. Real release signing is
-            // phase 11 (keystore and key.properties are never committed).
-            signingConfig = signingConfigs.getByName("debug")
+            // The upload key signs a release. Without it, only the release
+            // permission check signs with the debug key; any other release
+            // build fails first (preReleaseBuild, below). Debug and TakeTray
+            // Dev keep the debug key (D-239).
+            signingConfig = when {
+                hasUploadKey -> signingConfigs.getByName("upload")
+                releaseCheckOnly -> signingConfigs.getByName("debug")
+                else -> null
+            }
+        }
+    }
+}
+
+// Every release APK and bundle task (package*Release, bundle*Release,
+// sign*Release and AGP's signReleaseBundle) depends on preReleaseBuild, so the
+// rule runs there, first, and never at configuration time: debug builds,
+// tool/test_android and Patrol need no upload key (D-239, pre-flight F15).
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        if (hasUploadKey) {
+            val missing = uploadKeyFields.filter { uploadKeyProperties.getProperty(it).isNullOrBlank() }
+            if (missing.isNotEmpty()) {
+                throw GradleException(
+                    "app/android/key.properties is missing: ${missing.joinToString(", ")}. " +
+                        "It needs storeFile, storePassword, keyAlias and keyPassword; " +
+                        "see docs/dev-setup.md, \"Release signing and uploads\"."
+                )
+            }
+        } else if (releaseCheckOnly) {
+            println("Release signed with the debug key for tool/check_release_permissions only (D-239)")
+        } else {
+            throw GradleException(
+                "Release signing needs app/android/key.properties (storeFile, storePassword, keyAlias, keyPassword); " +
+                    "see docs/dev-setup.md, \"Release signing and uploads\". " +
+                    "TakeTray never signs a release with the debug key (D-239)."
+            )
         }
     }
 }
