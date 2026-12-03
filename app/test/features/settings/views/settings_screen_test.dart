@@ -1177,10 +1177,13 @@ void main() {
         expect(subtitleOf(tester, 'Export and import'), 'No backup yet');
       });
 
+      // Local noon: the row names the date in the phone's own zone, so a
+      // UTC noon would read the next day in the far east (the tests must pass
+      // in any time zone).
       for (final (time, text) in [
-        (DateTime.utc(2026, 11, 12, 12), 'Last backup: Nov 12'),
-        (DateTime.utc(2026, 1, 3, 12), 'Last backup: Jan 3'),
-        (DateTime.utc(2025, 3, 5, 12), 'Last backup: Mar 5, 2025'),
+        (DateTime(2026, 11, 12, 12), 'Last backup: Nov 12'),
+        (DateTime(2026, 1, 3, 12), 'Last backup: Jan 3'),
+        (DateTime(2025, 3, 5, 12), 'Last backup: Mar 5, 2025'),
       ]) {
         testWidgets('a backup on $time reads "$text"', (tester) async {
           await pumpFull(tester, lastExport: () async => time);
@@ -1225,8 +1228,7 @@ void main() {
         var exported = false;
         await pumpFull(
           tester,
-          lastExport: () async =>
-              exported ? DateTime.utc(2026, 11, 14, 12) : null,
+          lastExport: () async => exported ? DateTime(2026, 11, 14, 12) : null,
         );
         expect(subtitleOf(tester, 'Export and import'), 'No backup yet');
 

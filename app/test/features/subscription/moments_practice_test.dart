@@ -20,7 +20,8 @@ void main() {
   String realPath(PracticeHarness p) =>
       p.real.read(appRouterProvider).state.uri.path;
 
-  testApp("a practice run's sessions never bring the sheet", (tester) async {
+  testApp("a practice run's own moments count no session, and the person's "
+      'stay as they were', (tester) async {
     final p = await PracticeHarness.pump(tester);
     expect(await p.start(tester), isTrue);
 

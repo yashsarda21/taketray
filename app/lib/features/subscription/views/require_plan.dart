@@ -51,13 +51,19 @@ final Expando<bool> _sheetOpen = Expando('the locked sheet is open');
 /// - **A payer is never locked before Play answers (F17):** a locked
 ///   entitlement that Play has not confirmed this session waits for Play's
 ///   first answer, at most `firstCheckLimit`, and is decided again.
-/// - **A broken read unlocks:** if the entitlement cannot be read, the
-///   action runs (logged by type). A broken read must never lock a payer.
+/// - **A broken read unlocks:** if the entitlement cannot be read (the
+///   container of a context that is gone, a read that fails, or a first
+///   read that has not answered within `firstCheckLimit`), the action runs
+///   (logged by type). A broken read must never lock a payer.
 Future<bool> requirePlan(BuildContext context, LockContext lock) async {
-  final container = ProviderScope.containerOf(context, listen: false);
+  final ProviderContainer container;
   Entitlement entitlement;
   try {
-    entitlement = await container.read(entitlementControllerProvider.future);
+    container = ProviderScope.containerOf(context, listen: false);
+    // Bounded like the wait for Play below: a read that hangs is a broken one.
+    entitlement = await container
+        .read(entitlementControllerProvider.future)
+        .timeout(firstCheckLimit);
     if (!entitlement.unlocks && !entitlement.confirmed) {
       _log.info('Locked before Play answered: waiting for it (${lock.name})');
       entitlement = await container

@@ -167,6 +167,19 @@ Future<void> moveFreeWeek(
   await container.read(entitlementControllerProvider.notifier).check();
 }
 
+/// The app forgets its plan, as on a phone that never had one (T15 M2): the
+/// last known plan and "a purchase was seen" are removed from the phone state
+/// (debug only), and the entitlement controller, which holds them in memory,
+/// is built again from that. The week and the moments are not touched: they
+/// have [moveFreeWeek] and [clearFreeWeekMoments]. Without it a flow that ended
+/// with a plan would read the next "ended" week as "lapsed" (no Plans once).
+Future<void> clearKnownPlan(PatrolIntegrationTester $) async {
+  final container = _containerOf($);
+  await container.read(phoneStateRepositoryProvider).debugClearPlan();
+  container.invalidate(entitlementControllerProvider);
+  await container.read(entitlementControllerProvider.future);
+}
+
 /// Both once-only moments (the free-week sheet and Plans at the end) read
 /// "not shown yet" again, in the stored flags and in the app's memory (the
 /// same as the Settings group's row of that name).

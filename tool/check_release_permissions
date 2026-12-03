@@ -5,13 +5,13 @@
 # and foreground services, D-105), Google backup off (D-64), exactly the media
 # permissions TakeTray needs (D-68) and the two background ones (D-101), and no
 # other permission at all (an allow-list of every <uses-permission>, which holds
-# Play Billing's com.android.vending.BILLING, D-226). It
-# also checks that the on-device test code (the debug-only test media channel,
-# D-77, and the background test hooks) is not in the release dex. Slow (full release build), so
-# it is not part of tool/check; run it at the end of every phase. It also fails
-# while the Play licence key is still the placeholder, unless
-# TAKETRAY_ALLOW_PLACEHOLDER_KEY=1 (D-239). Steps are
-# documented in docs/flow.md ("Release permission check").
+# Play Billing's com.android.vending.BILLING, D-226). It also checks that the
+# on-device test code (the debug-only test media channel, D-77, and the
+# background test hooks) is not in the release dex. Slow (full release build),
+# so it is not part of tool/check; run it at the end of every phase. It also
+# fails while the Play licence key is still the placeholder, unless
+# TAKETRAY_ALLOW_PLACEHOLDER_KEY=1 (D-239). Steps are documented in
+# docs/flow.md ("Release permission check").
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

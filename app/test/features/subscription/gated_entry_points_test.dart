@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/clips_repository.dart';
@@ -9,6 +11,7 @@ import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/models/reel.dart';
+import 'package:taketray/domain/rules/free_week.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
 import 'package:taketray/features/reels/views/reels_screen.dart';
@@ -39,6 +42,26 @@ class _DbToTag extends ToTagController {
   @override
   Stream<List<Clip>> build() =>
       ref.watch(clipsRepositoryProvider).watchInbox(InboxState.pending);
+}
+
+/// An entitlement that locks and whose state cannot be read after the gate
+/// has decided (the log line of the locked sheet reads it): something throws
+/// out of `requirePlan` after its own try (T10 M1).
+class _StateThrows extends Entitlement {
+  _StateThrows()
+    : super(
+        state: PlanState.ended,
+        product: null,
+        freeWeek: FreeWeek(DateTime.utc(2026, 10)),
+        seenAt: DateTime.utc(2026, 10, 9),
+        confirmed: true,
+      );
+
+  @override
+  PlanState get state => throw StateError('the plan state is unreadable');
+
+  @override
+  bool get unlocks => false;
 }
 
 /// Every entry point R15-13 names asks `requirePlan` first, and with the
@@ -164,6 +187,58 @@ void main() {
       expect(await pendingIds(tester), ids);
       expect(await skippedIds(tester), isEmpty);
     }
+
+    testApp(
+      'a throw out of the gate frees To tag: the next Tag scene tap opens '
+      'the locked sheet (T10 M1)',
+      (tester) async {
+        await waiting(tester);
+        await newReel(tester, 'London Food');
+        final container = await pumpScreen(
+          tester,
+          const ToTagScreen(),
+          overrides: [
+            ...h.appOverrides,
+            toTagControllerProvider.overrideWith(_DbToTag.new),
+            toTagTimesProvider.overrideWith(
+              (ref) async => const <int, ClipLocalTime>{},
+            ),
+            mediaAccessControllerProvider.overrideWith(
+              () => FakeAccess(MediaAccessLevel.full),
+            ),
+          ],
+          entitlement: _StateThrows(),
+          settle: false,
+        );
+        await settleApp(tester);
+
+        // The throw ends the tap's own future: it is caught here, as the
+        // zone's uncaught error would be.
+        final thrown = <Object>[];
+        await runZonedGuarded(() async {
+          await tester.tap(find.widgetWithText(TtButton, 'Tag scene').first);
+          await settleApp(tester);
+        }, (error, _) => thrown.add(error));
+
+        // The throw reached the tap (and nothing else happened).
+        expect(thrown, [isA<StateError>()]);
+        expectNoLock();
+        await expectNothingMoved(tester);
+
+        // The state reads again: the person taps again, and the screen is not
+        // stuck busy.
+        (container.read(
+          entitlementControllerProvider.notifier,
+        ) as FixedEntitlement).become(weekEnded);
+        await tester.pump();
+        await tester.tap(find.widgetWithText(TtButton, 'Tag scene').first);
+        await settleApp(tester);
+
+        expectLocked(LockContext.tag);
+        await notNow(tester);
+        await expectNothingMoved(tester);
+      },
+    );
 
     testApp('Start tagging: tag sheet, no player', (tester) async {
       await waiting(tester);

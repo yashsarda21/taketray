@@ -130,6 +130,11 @@ void main() {
 
       final cleanUp = bodyOf(flows, 'Future<void> _cleanUp(');
       expect(cleanUp, has('resetFakePlay('), reason: 'every flow resets');
+      expect(
+        cleanUp,
+        has(r'clearKnownPlan($)'),
+        reason: 'and forgets its plan',
+      );
       expect(cleanUp, has('await step(env.media.cleanUp);'));
       expect(cleanUp, has('await step(restoreFolders);'));
       expect(cleanUp, has('Error.throwWithStackTrace(error, stack);'));
@@ -144,6 +149,14 @@ void main() {
       final scenario = bodyOf(flows, 'Future<void> _scenario(');
       expect(scenario, has('resetFakePlay('));
       expect(scenario, has('clearFreeWeekMoments('));
+      // The last known plan and "a purchase was seen" too (T15 M2): a flow
+      // that left either behind must not turn a later "ended" into "lapsed".
+      expect(scenario, has(r'clearKnownPlan($)'));
+      expect(
+        at(scenario, r'clearKnownPlan($)'),
+        lessThan(at(scenario, r'moveFreeWeek($, ago: Duration.zero)')),
+        reason: 'the week is worked out from the cleared plan',
+      );
       expect(scenario, has(r'moveFreeWeek($, ago: Duration.zero)'));
       expect(
         at(scenario, r'moveFreeWeek($, ago: Duration.zero)'),
@@ -313,6 +326,19 @@ void main() {
       expect(move, has('now.subtract(ago)'));
     });
 
+    test("clearKnownPlan clears the stored plan through the app's own "
+        'container and makes the controller read it again (T15 M2)', () {
+      final clear = bodyOf(billing, 'Future<void> clearKnownPlan(');
+      expect(clear, has('debugClearPlan()'));
+      expect(clear, has('invalidate(entitlementControllerProvider)'));
+      expect(
+        at(clear, 'debugClearPlan()'),
+        lessThan(at(clear, 'invalidate(entitlementControllerProvider)')),
+        reason: 'the rows go first, then the controller reads them again',
+      );
+      expect(clear, has('entitlementControllerProvider.future'));
+    });
+
     test('setFakePlay asks Play again unless told not to', () {
       final set = bodyOf(billing, 'Future<void> setFakePlay(');
       expect(set, has('bool askPlay = true'));
@@ -328,6 +354,24 @@ void main() {
     test("OwnText has the free-week notification's title", () {
       expect(ownTexts, has('factory OwnText.freeWeek()'));
       expect(ownTexts, has("'Your free week ends tomorrow'"));
+    });
+
+    test('simulateResume pumps no frame while the state is paused, as the '
+        'editor round trip does (T15 M1)', () {
+      final resume = bodyOf(lifecycle, 'Future<void> simulateResume(');
+      final paused = at(resume, 'AppLifecycleState.paused');
+      final resumed = at(resume, 'AppLifecycleState.resumed');
+      final between = resume.substring(
+        resume.indexOf('AppLifecycleState.paused'),
+        resume.lastIndexOf('AppLifecycleState.hidden'),
+      );
+      expect(paused, lessThan(resumed));
+      expect(
+        between,
+        isNot(contains('pump(')),
+        reason: 'a paused app draws nothing',
+      );
+      expect(between, has('Future<void>.delayed('));
     });
 
     test('lifecycle.dart has simulateResume, which ends on resumed', () {

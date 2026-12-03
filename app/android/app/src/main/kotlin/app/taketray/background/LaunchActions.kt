@@ -15,9 +15,10 @@ import kotlinx.coroutines.launch
  * Flutter's own deep linking is off, because MainActivity is exported for the
  * launcher and any app could otherwise open any route (D-101). Instead a
  * notification's intent carries [EXTRA_OPEN] with one of five allow-listed
- * values (`plans`, Phase 15, D-238, is the free week reminder's), and `doneEditing` and `openReel` (the share screen's Open reel,
- * D-165) also [EXTRA_REEL_ID], the reel they are for: the only payload there
- * is, checked here and again by Dart. Anything else is ignored.
+ * values (`plans`, Phase 15, D-238, is the free week reminder's). `doneEditing`
+ * and `openReel` (the share screen's Open reel, D-165) also carry
+ * [EXTRA_REEL_ID], the reel they are for: the only payload there is, checked
+ * here and again by Dart. Anything else is ignored.
  */
 object LaunchActions {
     const val EXTRA_OPEN = "app.taketray.extra.OPEN"

@@ -310,14 +310,6 @@ void main() {
       expect(tester.takeException(), isNull);
       final card = tester.getRect(find.byType(TtPlanCard));
       expect(card.width, 360);
-      for (final t in tester.widgetList<RichText>(
-        find.descendant(
-          of: find.byType(TtPlanCard),
-          matching: find.byType(RichText),
-        ),
-      )) {
-        expect(t, isNotNull);
-      }
       for (final element
           in find
               .descendant(
@@ -415,6 +407,12 @@ void main() {
         10,
       );
       // The two cards are radios of one mutually exclusive group, one checked.
+      final first = _data(tester, cards.at(0));
+      final second = _data(tester, cards.at(1));
+      expect(first.flagsCollection.isChecked, ui.CheckedState.isTrue);
+      expect(second.flagsCollection.isChecked, ui.CheckedState.isFalse);
+      expect(first.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
+      expect(second.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
       expect(tester.takeException(), isNull);
       semantics.dispose();
     });

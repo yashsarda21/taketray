@@ -648,6 +648,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('at 1x the label has no padding of its own: the button keeps '
+        'its prototype height', (tester) async {
+      await tester.pumpWidget(ttTestApp(button(wrapLabel: true)));
+      expect(
+        tester.getSize(find.byType(TtButton)).height,
+        TtMetrics.buttonMinHeightLarge,
+      );
+    });
+
     testWidgets('never cut at any text size: the button grows instead', (
       tester,
     ) async {
@@ -665,6 +674,70 @@ void main() {
         expect(text.bottom, lessThanOrEqualTo(box.bottom), reason: '${scale}x');
         expect(text.top, greaterThanOrEqualTo(box.top), reason: '${scale}x');
         expect(tester.takeException(), isNull, reason: '${scale}x');
+      }
+    });
+
+    testWidgets("a wrapped label keeps its own distance from the pill's top "
+        'and bottom, and every line lies inside the curved ends', (
+      tester,
+    ) async {
+      // Plans' Subscribe at 2x text is three lines of a 328 dp pill
+      // (D-234): without vertical padding the first and last lines touch
+      // the stadium's curved ends.
+      for (final scale in const [1.5, 2.0, 3.0]) {
+        await tester.pumpWidget(
+          ttTestApp(button(wrapLabel: true), textScale: scale),
+        );
+        final box = tester.getRect(find.byType(TtButton));
+        final text = tester.getRect(find.text(label));
+        const pad = TtMetrics.buttonWrapLabelPaddingVertical;
+        expect(
+          text.top - box.top,
+          greaterThanOrEqualTo(pad),
+          reason: '${scale}x',
+        );
+        expect(
+          box.bottom - text.bottom,
+          greaterThanOrEqualTo(pad),
+          reason: '${scale}x',
+        );
+
+        // Every line's four corners are inside the stadium: the straight
+        // middle, or the half circle at an end (radius = half the height).
+        // Past 2x the pill is taller than it is wide and is no stadium.
+        if (scale > 2) continue;
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text(label),
+        );
+        final origin = paragraph.localToGlobal(Offset.zero);
+        final radius = box.height / 2;
+        final lines = paragraph
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: label.length),
+            )
+            .map((b) => b.toRect().shift(origin));
+        expect(lines.length, greaterThanOrEqualTo(2), reason: '${scale}x');
+        for (final line in lines) {
+          for (final corner in [
+            line.topLeft,
+            line.topRight,
+            line.bottomLeft,
+            line.bottomRight,
+          ]) {
+            final centreX = corner.dx < box.center.dx
+                ? box.left + radius
+                : box.right - radius;
+            final inCap =
+                corner.dx < box.left + radius || corner.dx > box.right - radius;
+            if (!inCap) continue;
+            final distance = (corner - Offset(centreX, box.center.dy)).distance;
+            expect(
+              distance,
+              lessThan(radius),
+              reason: '${scale}x: a corner of a line lies outside the curve',
+            );
+          }
+        }
       }
     });
 

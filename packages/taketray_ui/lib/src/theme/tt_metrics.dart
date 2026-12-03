@@ -94,6 +94,13 @@ abstract final class TtMetrics {
   // (not in the prototype: .btn is one line; added for 2x text, D-48)
   static const double buttonDialogMaxLines = 2;
 
+  /// Space above and below the lines of a `wrapLabel` button's label from a
+  /// text scale of [largeTextScale], so a label of three lines at 2x text
+  /// keeps off the pill's curved ends.
+  // (not in the prototype: .btn is one line and the prototype has no text
+  // scaling; added for Plans' Subscribe at 2x text, D-234)
+  static const double buttonWrapLabelPaddingVertical = 12;
+
   /// Horizontal padding inside a ghost button (on video).
   // proto.css: .qrow .btn.ghost { padding: 0 18px }
   static const double buttonPaddingHorizontalGhost = 18;

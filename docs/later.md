@@ -94,6 +94,75 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
 
 The Minors of the Phase 15 task reviews that the Minors batch before the whole-phase review does not fix are listed here, with the review they came from; each is deleted when it is done.
 
+- **Already listed above (Phase 15 section, not repeated):** the share screen's New reel stays open after the free week (R15-13), a plan bought outside the app while it is closed can still let the reminder post once (R15-28), and the move to Play Billing Library 9.x (Phase 11 section).
+- **T2 (`plan.dart`, `entitlement.dart`, `entitlement_test.dart`).**
+  - `Entitlement`, `PlayPurchase` and `LastKnownPlan` have no `==` and `hashCode` (`FreeWeek` has); Riverpod re-notifies on an equal recomputation. Harmless today (the controller emits only on change it detects); add value equality if a listener ever shows a redundant rebuild.
+  - A last known `pending` whose `checkedAt` is later than `seenAt` (a negative age) counts as inside the window. Only reachable if a write stores `checkedAt` ahead of `latestSeenAt`, which the controller does not; guard with `age >= Duration.zero` when that part is next touched.
+  - No test gives `daysLeft` or `dayOf` a week start later than `seenAt` (the clamps are documented and harmless).
+- **T3 (`phone_state_repository.dart` and its test).**
+  - `none of the six keys is exported` repeats `backup_service_test.dart`'s `no plan key is exported`; drop one when either is next edited.
+  - `planClock()` reads its two dates in two queries, not one transaction; theoretical on one connection, free to fix if a decision ever rests on a read between a touch's two writes.
+- **T4 (`RealPlayPort.kt`, `BillingHostApiImpl.kt`, Task 18 reads them on the phone).**
+  - Two async paths have no test, because `FakePlayPort` never suspends: the host going away mid-check (`onPlayUpdate`'s `finally`) and "busy during the details lookup". A fake whose `products` or `acknowledge` waits on a `CompletableDeferred` would cover both.
+  - The `@After` log scan sees only `android.util.Log` and only the paths a test runs; the `native-error` path (a port that throws) is not exercised.
+  - `RealPlayPort.launch` does not connect first (it is not a suspend call); a buy right after a service drop could answer `error` and the person retries. If the phone shows it, make `buy` call a suspend `ensureConnected()`.
+  - A resume while a buy waits can send two full lists or acknowledge one token twice (one harmless failed-acknowledge log line); Dart treats the newest list as authoritative.
+  - `connected()` and `showInAppMessages` have no timeout; Play always answers or disconnects, but a hung connection would keep a coroutine alive in the process-wide scope.
+  - `ProductDetails.toPlay()` cannot be built in a test (no public constructor), so it is proved on the phone only (Task 18).
+  - `enablePendingPurchases(...enableOneTimeProducts())` also enables pending one-time products that the app never sells; the Billing Library 8 builder asks for it.
+- **T5 (`entitlement_controller.dart`).**
+  - The controller imports `practice_run.dart`, and `practice_scope.dart` imports the controller (an import cycle Dart allows; a subscription view model depends on a practice-guide one). Breaking it needs `PracticeRunner` split from its generated file or a one-flag seam provider: churn, so it waits until one of them is touched anyway.
+  - `_record` skips `recordPlanCheck` when the plan equals the stored one, `checkedAt` included; with the real clock `checkedAt` always differs, so only tests with a fixed clock see the skip. D-230 names it.
+  - A purchase seen during a practice run is persisted only when the run's end check gets an ok answer; with Play unreachable then, `markPurchaseSeen` waits for the next ok answer (the last known plan still stands in, so nobody is locked).
+  - `afterFirstCheck` completes only when the first check's whole loop is done, extra passes included, so a resume during the first check can hold a gate for the full 3 s; completing after the first pass would be tighter.
+  - The file is about 400 lines (check loop, timer, practice deferral, first-check gate, practice subclass); move the check loop into its own helper the next time it grows.
+- **T6 (debug code, `check_release_permissions`).**
+  - `FORBIDDEN_SNAPSHOT_STRINGS` guards `libapp.so` with two literals; a renamed channel or label would leave a stale literal passing. Also forbid the class names `DebugBillingGroup` and `DebugBillingSwitches`, or add a Dart test that the channel constant and label equal the script's strings.
+  - `debugSetFreeWeek`, `debugClearMoments`, `debugClearPlan` (`phone_state_repository.dart`) and `debugEndsTomorrowAgo`, `debugEndedAgo` (`free_week.dart`) are in shipped library code, not under `kDebugMode`; unused, they are tree-shaken, but a future release caller would not be caught by the release proof.
+  - The Settings group's Free week rows also call `_reload()` (re-read the fake) though they never touch it: one extra channel call.
+- **T7 (`packages/taketray_ui`).**
+  - The widgetbook plan card's `semanticsLabel` is only "Yearly" or "Monthly"; use the handoff's full wording at least for the yearly offer card.
+  - A busy `TtButton` changes its label on its own node but announces nothing as a live region (as the prototype); confirm on TalkBack in Task 18 that "Opening Google Play" is said without a re-focus.
+  - `TtDayBar`'s `day.clamp(0, of)` would throw for `of < 0`; only the default 7 is used.
+- **T8 (`legal_claims_test.dart`).**
+  - "No ads or analytics" is pinned to `pubspec.yaml` only, not to the Gradle dependencies; add a check of `build.gradle.kts` `implementation(` lines against a short list.
+  - The `kinds` regex over the hard-coded `allowed` list is a tautology (the real guard is the equality with the pubspec); the backup-rule count `% domains.length == 0` is not per `<cloud-backup>` / `<device-transfer>` block; the price rule catches symbols and a code before digits only ("99 rupees" would pass).
+  - "Never sees your payment details" pins the Dart side only (the sentence is true: Kotlin sees a purchase token and signed JSON, never card data); one comment line in the test would say so. The page's "only whether you have a plan, which one and whether it renews" is the design's wording, while the bridge also carries `pending`, the purchase time and prices; tell the owner when the legal wording is decided.
+- **T9 (`plans_controller.dart`, Plans goldens).**
+  - `subscribe()` on `ITEM_ALREADY_OWNED`: when Play's second answer holds only a pending purchase, the entitlement turns `pending` (callout shows) while the outcome is `Failed` ("Couldn't finish ... You weren't charged" shows too), two contradictory notices. Returning `Pending` for an owned list of only pending purchases is the better reading of R15-22; add a test either way.
+  - `_outcomeOf` falls back to `bought.first` when the purchased one is of another product, so the dialog could name one plan with the other's terms; Play should not do this, but drop the fallback or build the terms from the purchase's own product.
+  - A buy that completes after Plans was closed unlocks silently (no dialog or snack, R15-11 covers only a pending payment): a design gap for the owner.
+  - Reopening Plans while a closed Plans' buy still waits makes a fresh controller in `ready`, so a second `buy` can start (Play answers busy or already owned); the in-flight flag lives on the controller, not on the entitlement or bridge.
+  - `perMonth` rounds to a whole unit (R15-8); for currencies with small units ($11.99 a year) "About $1 a month" understates it, so look before launching in other markets. `Money.toString()` prints the micros while its comment says it is never logged (nothing logs a `Money` today).
+  - `plans_2x` and `plans_ended_2x` show the first screen only (`plans_foot_2x`, scrolled to the bottom, shows the bar and Subscribe); in the error state the skeletons look like a perpetual load, and there is no widgetbook knob for `wrapLabel`.
+- **T10 (`require_plan.dart`, locked sheet).**
+  - A person with an unconfirmed locked entitlement waits up to 3 s with no feedback (the tap just seems dead): as specified (F17); look at it on the S24 in Task 18.
+  - In the tag player a locked chip tap plays the light haptic before the sheet opens; fix only if a hand check finds it odd.
+  - `PlansFreeNote` (`free_note.dart`) is now shared by the locked sheet and could be named for both; `require_plan.dart` and `locked_sheet.dart` import each other (`LockContext` lives in the first); a small `lock_context.dart` would remove the cycle.
+  - `.pl-free { margin: 2px 0 0 }` is not applied in the locked sheet (Plans applies it through `plansFreeMarginTop`): the sheet's note sits 2 dp higher than the prototype.
+  - No test taps See plans from a locked sheet opened over another sheet (the picker's New reel row); the router pushes Plans on top, so it should be right.
+- **T11 (`subscription_group.dart`, `subscription_screen_test.dart`).**
+  - The subscription goldens and date tests assume a zone from UTC to about UTC+10: under `TZ=Pacific/Auckland` the moments goldens (`week_sheet_*`, `read_only_to_tag_*`) fail, and under `Pacific/Kiritimati` (UTC+14) the Plans, Subscription and moments goldens and two Subscription page tests do, because their clocks are 10:00 UTC. The owner's machine and CI (UTC) are fine; pin the test zone or build the clocks in local time if a far-east contributor appears. (The pre-existing Last backup tests were fixed in the batch.)
+  - The Settings page reads a pending payment with no product as "monthly" (`subs.js` says yearly); unreachable, since Play names the product for a pending payment.
+  - A wrapped button label ("Manage in Google Play" at 2x) is centred, where `.pl-acts .btn` is left-aligned: `TtButton`'s own behaviour.
+  - Five of the page's tests had only a compile-level red recorded (process).
+- **T12 (free-week moments).**
+  - TakeTray Dev's "show again" row brings the sheet back at the next tab root with no new tagging session (`_taggedEnded` survives the invalidate). A debug convenience: reset `_taggedEnded` in that path.
+  - **Someone who stays offline for good** (or is not yet confirmed by Play) sees no Read-only banner on Reels or To tag (R15-27), and a payer in their first week can see the free-week sheet before Play answers. The locked sheet still explains the lock. Owner's call.
+  - `subscription_moments_host.dart` re-arms its `_check` every frame while no navigator exists, unbounded; wait for the router's next notification or retry a few times.
+  - `afterCheck`'s `limit` timeout branch has no test; `PracticeMoments` and `FixedMoments` copy the moments' state by hand while `MomentFlags._with` is private (a `copyWith` would remove it).
+- **T13 (`Arming.kt`, `ReminderScheduler.kt`).**
+  - No test shows the free week part still arms when an earlier `ReminderArming` part throws (a throwing `Notifier` or evening part), or that `ReminderArming` (not only `armFreeWeek`) cancels notification 4 on a null mirror. The nest of `finally` blocks is four deep and would read better as a list of parts run through the `Arming.of` loop.
+  - A posted reminder leaves the shade only on a later app write or its tap; a person who never opens the app keeps "ends tomorrow" after the week has ended. `setTimeoutAfter(end - now)` on the notification would expire it.
+- **T14 (release signing).**
+  - A `pubspec.yaml` version without `+N` prints "code 1.0.0" in `tool/build_release_bundle`; the pubspec always has one.
+  - `tool/check_release_permissions` has no automated test of its own (the licence key half could be split out and tested with no build); Task 17's proof is the planned check.
+  - `flutter build appbundle --profile` would be debug-signed (Flutter's `profile` is `initWith(debug)`); never uploaded, and the rule says Debug and Dev only. The `doFirst` closure is not configuration-cache safe; the project does not use that cache.
+- **T15 (Patrol, written with no device).**
+  - The notification's **See plans** button (its own `PendingIntent`, `REQUEST_FREE_WEEK_PLANS`) is never exercised on the phone, and there is no debug `pressFreeWeekPlans` like `pressStillTurnOff`; a Task 18 hand check, or add the hook.
+  - `waitForShade(since: Stopwatch()..start())` makes a throwaway stopwatch.
+  - `subscription_source_test.dart` asserts on source text (ordering through whitespace-squashed substrings, function ends at `\n}\n`); renamed helpers or reformatted bodies will break it, and `subscription_test.dart` repeats the per-file `_scenario` and `_cleanUp` shape of `tagging_test.dart` (the project's pattern).
+
 ## Phase 14 (practice guide)
 
 - **A notification tap during the guide waits until the guide ends** (R14-2, D-219). While a practice run lasts, the app shows the practice router, and the real router and container stay alive underneath. A notification tap (the To tag reminder, the new-clips notice) goes to the real router and shows only when the guide ends, whether it ends by Skip, Leave or Finish (Finish goes to the real Home only when nothing moved the real router meanwhile); so does a finished copy job's result screen. The guide is not interrupted, and nothing is lost. If the owner finds that a tap which seems to do nothing is confusing (a person who taps a notification mid-guide and sees no change), choose one of: say so with a quiet line in the note ("Finish the guide first"), close the guide and open the screen, or drop the tap. Task 14's check shows whether it matters.

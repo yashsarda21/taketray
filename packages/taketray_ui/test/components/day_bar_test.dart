@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -118,8 +116,6 @@ void main() {
         _phone(tester);
         await tester.pumpWidget(ttTestApp(_bar(), brightness: brightness));
         await expectTtAccessible(tester);
-        // ui import keeps the semantics enums reachable for readers.
-        expect(ui.Brightness, isNotNull);
       });
     }
   });

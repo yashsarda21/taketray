@@ -901,8 +901,12 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
   Future<void> _tag(Set<int> ids) async {
     if (_busy || ids.isEmpty) return;
     _busy = true;
-    final allowed = await requirePlan(context, LockContext.tag);
-    _busy = false;
+    final bool allowed;
+    try {
+      allowed = await requirePlan(context, LockContext.tag);
+    } finally {
+      _busy = false;
+    }
     if (!allowed || !mounted) return;
     final l10n = AppLocalizations.of(context);
     final snacks = ReelSnacks.of(context);

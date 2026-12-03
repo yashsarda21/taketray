@@ -469,6 +469,19 @@ class PhoneStateRepository {
     _log.info('Cleared the once-only moments (debug)');
   }
 
+  /// **TakeTray Dev's Patrol support only** (T15 M2): the last known plan and
+  /// "a purchase was seen" are removed, so a flow starts from a phone that has
+  /// never had a plan. The week's dates, the two once-only moments and every
+  /// other key stay. The running app's own memory of them is its caller's to
+  /// reset (an `entitlementControllerProvider` invalidate).
+  Future<void> debugClearPlan() async {
+    await (_db.delete(_db.settings)..where(
+          (s) => s.key.isIn(const [lastKnownPlanKey, purchaseEverSeenKey]),
+        ))
+        .go();
+    _log.info('Cleared the last known plan (debug)');
+  }
+
   /// The plan Google Play last confirmed and when (D-228), or null when none
   /// is stored or the value cannot be read (not JSON, an unknown state or
   /// product, a time that is not a time; only the key's name is logged).
@@ -523,7 +536,8 @@ class PhoneStateRepository {
           ),
         );
     _log.info(
-      'Recorded a plan check: ${plan.state.name}, ${plan.product?.name}',
+      'Recorded a plan check: ${plan.state.name}, '
+      '${plan.product?.name ?? 'none'}',
     );
   }
 

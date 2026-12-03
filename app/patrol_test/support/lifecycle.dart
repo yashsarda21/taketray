@@ -102,9 +102,11 @@ Future<void> simulateEditorRoundTrip(
 /// real round trip through the launcher, which would put another app in
 /// front on the phone.
 ///
-/// Frames are pumped between the two halves (the app is in front while the
-/// first one is sent), and one more after the last, so what the resume
-/// started is drawn; the caller waits for what it expects its own way.
+/// No frame is pumped while the state is paused, as in
+/// [simulateEditorRoundTrip] (a paused app draws nothing, and a live-binding
+/// `pump` with frames off can wait for one): the time away is a plain delay.
+/// One frame is pumped after the last message, so what the resume started is
+/// drawn; the caller waits for what it expects its own way.
 Future<void> simulateResume(PatrolIntegrationTester $) async {
   await restoreResumedLifecycle($);
   Future<void> send(AppLifecycleState state) =>
@@ -121,7 +123,7 @@ Future<void> simulateResume(PatrolIntegrationTester $) async {
   ]) {
     await send(state);
   }
-  await $.tester.pump(const Duration(milliseconds: 200));
+  await Future<void>.delayed(const Duration(milliseconds: 200));
   for (final state in const [
     AppLifecycleState.hidden,
     AppLifecycleState.inactive,

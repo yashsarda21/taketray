@@ -75,9 +75,9 @@ void main() {
   group('the Reels banner in the free week', () {
     testApp('Reels on day 6: no banner; on day 7: Your free week ends '
         'tomorrow; the end morning: ends today', (tester) async {
-      // Day 5 of 9-16 October is Tue 13? No: day 1 is Fri 9, so day 5 is
-      // Tue 13 (3 days left), day 6 is Wed 14 (2 days left), day 7 is Thu 15
-      // (1 day left) and the end morning is Fri 16 (0 days left).
+      // Day 1 is Fri 9 October, so day 5 is Tue 13 (3 days left), day 6 is
+      // Wed 14 (2 days left), day 7 is Thu 15 (1 day left) and the end
+      // morning is Fri 16 (0 days left).
       await _reelsBanner(tester, DateTime(2026, 10, 13));
       expect(_anyBanner, findsNothing, reason: 'day 5, 3 days left');
 

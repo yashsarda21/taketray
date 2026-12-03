@@ -22,6 +22,19 @@ import '../../support/test_app.dart';
 import '../../support/vm_harness.dart';
 import '../practice_guide/practice_support.dart';
 
+/// A phone state whose plan clock cannot be touched, with a message that must
+/// never reach the log.
+class _ClockFails extends PhoneStateRepository {
+  // The base class's fields are private, so its names are not ours to match.
+  // ignore: matching_super_parameters
+  _ClockFails(super.db, super.clock);
+
+  @override
+  Future<({DateTime startedAt, DateTime latestSeenAt})> touchPlanClock(
+    DateTime now,
+  ) async => throw StateError('secret-detail');
+}
+
 /// Friday 9 October 2026, 10:00 UTC: the harness's "now".
 final DateTime _t0 = DateTime.utc(2026, 10, 9, 10);
 
@@ -135,10 +148,11 @@ void main() {
     );
   });
 
-  test('start-up before Play answers renders unlocked for a payer, and no '
-      'locked sheet can open', () async {
+  test('start-up before Play answers renders unlocked for a payer, '
+      'unconfirmed', () async {
     // The week ended long ago; Play last said active a month ago; Play has
-    // not answered this session (F21: the gate itself is Task 10's).
+    // not answered this session. (That no locked sheet can open is the
+    // gate's own test, Task 10: require_plan_test.dart.)
     await weekStarted(const Duration(days: 60));
     await phone().recordPlanCheck(
       LastKnownPlan(
@@ -158,6 +172,107 @@ void main() {
     expect(first.unlocks, isTrue);
     expect(first.weekOver, isFalse);
     h.billing.release();
+  });
+
+  test("Play's bridge throws: the check never throws, the last known plan "
+      'stays, and only the error type is logged', () async {
+    final records = _record();
+    await weekStarted(const Duration(days: 60));
+    await phone().recordPlanCheck(
+      LastKnownPlan(
+        state: PlanState.active,
+        product: PlanProduct.yearly,
+        checkedAt: _t0.subtract(const Duration(days: 30)),
+      ),
+    );
+    h.billing.purchasesError = StateError('secret-detail');
+
+    final first = await built();
+    await _settle();
+    await notifier().check();
+
+    final now = current();
+    expect(first.state, PlanState.active);
+    expect(now.state, PlanState.active);
+    expect(now.confirmed, isFalse, reason: 'Play never answered');
+    expect(now.unlocks, isTrue, reason: 'a failing Play never locks a payer');
+    final lines = [
+      for (final r in records)
+        if (r.loggerName == 'entitlement') r.message,
+    ];
+    expect(
+      lines.any((l) => l.contains('Asking Play failed: StateError')),
+      isTrue,
+      reason: '$lines',
+    );
+    expect(
+      lines.any((l) => l.contains('Play answered error')),
+      isTrue,
+      reason: '$lines',
+    );
+    for (final r in records) {
+      expect(r.message, isNot(contains('secret-detail')));
+      expect(r.error, isNull);
+    }
+  });
+
+  test('the plan clock cannot be touched: a payer keeps the plan, and '
+      'only the error type is logged', () async {
+    final records = _record();
+    h.billing.owned = [_bought(PlanProduct.monthly)];
+    final broken = ProviderContainer.test(
+      overrides: [
+        ...h.overrides,
+        phoneStateRepositoryProvider.overrideWithValue(
+          _ClockFails(h.media.db, h.media.clock),
+        ),
+      ],
+    );
+
+    await broken.read(entitlementControllerProvider.future);
+    await _settle();
+
+    final payer = broken.read(entitlementControllerProvider).requireValue;
+    expect(payer.state, PlanState.active);
+    expect(payer.unlocks, isTrue);
+    expect(payer.confirmed, isTrue);
+    final lines = [
+      for (final r in records)
+        if (r.loggerName == 'entitlement') r.message,
+    ];
+    expect(
+      lines.any(
+        (l) => l.contains('Touching the plan clock failed: StateError'),
+      ),
+      isTrue,
+      reason: '$lines',
+    );
+    for (final r in records) {
+      expect(r.message, isNot(contains('secret-detail')));
+      expect(r.error, isNull);
+    }
+  });
+
+  test('the plan clock cannot be touched and nothing is stored: the week '
+      'starts now, a non-payer is never locked by a failed read', () async {
+    final broken = ProviderContainer.test(
+      overrides: [
+        ...h.overrides,
+        phoneStateRepositoryProvider.overrideWithValue(
+          _ClockFails(h.media.db, h.media.clock),
+        ),
+      ],
+    );
+
+    final trial = await broken.read(entitlementControllerProvider.future);
+    await _settle();
+
+    final now = broken.read(entitlementControllerProvider).requireValue;
+    expect(trial.state, PlanState.trial);
+    expect(trial.unlocks, isTrue);
+    expect(trial.freeWeek.startedAt, _t0);
+    expect(now.state, PlanState.trial);
+    expect(now.unlocks, isTrue);
   });
 
   test('Play unavailable on resume keeps the last known plan', () async {

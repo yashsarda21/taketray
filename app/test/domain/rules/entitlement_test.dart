@@ -57,7 +57,7 @@ void main() {
       expect(PlanProduct.ofId(''), isNull);
     });
 
-    test('the states and the Plans origins are the handoff"s', () {
+    test("the states and the Plans origins are the handoff's", () {
       expect(PlanState.values.map((s) => s.name), [
         'trial',
         'active',

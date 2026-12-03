@@ -190,7 +190,8 @@ private fun ProductDetails.toPlay() =
             },
     )
 
-private fun Purchase.toPlay() =
+/** Play's purchase as TakeTray reads it, before any check; internal so a test can pin the state mapping (R15-5). */
+internal fun Purchase.toPlay() =
     PlayPurchase(
         productIds = products,
         purchased = purchaseState == Purchase.PurchaseState.PURCHASED,

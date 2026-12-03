@@ -2128,6 +2128,45 @@ void main() {
         expect(stored.latestSeenAt, DateTime.utc(2026, 12, 2, 9, 0, 0, 789));
       });
 
+      test('debugClearPlan removes the last known plan and "a purchase was '
+          'seen", and touches no other key (T15 M2)', () async {
+        await repo.touchPlanClock(t0);
+        await repo.recordPlanCheck(
+          LastKnownPlan(
+            state: PlanState.active,
+            product: PlanProduct.yearly,
+            checkedAt: t0,
+          ),
+        );
+        await repo.markPurchaseSeen();
+        await repo.markFreeWeekSheetShown();
+        await repo.markPlansAtEndShown();
+        await repo.markPracticeGuideOffered();
+
+        await repo.debugClearPlan();
+
+        expect(await repo.lastKnownPlan(), isNull);
+        expect(await repo.purchaseEverSeen(), isFalse);
+        // The week's dates, the two moments and the other phone state stay.
+        expect((await repo.planClock()).startedAt, t0);
+        expect((await repo.planClock()).latestSeenAt, t0);
+        expect(await repo.freeWeekSheetShown(), isTrue);
+        expect(await repo.plansAtEndShown(), isTrue);
+        expect(await repo.practiceGuideOffered(), isTrue);
+      });
+
+      test('debugClearPlan on an empty store is harmless, and a plan can be '
+          'recorded again after it', () async {
+        await repo.debugClearPlan();
+        expect(await repo.lastKnownPlan(), isNull);
+        expect(await repo.purchaseEverSeen(), isFalse);
+
+        await repo.markPurchaseSeen();
+        await repo.debugClearPlan();
+        await repo.markPurchaseSeen();
+        expect(await repo.purchaseEverSeen(), isTrue);
+      });
+
       test('debugClearMoments makes both once-only flags false and touches '
           'no other key', () async {
         await repo.markFreeWeekSheetShown();

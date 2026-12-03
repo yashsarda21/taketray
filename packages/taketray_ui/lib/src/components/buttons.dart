@@ -114,10 +114,9 @@ class TtButton extends StatelessWidget {
     final style = _style(context);
     // At large text a label wraps to a second line instead of being cut to a
     // few letters (not in the prototype, which has no text scaling).
-    final wrap =
-        wrapLabel ||
-        size == TtButtonSize.dialog ||
+    final largeText =
         MediaQuery.textScalerOf(context).scale(1) >= TtMetrics.largeTextScale;
+    final wrap = wrapLabel || size == TtButtonSize.dialog || largeText;
     final child = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -129,20 +128,32 @@ class TtButton extends StatelessWidget {
           SizedBox(width: context.tt.spacing.xs),
         ],
         Flexible(
-          child: Text(
-            label,
-            semanticsLabel: busy ? busyLabel ?? semanticLabel : semanticLabel,
-            // wrapLabel: as many lines as the label needs (it is never cut);
-            // otherwise two at most when wrapping, else one.
-            maxLines: wrapLabel
-                ? null
-                : wrap
-                ? TtMetrics.buttonDialogMaxLines.toInt()
-                : 1,
-            // A wrapped label is centred like the one-line ones.
-            textAlign: wrap ? TextAlign.center : null,
-            // An ellipsis with no line cap would still cut after one line.
-            overflow: wrapLabel ? TextOverflow.visible : TextOverflow.ellipsis,
+          // A label that takes as many lines as it needs keeps off the pill's
+          // curved top and bottom at large text (at 2x, three lines). At 1x
+          // the button's own height does it, as in the prototype.
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: wrapLabel && largeText
+                  ? TtMetrics.buttonWrapLabelPaddingVertical
+                  : 0,
+            ),
+            child: Text(
+              label,
+              semanticsLabel: busy ? busyLabel ?? semanticLabel : semanticLabel,
+              // wrapLabel: as many lines as the label needs (it is never cut);
+              // otherwise two at most when wrapping, else one.
+              maxLines: wrapLabel
+                  ? null
+                  : wrap
+                  ? TtMetrics.buttonDialogMaxLines.toInt()
+                  : 1,
+              // A wrapped label is centred like the one-line ones.
+              textAlign: wrap ? TextAlign.center : null,
+              // An ellipsis with no line cap would still cut after one line.
+              overflow: wrapLabel
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
+            ),
           ),
         ),
       ],

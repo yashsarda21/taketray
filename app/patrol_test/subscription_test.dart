@@ -307,9 +307,12 @@ Future<void> _weekEndsThenGates(_Env env) async {
     what: 'Reels again',
   );
 
-  // 6. The second resume: no Plans (it came once). The positive waits are the
-  // flag that makes the absence mean something and Reels in front; then a
-  // pause longer than the 3 s the host waits for Google Play.
+  // 6. The second resume: no Plans (it came once). The flag was already set
+  // by the first resume, so the wait below only shows the state before the
+  // absence (Plans marked shown, Reels in front); what shows the second resume
+  // was processed is that this same `simulateResume` made Plans open in
+  // `_endTheWeek`. Then a pause longer than the 3 s the host waits for Google
+  // Play.
   await simulateResume($);
   await waitFor(
     $,
@@ -908,7 +911,9 @@ Future<void> _resetFakeQuietly() async {
 /// permission once), one reel, [clips] test videos (inserted after Shooting
 /// mode is on, so the scan finds them), and To tag open with exactly [clips]
 /// clips waiting (with none, the app stays on Reels). The plan is known: day
-/// 1 of a fresh week, no moment shown, the fake as a cleared app has it.
+/// 1 of a fresh week, no moment shown, no stored plan (the last known plan and
+/// "a purchase was seen" are cleared, so a flow's own purchase cannot turn a
+/// later "ended" into "lapsed"), the fake as a cleared app has it.
 Future<void> _scenario(
   PatrolIntegrationTester $, {
   required int clips,
@@ -947,6 +952,7 @@ Future<void> _scenario(
   try {
     // The plan every flow starts from.
     await resetFakePlay($);
+    await clearKnownPlan($);
     await clearFreeWeekMoments($);
     await moveFreeWeek($, ago: Duration.zero);
 
@@ -1032,6 +1038,7 @@ Future<void> _cleanUp(
   // The fake, the week and the moments are put back, so TakeTray Dev is not
   // left read-only (its data survives the reinstall of the debug build).
   await step(() => resetFakePlay($));
+  await step(() => clearKnownPlan($));
   await step(() => moveFreeWeek($, ago: Duration.zero));
   await step(() => clearFreeWeekMoments($));
   // Shooting mode off cancels the job and its notifications.

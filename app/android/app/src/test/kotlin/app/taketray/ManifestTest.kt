@@ -22,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xmlpull.v1.XmlPullParser
 
@@ -32,7 +33,9 @@ import org.xmlpull.v1.XmlPullParser
  * exact-alarm or foreground-service permission is asked for. The files
  * provider (D-147) is not exported and hands out `cache/shared/` only. The
  * share screen (D-163) is the one other exported activity and takes
- * `text/plain` shares only.
+ * `text/plain` shares only. Play Billing Library (D-226) adds the one
+ * permission `com.android.vending.BILLING` (no `maxSdkVersion`), two queried
+ * intent actions, and six components, none exported; each is pinned below.
  */
 @RunWith(RobolectricTestRunner::class)
 class ManifestTest {
@@ -80,7 +83,7 @@ class ManifestTest {
     }
 
     /** The merged manifest as AGP hands it to Robolectric (`test_config.properties`), read as XML. */
-    private fun mergedManifest(): org.w3c.dom.Document {
+    private fun mergedManifest(): Document {
         val props = Properties()
         javaClass.classLoader!!.getResourceAsStream("com/android/tools/test_config.properties")!!.use { props.load(it) }
         val manifest = File(props.getProperty("android_merged_manifest"))
@@ -158,6 +161,46 @@ class ManifestTest {
         val others = queried.filter { it !in named }
         assertTrue("unexpected intent queries: $others", others.all { it.startsWith("androidx.test.") })
         assertEquals(queried.size, queried.toSet().size)
+    }
+
+    /** The merged manifest's `<activity>`, `<receiver>` and `<service>` elements, as (tag, name, exported). */
+    private fun components(): List<Triple<String, String, String?>> {
+        val doc = mergedManifest()
+        return buildList {
+            for (tag in listOf("activity", "receiver", "service")) {
+                val nodes = doc.getElementsByTagName(tag)
+                for (i in 0 until nodes.length) {
+                    val element = nodes.item(i) as Element
+                    add(Triple(tag, element.android("name").orEmpty(), element.android("exported")))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the activities, services and receiver the libraries add are exactly the ones D-226 names, and none is exported`() {
+        // D-226: Play Billing Library (and Google Play services under it) merge three
+        // activities, two services and one receiver; none is exported. Any other
+        // component from these libraries, or an exported one, fails here, so a library
+        // bump cannot quietly open a door. (androidx.test's and the profile installer's
+        // own components are not billing's and are not asked about.)
+        val libraryPrefixes = listOf("com.android.billingclient.", "com.google.android.gms.", "com.google.android.datatransport.")
+        val library = components().filter { (_, name, _) -> libraryPrefixes.any { name.startsWith(it) } }
+        assertEquals(
+            setOf(
+                "activity" to "com.android.billingclient.api.ProxyBillingActivity",
+                "activity" to "com.android.billingclient.api.ProxyBillingActivityV2",
+                "activity" to "com.google.android.gms.common.api.GoogleApiActivity",
+                "service" to "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery",
+                "service" to "com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService",
+                "receiver" to "com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver",
+            ),
+            library.map { it.first to it.second }.toSet(),
+        )
+        assertEquals(6, library.size)
+        for ((tag, name, exported) in library) {
+            assertEquals("$tag $name must say exported=\"false\"", "false", exported)
+        }
     }
 
     @Test
@@ -239,7 +282,7 @@ class ManifestTest {
      * second, unbounded entry of the same permission must be seen. Read from
      * the XML because `PackageInfo` does not give `maxSdkVersion`.
      */
-    private fun declaredPermissions(doc: org.w3c.dom.Document = mergedManifest()): List<Pair<String, String?>> =
+    private fun declaredPermissions(doc: Document = mergedManifest()): List<Pair<String, String?>> =
         buildList {
             for (tag in listOf("uses-permission", "uses-permission-sdk-23")) {
                 val nodes = doc.getElementsByTagName(tag)
@@ -300,6 +343,10 @@ class ManifestTest {
         val requested = pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet()
         assertTrue("$billing is not requested", billing in requested)
         assertTrue("$billing is not in the merged manifest", billing in declaredPermissions().map { it.first })
+        // No maxSdkVersion on any entry: a bound would stop billing working on newer Android.
+        val entries = declaredPermissions().filter { it.first == billing }
+        assertTrue("$billing has a maxSdkVersion: $entries", entries.isNotEmpty() && entries.all { it.second == null })
+        assertTrue(billing to null in declaredPermissions())
     }
 
     @Test

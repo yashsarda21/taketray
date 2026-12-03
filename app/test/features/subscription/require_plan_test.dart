@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +22,12 @@ class _BrokenEntitlement extends EntitlementController {
   @override
   Future<Entitlement> build() async =>
       throw StateError('the plan row at /data/secret could not be read');
+}
+
+/// A controller whose first read never ends (a database that hangs).
+class _StalledEntitlement extends EntitlementController {
+  @override
+  Future<Entitlement> build() => Completer<Entitlement>().future;
 }
 
 /// A payment still pending once the free week is over (R15-4, R15-20).
@@ -333,6 +341,86 @@ void main() {
       expect(line, isNot(contains('secret')));
       expect(line, isNot(contains('/data')));
     }
+  });
+
+  testApp('the entitlement read never ends: unlocked after firstCheckLimit, '
+      'logged by type, no sheet', (tester) async {
+    final records = <LogRecord>[];
+    final sub = Logger.root.onRecord.listen(records.add);
+    addTearDown(sub.cancel);
+    await pumpHost(
+      tester,
+      realEntitlement: true,
+      overrides: [
+        entitlementControllerProvider.overrideWith(_StalledEntitlement.new),
+      ],
+    );
+
+    await tester.tap(find.text('act tag'));
+    await tester.pump();
+    // Inside the bound it still waits, and shows nothing.
+    await tester.pump(firstCheckLimit - const Duration(seconds: 1));
+    expect(answers, isEmpty);
+    expectNoLock();
+
+    // At the bound the read counts as broken: the action runs.
+    await tester.pump(const Duration(seconds: 1, milliseconds: 1));
+    await settleApp(tester);
+
+    expectNoLock();
+    expect(answers, [(LockContext.tag, true)]);
+    final lines = [
+      for (final r in records)
+        if (r.loggerName == 'locked') r.message,
+    ];
+    expect(
+      lines.any((l) => l.contains('TimeoutException')),
+      isTrue,
+      reason: '$lines',
+    );
+  });
+
+  testApp('a context that is gone: unlocked, logged by type, nothing thrown', (
+    tester,
+  ) async {
+    final records = <LogRecord>[];
+    final sub = Logger.root.onRecord.listen(records.add);
+    addTearDown(sub.cancel);
+    late BuildContext gone;
+    await pumpScreen(
+      tester,
+      Builder(
+        builder: (context) {
+          gone = context;
+          return const Scaffold(body: Text('here'));
+        },
+      ),
+      entitlement: weekEnded,
+      settle: false,
+    );
+    await settleApp(tester);
+    expect(gone.mounted, isTrue);
+    // The screen goes away (a route popped while a tap was on its way).
+    await pumpScreen(
+      tester,
+      const Scaffold(body: Text('somewhere else')),
+      entitlement: weekEnded,
+      settle: false,
+    );
+    await settleApp(tester);
+    expect(gone.mounted, isFalse);
+
+    final allowed = await tester.runAsync(
+      () => requirePlan(gone, LockContext.tag),
+    );
+
+    expect(allowed, isTrue);
+    expectNoLock();
+    final lines = [
+      for (final r in records)
+        if (r.loggerName == 'locked') r.message,
+    ];
+    expect(lines.any((l) => l.contains('Reading the plan failed')), isTrue);
   });
 
   group('before Play answers at start-up (F17, F21)', () {

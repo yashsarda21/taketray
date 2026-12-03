@@ -18,6 +18,9 @@ class FakeBillingBridge implements BillingBridge {
   BillingStatus productsStatus = BillingStatus.ok;
   List<PlayProduct> productList = launchProducts();
   BillingStatus purchasesStatus = BillingStatus.ok;
+
+  /// When set, `purchases()` throws it (a bridge that fails outright).
+  Error? purchasesError;
   List<PlayPurchase> owned = const [];
   PlayPurchases Function(PlanProduct product, String? offerId)? onBuy;
 
@@ -55,6 +58,8 @@ class FakeBillingBridge implements BillingBridge {
   Future<PlayPurchases> purchases() async {
     purchasesAsked++;
     await _hold?.future;
+    final error = purchasesError;
+    if (error != null) throw error;
     return PlayPurchases(
       status: purchasesStatus,
       purchases: purchasesStatus == BillingStatus.ok
