@@ -250,7 +250,10 @@ class PracticeHarness {
   Future<void> waitFor(WidgetTester tester, Future<void> work) async {
     var done = false;
     unawaited(work.whenComplete(() => done = true));
-    for (var i = 0; i < 20 && !done; i++) {
+    // Bounded by real time, not a count of settles: a slow CI machine can
+    // take several seconds over the run's file work.
+    final limit = DateTime.now().add(const Duration(seconds: 30));
+    while (!done && DateTime.now().isBefore(limit)) {
       await settle(tester);
     }
     expect(done, isTrue, reason: 'the work never finished');

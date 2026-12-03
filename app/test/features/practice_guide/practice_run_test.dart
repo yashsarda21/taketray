@@ -130,7 +130,9 @@ Future<void> _until(
   PracticeHarness p,
   bool Function() done,
 ) async {
-  for (var i = 0; i < 20 && !done(); i++) {
+  // Bounded by real time, not a count of settles (a slow CI machine).
+  final limit = DateTime.now().add(const Duration(seconds: 30));
+  while (!done() && DateTime.now().isBefore(limit)) {
     await p.settle(tester);
   }
 }

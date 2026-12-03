@@ -189,7 +189,11 @@ Future<void> _untilRun(WidgetTester tester, PracticeHarness p) async {
       p.run != null &&
       find.byKey(const ValueKey('tt-coach-note')).evaluate().isNotEmpty &&
       _flags(p).practiceGuideOffered;
-  for (var i = 0; i < 20 && !shown(); i++) {
+  // Bounded by real time, not by a count of settles: starting copies the
+  // sample clips to the cache folder, which a slow CI machine can take
+  // several seconds to do.
+  final limit = DateTime.now().add(const Duration(seconds: 30));
+  while (!shown() && DateTime.now().isBefore(limit)) {
     await p.settle(tester);
   }
 }
