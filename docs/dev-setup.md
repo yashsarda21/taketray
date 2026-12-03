@@ -670,3 +670,5 @@ The hand checks are yours, on the S24 in **TakeTray Dev** (never the real TakeTr
 19. **Release permissions.** `cd app && ../tool/check_release_permissions` ends `RELEASE PERMISSIONS OK`, with the printed permission list unchanged from 5651f80 (no `READ_MEDIA_IMAGES`, no `INTERNET`). **Passes** when the list is the same.
 
 If a step does not behave like this, write down the step number and what you saw. After the run, the controller reinstalls the normal debug build and clears TakeTray Dev's data. The results go in this section when the owner has answered (Task 14 of Phase 13, Step 5).
+
+**Results (2026-12-03).** Answered by the owner on the S24 in TakeTray Dev, over the Old edit and Old CapCut sessions made on the build before the update, and all 18 checks passed (the owner's words: "passed" for checks 1 to 4, 5 to 8, 9 and 10, 11 to 13, and 14 to 18). Patrol: twelve files passed on the first round; `photos_test.dart` passed 6 of 6 on its fourth round, after three test faults were fixed (759ebe7, ba07af2, 81078a2; see D-209).

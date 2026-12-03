@@ -42,7 +42,7 @@ The app is built in phases. Each phase is planned, built in small tested steps, 
 | 10 | Onboarding and Settings: 10A first launch, 10B Settings (moved ahead of Phase 9, D-134) | ✅ Done |
 | 9 | Reference reels: 9A references in the app, 9B Sharing in | 9A merged (#9; S24 tests 4/4, hand checks passed; release install with 9B); 9B done on the S24 (hand checks passed; release share proven after the entry-point fix) |
 | 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | 12 done on the S24 (Patrol 13/13 files; hand checks 24/24); 12B built, phone check pending |
-| 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Built, phone check pending. **Next: Phase 11** |
+| 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Done (Patrol 13/13 files, hand checks 18/18). **Next: Phase 11** |
 | 11 | Release prep for the Play Store | Planned |
 
 ### Phase 0: Foundation
@@ -288,7 +288,7 @@ Phase 13 lets a reel hold photos next to its videos, and sends them to the edito
 - **Task 12, phone tests written** (D-209): six Patrol flows for photos (a photo among videos, a VN copy, the CapCut split, Edits, Other app…, Remove with Undo and Move), a test photo folder with a guard, and the editors flow reading Pictures. Written without a phone.
 - **Task 13, the documents:** the learning guide, the later list and the phone check.
 - **Minors batch and final review fixes** (D-210): the share title and the day headers count clips and photos apart, the CapCut notes say what happened and stay longer, a burst of photos in one second keeps its order by name, and Add photos skips a photo that is one of TakeTray's own copies (Android's picker shows them) and says so.
-- **Phone tests**: pending (Task 14): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 13 check). 12B's own phone check is still pending too.
+- **Phone tests**: done on the Samsung S24 on 2026-12-03. All 18 hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 13 check) passed, over an edit and a CapCut send made on the build before the update, so the legacy Movies root was tried for real. Twelve Patrol files passed on the first round. `photos_test.dart` took three more rounds, and each failure was in the test, not the app: its titles held a "/", which stops Patrol from starting the file (759ebe7); the S24 gives the inserted test videos no date taken, so the flows now date them by the app's own rule (ba07af2); and three flows waited on the wrong thing — the semantics tree of the root pipeline owner, a Done hidden under the Ready question, and the Edits banner by its long name (81078a2). The fourth round passed 6 of 6.
 - **Learning guide**: [docs/learn/phase-13-photos.md](docs/learn/phase-13-photos.md) explains the whole phase in plain English, with the real code.
 
 ## Running the checks
