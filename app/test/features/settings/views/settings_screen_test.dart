@@ -1845,6 +1845,9 @@ void main() {
         .subtitle!
         .replaceAll(RegExp('[  ]'), ' ');
 
+    String? subtitleOrNull(WidgetTester tester, String title) =>
+        tester.widget<TtListRow>(rowTitled(title)).subtitle;
+
     testApp('the group is first: nothing sits between the bar and it', (
       tester,
     ) async {
@@ -1905,6 +1908,23 @@ void main() {
       testApp(text, (tester) async {
         await pumpSub(tester, entitlement);
         expect(subtitle(tester, 'Free week and plans'), text);
+      });
+    }
+
+    for (final state in [PlanState.ended, PlanState.lapsed]) {
+      testApp('${state.name} but Google Play has not answered: no lock and no '
+          'line yet (M3, R15-27)', (tester) async {
+        await pumpSub(
+          tester,
+          fixedEntitlement(state, at: _today, confirmed: false),
+        );
+
+        expect(find.byIcon(Symbols.lock_rounded), findsNothing);
+        expect(subtitleOrNull(tester, 'Free week and plans'), isNull);
+        // And once Play has said so, the lock and the line are there.
+        await pumpSub(tester, fixedEntitlement(state, at: _today));
+        expect(find.byIcon(Symbols.lock_rounded), findsOneWidget);
+        expect(subtitleOrNull(tester, 'Free week and plans'), isNotNull);
       });
     }
 

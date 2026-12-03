@@ -22,8 +22,10 @@ import 'package:taketray_ui/taketray_ui.dart';
 ///   "Yearly · renews automatically", "Yearly · won't renew", "Read-only ·
 ///   plan ended" or "Payment pending". The days follow the local day.
 ///
-/// Until the entitlement is known the row has no line and no lock. Inside a
-/// practice run the group is not shown at all (R15-14).
+/// Until the entitlement is known the row has no line and no lock; nor while
+/// the app is read-only on what the phone remembers and Google Play has not
+/// confirmed it (a person who paid elsewhere sees no lock, R15-27, as the
+/// banners wait). Inside a practice run the group is not shown at all (R15-14).
 class SubscriptionGroup extends ConsumerStatefulWidget {
   const new({super.key});
 
@@ -44,7 +46,10 @@ class _SubscriptionGroupState extends ConsumerState<SubscriptionGroup> {
   Widget build(BuildContext context) {
     if (ref.watch(practiceModeProvider)) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    final entitlement = ref.watch(entitlementControllerProvider).value;
+    final known = ref.watch(entitlementControllerProvider).value;
+    final entitlement = known != null && !known.unlocks && !known.confirmed
+        ? null
+        : known;
     // Rebuilt at each local midnight, so the days left count down.
     final today =
         ref.watch(localDayProvider).value ??

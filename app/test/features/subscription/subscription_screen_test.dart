@@ -266,6 +266,20 @@ void main() {
     });
   });
 
+  testApp('read-only but Google Play has not answered: no card yet, as the '
+      'banners wait (M3, R15-27)', (tester) async {
+    await pumpSubscription(
+      tester,
+      h,
+      entitlement: fixedEntitlement(PlanState.ended, confirmed: false),
+    );
+
+    expect(find.text('Read-only'), findsNothing);
+    expect(find.byType(TtButton), findsNothing);
+    expect(row('Restore purchase'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('the free week card', () {
     testApp('the day bar says the day and the days left', (tester) async {
       await pumpSubscription(tester, h, entitlement: trialDay4);

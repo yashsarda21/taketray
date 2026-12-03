@@ -76,7 +76,12 @@ class SubscriptionScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final tt = context.tt;
-    final entitlement = ref.watch(entitlementControllerProvider).value;
+    final known = ref.watch(entitlementControllerProvider).value;
+    // Read-only on what the phone remembers, not yet confirmed by Google Play:
+    // no card, as the banners wait (R15-27).
+    final entitlement = known != null && !known.unlocks && !known.confirmed
+        ? null
+        : known;
     // The days left follow the local day, as the Settings row's do.
     final today =
         ref.watch(localDayProvider).value ??
