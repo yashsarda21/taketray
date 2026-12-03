@@ -15,6 +15,7 @@ import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/rules/clip_date.dart';
 import 'package:taketray/domain/rules/media_clip.dart';
 import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/views/copy_progress_screen.dart';
@@ -192,18 +193,16 @@ Future<void> _photoAmongVideos(PatrolIntegrationTester $, _Env env) async {
   }
   // What the screen reader gets is the same words. The semantics tree is
   // built on the frame after it is switched on, so the node is waited for.
+  // The tree is the view's own: the binding's root pipeline owner has no
+  // render object of its own, so its semantics owner never has a root node
+  // and a wait on it never ends.
   final semantics = $.tester.ensureSemantics();
   try {
     await waitFor(
       $,
-      () =>
-          $
-              .tester
-              .binding
-              .rootPipelineOwner
-              .semanticsOwner
-              ?.rootSemanticsNode !=
-          null,
+      () => $.tester.binding.renderViews.any(
+        (view) => view.owner?.semanticsOwner?.rootSemanticsNode != null,
+      ),
       what: 'the semantics tree to be built',
     );
     final node = $.tester.getSemantics(reelPhotoTiles());
@@ -637,10 +636,12 @@ Future<void> _editsMixedShare(PatrolIntegrationTester $, _Env env) async {
   );
 
   // The recorder keeps Edits from taking the front, so no Ready to edit
-  // question is asked (D-212).
+  // question is asked (D-212). The banner's title names the editor in the short
+  // form ("Editing in Edits"), as the reel card's pill does, not the sheet's
+  // "Instagram Edits".
   await waitFor(
     $,
-    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameEdits))) == 1,
+    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorShortEdits))) == 1,
     what: 'the Instagram Edits banner',
   );
   await expectNoReadyQuestion($, reel.name);
@@ -664,7 +665,7 @@ Future<void> _editsMixedShare(PatrolIntegrationTester $, _Env env) async {
   );
   await waitFor(
     $,
-    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorNameEdits))) == 1,
+    () => _count(_inBanner(_l10n.reelEditingIn(_l10n.editorShortEdits))) == 1,
     what: 'the Instagram Edits banner after the second send',
   );
 }
@@ -976,7 +977,11 @@ class _Env {
       'the photo goes after 0 to every video',
     );
     final empty = await emptyReel();
-    final made = await media.insertMany(videos);
+    // A video may have no date taken (the S24 gives none), so each is dated
+    // by the app's own rule (shotAt), whose DATE_ADDED has whole seconds:
+    // the videos are made over a second apart so their times differ.
+    final made = await media.insertSpaced(videos);
+    final now = DateTime.now().toUtc();
     final rows = <MediaVideo>[];
     for (final video in made) {
       final row = await rowOf(mediaBridge, video);
@@ -984,13 +989,11 @@ class _Env {
       // Only a video in the test folder is ever added (D-77).
       expect(_isTestFolder(row!.relativePath), isTrue);
       expect(isUsable(row), isTrue, reason: 'finished, with a length');
-      expect(row.dateTakenMs, isNotNull, reason: 'the video has a date taken');
       rows.add(row);
     }
     final photo = await media.insertPhoto(
-      takenAt: _photoTime(rows, photoAfter),
+      takenAt: _photoTime(rows, photoAfter, now: now),
     );
-    final now = DateTime.now().toUtc();
     final newClips = [
       for (final row in rows) newClipFrom(row, now: now, zoneId: null),
     ];
@@ -1027,11 +1030,24 @@ class _Env {
 }
 
 /// When the test photo is taken: after the first [after] of the videos [rows]
-/// (by their dates taken), a second after the last when it is the last, a
-/// second before the first when it is the first, else halfway between its
-/// two neighbours.
-DateTime _photoTime(List<MediaVideo> rows, int after) {
-  final times = [for (final r in rows) r.dateTakenMs!];
+/// (by the time each is shown by, the app's own [shotAt]; not the date taken,
+/// which the S24 does not give a test video), a second after the last when it
+/// is the last, a second before the first when it is the first, else halfway
+/// between its two neighbours. The videos' times are whole seconds
+/// (DATE_ADDED), so two less than a second apart cannot have a photo between
+/// them.
+DateTime _photoTime(List<MediaVideo> rows, int after, {required DateTime now}) {
+  final times = [
+    for (final r in rows) shotAt(r, now: now).millisecondsSinceEpoch,
+  ];
+  for (var i = 1; i < times.length; i++) {
+    if (times[i] <= times[i - 1]) {
+      throw TestFailure(
+        'Two test videos have the same time (${times[i]} ms), so the reel '
+        'cannot show them in a known order: run the flow again',
+      );
+    }
+  }
   final int ms;
   if (after == 0) {
     ms = times.first - 1000;
@@ -1039,9 +1055,9 @@ DateTime _photoTime(List<MediaVideo> rows, int after) {
     ms = times.last + 1000;
   } else {
     final gap = times[after] - times[after - 1];
-    if (gap < 2) {
+    if (gap < 1000) {
       throw TestFailure(
-        'Two test videos were made in the same millisecond, so a photo '
+        'Two test videos were made less than a second apart, so a photo '
         'cannot be taken between them: run the flow again',
       );
     }
@@ -1374,11 +1390,39 @@ Future<void> _expectCopyScreensHoldTheQuestion(
     reason: 'the ready screen is still up',
   );
 
-  await tapWhenStill($, find.widgetWithText(TtButton, _l10n.copyDone));
+  // Done is tapped without a blocking wait: each frame it is tried only when
+  // it can be hit and was in the same place on the frame before, so a screen
+  // over it can never hold the run for a whole timeout.
+  final done = find.widgetWithText(TtButton, _l10n.copyDone);
+  Rect? doneAt;
+  var tappedDone = false;
+  await waitFor($, () async {
+    if (!tappedDone) {
+      final at = readyToTap(done) ? tapTarget($.tester, done) : null;
+      final still = at != null && at == doneAt;
+      doneAt = at;
+      if (still) {
+        await $.tester.tap(done.first);
+        await $.tester.pump();
+        tappedDone = true;
+      }
+    }
+    return tappedDone && _count(find.byType(CopyReadyScreen)) == 0;
+  }, what: 'Done on "Ready to add in CapCut" (tapped once it stands still)');
   await _answerMarkDialog(
     $,
     title: _l10n.markStatusTitle(reel.name, _l10n.statusReady),
     what: "the Ready to edit question once the reel's page is back",
+  );
+  await waitFor(
+    $,
+    () =>
+        _count(_dialog) == 0 &&
+        _count(find.byType(CopyProgressScreen)) == 0 &&
+        _count(find.byType(CopyReadyScreen)) == 0 &&
+        _count(reelPageOf(reel.id, reel.name)) == 1 &&
+        _count(_banner) == 1,
+    what: "the reel's page with its banner and nothing over it",
   );
 }
 

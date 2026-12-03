@@ -255,6 +255,11 @@ void main() {
       expect(built, greaterThan(on), reason: 'a wait for the tree');
       expect(read, greaterThan(built), reason: 'read after the wait');
       expect(flow, hasCode('semantics.dispose()'));
+      // The view's own tree: the root pipeline owner has no render object, so
+      // its semantics owner never has a root node (S24, 2026-12-02: the wait
+      // ran out its 45 s).
+      expect(flow, hasCode('renderViews'));
+      expect(flow, isNot(hasCode('rootPipelineOwner')));
     });
 
     test('a swipe waits for the pager to stand still first (M-1)', () {
@@ -314,13 +319,20 @@ void main() {
         greaterThan(helper.indexOf('copyDone')),
         reason: 'the question comes after the ready screen closes',
       );
+      // No tap waits for a target: the question and the ready screen cover
+      // each other, and the one underneath cannot be hit (S24, 2026-12-02:
+      // Done waited 45 s under the question). Done is tried only when it can be
+      // hit and stood still on the frame before.
+      expect(helper, isNot(hasCode('tapWhenStill(')));
+      expect(helper, hasCode('readyToTap('));
+      expect(helper, hasCode('tapTarget('));
     });
 
     test('Edits: no Ready question without a return, then Done editing, a '
         'second send and the simulated return ask it (D-212, I-3)', () {
       final flow = bodyOf(photos, 'Future<void> _editsMixedShare(');
       final intents = flow.indexOf('RecordedIntent.actionSendMultiple');
-      final banner = flow.indexOf('reelEditingIn(_l10n.editorNameEdits)');
+      final banner = flow.indexOf('reelEditingIn(_l10n.editorShortEdits)');
       final absent = flow.indexOf('expectNoReadyQuestion(');
       final firstDone = flow.indexOf('_doneEditing(');
       final round = flow.indexOf(r'simulateEditorRoundTrip($)');
@@ -332,6 +344,10 @@ void main() {
       expect(answer, greaterThan(round));
       expect(flow, hasCode('statusReady'));
       expect(flow, hasCode('withCopies: false'));
+      // The banner names the editor in the short form, "Editing in Edits"
+      // (S24, 2026-12-02: "Instagram Edits" was never there).
+      expect(flow, hasCode('reelEditingIn(_l10n.editorShortEdits)'));
+      expect(flow, isNot(hasCode('reelEditingIn(_l10n.editorNameEdits)')));
       final end = bodyOf(photos, 'Future<void> _doneEditing(');
       expect(end, hasCode('statusPublished'));
       expect(end, hasCode('doneEditingDeleteCopies'));
@@ -400,6 +416,23 @@ void main() {
       );
     });
 
+    test('reelWithPhoto does not require a date taken: the S24 gives a test '
+        'video none, so each video is timed by the shotAt rule of the app, '
+        'made over a second apart (DATE_ADDED has whole seconds)', () {
+      final helper = bodyOf(photos, '  Future<_TestReel> reelWithPhoto(');
+      expect(helper, isNot(hasCode('dateTakenMs')));
+      expect(helper, hasCode('media.insertSpaced(videos)'));
+      expect(helper, isNot(hasCode('media.insertMany')));
+      final time = bodyOf(photos, 'DateTime _photoTime(');
+      expect(time, isNot(hasCode('dateTakenMs')));
+      expect(time, hasCode('shotAt(r, now: now)'));
+      expect(time, hasCode('gap < 1000'));
+      expect(
+        photos,
+        hasCode('takenAt: _photoTime(rows, photoAfter, now: now)'),
+      );
+    });
+
     test('only counts are logged (D-10): no reel name, address or file name '
         'is printed or put in a failure message', () {
       for (final line in photos.split('\n')) {
@@ -413,6 +446,16 @@ void main() {
   });
 
   group('test_media.dart', () {
+    test('insertSpaced waits between the videos, not before the first', () {
+      final spaced = bodyOf(
+        media,
+        '  Future<List<InsertedVideo>> insertSpaced(',
+      );
+      expect(spaced, hasCode('if (i > 0) {'));
+      expect(spaced, hasCode('Future<void>.delayed(gap)'));
+      expect(spaced, hasCode('Duration(milliseconds: 1100)'));
+    });
+
     test('the photo folder is the Pictures test folder, never the own copy '
         'folder of TakeTray', () {
       expect(media, hasCode("testPhotoFolder = 'Pictures/TakeTray Test'"));
