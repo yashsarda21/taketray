@@ -207,7 +207,10 @@ void main() {
             .map((l) => l.text)
             .toList();
         expect(groupLabels.last, _label);
-        expect(groupLabels, hasLength(8));
+        // The Subscription group (D-236) first, the seven of Phase 10B, and
+        // the debug group last.
+        expect(groupLabels.first, 'Subscription');
+        expect(groupLabels, hasLength(9));
         // Below the About group, the last of the screen's own.
         expect(
           tester.getTopLeft(_groupLabel(_label)).dy,

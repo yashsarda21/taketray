@@ -6,14 +6,17 @@ import 'package:taketray/features/settings/views/settings_rows/data_group.dart';
 import 'package:taketray/features/settings/views/settings_rows/help_group.dart';
 import 'package:taketray/features/settings/views/settings_rows/permissions_group.dart';
 import 'package:taketray/features/settings/views/settings_rows/reminder_groups.dart';
+import 'package:taketray/features/settings/views/settings_rows/subscription_group.dart';
 import 'package:taketray/features/subscription/debug/debug_billing_group.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 /// Settings, the third tab (`screens.js`: `routes.settings`; Phase 10B,
-/// D-148). Seven groups, in the prototype's order, each in
+/// D-148). Eight groups, in the prototype's order, each in
 /// `settings_rows/`:
 ///
+/// - **Subscription:** "Free week and plans", or "TakeTray subscription"
+///   with a plan (`Routes.subscription`, D-236); not shown in a practice run;
 /// - **Shooting mode:** "Remind me to turn it off" (switch);
 /// - **Reminders:** "Evening reminder" (switch), "Reminder time" (only while
 ///   the evening reminder is on; a time picker), "VN copies reminder"
@@ -47,6 +50,8 @@ class SettingsScreen extends StatelessWidget {
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // First, hidden inside a practice run (D-236, R15-14).
+            SubscriptionGroup(),
             ShootingReminderGroup(),
             RemindersGroup(),
             ClipsGroup(),

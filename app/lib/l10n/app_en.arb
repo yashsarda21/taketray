@@ -5881,5 +5881,227 @@
   "lockedOk": "OK",
   "@lockedOk": {
     "description": "Read-only (D-235, hub 43). The Payment pending sheet's only button: closes it."
+  },
+  "settingsGroupSubscription": "Subscription",
+  "@settingsGroupSubscription": {
+    "description": "Heading of the first group in Settings (D-236)."
+  },
+  "subscriptionRowFree": "Free week and plans",
+  "@subscriptionRowFree": {
+    "description": "Settings > Subscription (D-236, hub 44). Title of the Settings row during the free week, after it, and while a payment is pending."
+  },
+  "subscriptionRowPlan": "TakeTray subscription",
+  "@subscriptionRowPlan": {
+    "description": "Settings > Subscription (D-236, hub 44). Title of the Settings row with a plan (active or cancelled)."
+  },
+  "subscriptionSubTrial": "Free week · {left}",
+  "@subscriptionSubTrial": {
+    "description": "Settings > Subscription (D-236, hub 44). Row line during the free week; left is freeWeekLeftLower.",
+    "placeholders": {
+      "left": {
+        "type": "String",
+        "example": "4 days left"
+      }
+    }
+  },
+  "subscriptionSubEnded": "Read-only · free week ended",
+  "@subscriptionSubEnded": {
+    "description": "Settings > Subscription (D-236, hub 44). Row line after the free week with no plan."
+  },
+  "subscriptionSubActive": "{plan} · renews automatically",
+  "@subscriptionSubActive": {
+    "description": "Settings > Subscription (D-236, hub 44). Row line with a renewing plan; plan is Yearly or Monthly.",
+    "placeholders": {
+      "plan": {
+        "type": "String",
+        "example": "Yearly"
+      }
+    }
+  },
+  "subscriptionSubCancelled": "{plan} · won't renew",
+  "@subscriptionSubCancelled": {
+    "description": "Settings > Subscription (D-236, hub 44). Row line with a cancelled plan that still runs; plan is Yearly or Monthly.",
+    "placeholders": {
+      "plan": {
+        "type": "String",
+        "example": "Yearly"
+      }
+    }
+  },
+  "subscriptionSubLapsed": "Read-only · plan ended",
+  "@subscriptionSubLapsed": {
+    "description": "Settings > Subscription (D-236, hub 44). Row line after a plan ended."
+  },
+  "subscriptionSubPending": "Payment pending",
+  "@subscriptionSubPending": {
+    "description": "Settings > Subscription (D-236, hub 44). Row line while Google Play is confirming a payment."
+  },
+  "freeWeekLeftLower": "{count, plural, =0{ends today} =1{ends tomorrow} other{{count} days left}}",
+  "@freeWeekLeftLower": {
+    "description": "How long the free week has left, in the middle of a line (D-236); count is local calendar days to its end.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "freeWeekLeftUpper": "{count, plural, =0{Ends today} =1{Ends tomorrow} other{{count} days left}}",
+  "@freeWeekLeftUpper": {
+    "description": "How long the free week has left, at the start of a line (D-236); count is local calendar days to its end.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "freeWeekDayBarLabel": "Day {day} of 7",
+  "@freeWeekDayBarLabel": {
+    "description": "What a screen reader says for the free week day bar, before how many days are left (D-236).",
+    "placeholders": {
+      "day": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "subscriptionTitle": "Subscription",
+  "@subscriptionTitle": {
+    "description": "Settings > Subscription (D-236, hub 44). Title of the page."
+  },
+  "subscriptionFreeWeek": "Free week",
+  "@subscriptionFreeWeek": {
+    "description": "Settings > Subscription (D-236, hub 44). Card title during the free week."
+  },
+  "subscriptionFreeWeekLine": "{left} · free until {date}",
+  "@subscriptionFreeWeekLine": {
+    "description": "Settings > Subscription (D-236, hub 44). Card line during the free week; left is freeWeekLeftUpper and date is the last day (EEE d MMM).",
+    "placeholders": {
+      "left": {
+        "type": "String",
+        "example": "4 days left"
+      },
+      "date": {
+        "type": "String",
+        "example": "Fri 16 Oct"
+      }
+    }
+  },
+  "subscriptionFreeWeekNote": "No card needed. Choose a plan any time before it ends to keep tagging.",
+  "@subscriptionFreeWeekNote": {
+    "description": "Settings > Subscription (D-236, hub 44). Card note during the free week."
+  },
+  "subscriptionSeePlans": "See plans",
+  "@subscriptionSeePlans": {
+    "description": "Settings > Subscription (D-236, hub 44). Button that opens Plans."
+  },
+  "subscriptionReadOnly": "Read-only",
+  "@subscriptionReadOnly": {
+    "description": "Settings > Subscription (D-236, hub 44). Card title after the free week with no plan."
+  },
+  "subscriptionEndedLine": "Your free week ended on {date}.",
+  "@subscriptionEndedLine": {
+    "description": "Settings > Subscription (D-236, hub 44). Card line after the free week; date is the last day (EEE d MMM).",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Fri 16 Oct"
+      }
+    }
+  },
+  "subscriptionEndedNote": "You can still watch your clips, open your reels and export a backup. Subscribe to keep tagging and sending reels.",
+  "@subscriptionEndedNote": {
+    "description": "Settings > Subscription (D-236, hub 44). Card note after the free week."
+  },
+  "subscriptionPlanTitle": "{plan} plan",
+  "@subscriptionPlanTitle": {
+    "description": "Settings > Subscription (D-236, hub 44). Card title with a renewing plan; plan is Yearly or Monthly.",
+    "placeholders": {
+      "plan": {
+        "type": "String",
+        "example": "Yearly"
+      }
+    }
+  },
+  "subscriptionRenews": "Renews automatically · cancel anytime",
+  "@subscriptionRenews": {
+    "description": "Settings > Subscription (D-236, hub 44). Card line with a renewing plan."
+  },
+  "subscriptionRenewsNote": "Google Play shows your price and the next payment date.",
+  "@subscriptionRenewsNote": {
+    "description": "Settings > Subscription (D-236, hub 44). Card note with a renewing plan."
+  },
+  "subscriptionManage": "Manage in Google Play",
+  "@subscriptionManage": {
+    "description": "Settings > Subscription (D-236, hub 44). Button that opens Google Play's page for the plan."
+  },
+  "subscriptionWontRenewTitle": "{plan} plan · won't renew",
+  "@subscriptionWontRenewTitle": {
+    "description": "Settings > Subscription (D-236, hub 44). Card title with a cancelled plan that still runs.",
+    "placeholders": {
+      "plan": {
+        "type": "String",
+        "example": "Yearly"
+      }
+    }
+  },
+  "subscriptionWontRenewLine": "You cancelled. Everything keeps working until the end of the time you paid for; Google Play shows the date.",
+  "@subscriptionWontRenewLine": {
+    "description": "Settings > Subscription (D-236, hub 44). Card line with a cancelled plan."
+  },
+  "subscriptionKeepPlan": "Keep my plan",
+  "@subscriptionKeepPlan": {
+    "description": "Settings > Subscription (D-236, hub 44). Button that opens Google Play to resume a cancelled plan."
+  },
+  "subscriptionLapsedTitle": "Your plan has ended",
+  "@subscriptionLapsedTitle": {
+    "description": "Settings > Subscription (D-236, hub 44). Card title after a plan ended."
+  },
+  "subscriptionLapsedLine": "TakeTray is read-only. If a payment failed, fixing it in Google Play brings your plan back.",
+  "@subscriptionLapsedLine": {
+    "description": "Settings > Subscription (D-236, hub 44). Card line after a plan ended."
+  },
+  "subscriptionFix": "Fix in Google Play",
+  "@subscriptionFix": {
+    "description": "Settings > Subscription (D-236, hub 44). Button that opens Google Play to fix a payment."
+  },
+  "subscriptionPendingTitle": "Payment pending",
+  "@subscriptionPendingTitle": {
+    "description": "Settings > Subscription (D-236, hub 44). Card title while Google Play confirms a payment."
+  },
+  "subscriptionPendingLine": "Google Play is confirming your payment for the {plan, select, yearly{yearly} other{monthly}} plan. TakeTray unlocks as soon as it's done.",
+  "@subscriptionPendingLine": {
+    "description": "Settings > Subscription (D-236, hub 44). Card line while a payment is pending; plan is yearly or monthly (the product name).",
+    "placeholders": {
+      "plan": {
+        "type": "String",
+        "example": "yearly"
+      }
+    }
+  },
+  "subscriptionPurchases": "Purchases",
+  "@subscriptionPurchases": {
+    "description": "Settings > Subscription (D-236, hub 44). Heading of the purchases group."
+  },
+  "subscriptionRestoreSub": "Already subscribed on this Google account?",
+  "@subscriptionRestoreSub": {
+    "description": "Settings > Subscription (D-236, hub 44). Line under Restore purchase."
+  },
+  "subscriptionPlayRow": "Google Play subscriptions",
+  "@subscriptionPlayRow": {
+    "description": "Settings > Subscription (D-236, hub 44). Row that opens Google Play's subscriptions page, shown without a plan."
+  },
+  "subscriptionPlayRowSub": "Payments, plans and cancelling",
+  "@subscriptionPlayRowSub": {
+    "description": "Settings > Subscription (D-236, hub 44). Line under the Google Play subscriptions row."
+  },
+  "subscriptionNote": "Cancel any time in Google Play. You keep everything until the end of the time you paid for, and your reels and clips are never deleted.",
+  "@subscriptionNote": {
+    "description": "Settings > Subscription (D-236, hub 44). Closing note of the page."
+  },
+  "subscriptionPlayFailed": "Couldn't open Google Play",
+  "@subscriptionPlayFailed": {
+    "description": "Settings > Subscription (D-236, hub 44). Snack when no app could open Google Play's page."
   }
 }

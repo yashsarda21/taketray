@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/core/clock.dart';
 import 'package:taketray/domain/models/app_settings.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/features/editors/view_models/copies_storage_controller.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/notifications/view_models/notification_access_controller.dart';
@@ -17,6 +18,7 @@ import 'package:taketray/platform/files_bridge.dart';
 import '../../../support/fake_files_bridge.dart';
 import '../../../support/fake_settings.dart';
 import '../../../support/fixed_clock.dart';
+import '../../../support/fixed_entitlement.dart';
 import '../../../support/pump_screen.dart';
 import '../../../support/view_model_fakes.dart';
 
@@ -40,6 +42,12 @@ Future<void> _pump(
   await pumpScreen(
     tester,
     const SettingsScreen(),
+    // Day 4 of the week on the day of the screenshots: "4 days left".
+    entitlement: fixedEntitlement(
+      PlanState.trial,
+      day: 4,
+      at: DateTime.utc(2026, 11, 17, 12),
+    ),
     overrides: <Override>[
       settingsControllerProvider.overrideWith(
         () => FakeSettings(

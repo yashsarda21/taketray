@@ -28,8 +28,6 @@ final Override thumbnailCacheForTests = thumbnailCacheProvider.overrideWith(
   (ref) async => ThumbnailCache(FakeMediaBridge(), Directory('/nonexistent')),
 );
 
-Stream<DateTime> _noTick(Ref ref) => const Stream.empty();
-
 /// What the To tag route shows in a test that only has one screen.
 const toTagRouteMarker = 'the To tag route';
 
@@ -56,6 +54,10 @@ const watchedFoldersRouteMarker = 'the watched folders route';
 
 /// What the backup route shows in a test that only has one screen.
 const backupRouteMarker = 'the backup route';
+
+/// What the Settings › Subscription route shows in a test that only has one
+/// screen (Phase 15, D-236).
+const subscriptionRouteMarker = 'the Subscription route';
 
 /// What the Reels route shows in a test that only has one screen.
 const reelsRouteMarker = 'the Reels route';
@@ -116,7 +118,9 @@ GoRouter routerOf(WidgetTester tester) =>
 /// [notificationsHelpRouteMarker], and a `/settings/vn-copies` route that
 /// shows [copiesStorageRouteMarker], and a `/settings/watched-folders` route
 /// that shows [watchedFoldersRouteMarker], and a `/settings/backup` route
-/// that shows [backupRouteMarker], and an `/edit` route that shows
+/// that shows [backupRouteMarker], and a `/settings/subscription` route that
+/// shows [subscriptionRouteMarker] (and, outside a shell, a `/settings` route
+/// that shows [settingsRouteMarker]), and an `/edit` route that shows
 /// [editSelectRouteMarker] with an `/edit/space` route that shows
 /// [copySpaceRouteMarker] (Task 10 registers the real space screen), and a
 /// `/add-videos` route that shows
@@ -150,9 +154,10 @@ GoRouter routerOf(WidgetTester tester) =>
 /// With [coach], the app is under a `TtCoachScope` of those targets, above the
 /// navigator, as the practice run puts it (D-220).
 ///
-/// The midnight tick (`localDayProvider`) never fires, unless [midnightTick]
-/// is true. Then the container is disposed as soon as the tree is taken down,
-/// so the tick's timer is cancelled before the test binding looks for pending
+/// The midnight tick (`localDayProvider`) never fires, unless [localDay]
+/// gives the days it emits (a test moves the day), or [midnightTick] is true.
+/// Then the container is disposed as soon as the tree is taken down, so the
+/// tick's timer is cancelled before the test binding looks for pending
 /// timers; use it only with fake view models (a real database needs
 /// `testApp`).
 ///
@@ -182,6 +187,7 @@ Future<ProviderContainer> pumpScreen(
   TtCoachTargets? coach,
   Entitlement? entitlement,
   bool realEntitlement = false,
+  Stream<DateTime>? localDay,
 }) async {
   tester.view.physicalSize = size * devicePixelRatio;
   tester.view.devicePixelRatio = devicePixelRatio;
@@ -191,7 +197,10 @@ Future<ProviderContainer> pumpScreen(
       // The midnight tick owns a timer, and the test binding fails a test that
       // ends with one pending before any tear-down runs. Screens that watch it
       // get a tick that never comes, unless the test is about the tick.
-      if (!midnightTick) localDayProvider.overrideWith(_noTick),
+      if (!midnightTick)
+        localDayProvider.overrideWith(
+          (ref) => localDay ?? const Stream<DateTime>.empty(),
+        ),
       if (!realEntitlement)
         entitlementControllerProvider.overrideWith(
           () => FixedEntitlement(entitlement),
@@ -392,6 +401,19 @@ Future<ProviderContainer> pumpScreen(
         builder: (context, state) =>
             const Scaffold(body: Text(backupRouteMarker)),
       ),
+      GoRoute(
+        path: Routes.subscription,
+        builder: (context, state) =>
+            const Scaffold(body: Text(subscriptionRouteMarker)),
+      ),
+      // Where Back goes from a page whose route is the first one (a
+      // Settings page opened with nothing under it).
+      if (!inShell)
+        GoRoute(
+          path: Routes.settings,
+          builder: (context, state) =>
+              const Scaffold(body: Text(settingsRouteMarker)),
+        ),
       if (!inShell) toTagRoute,
     ],
   );

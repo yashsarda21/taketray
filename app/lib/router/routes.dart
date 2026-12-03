@@ -54,6 +54,11 @@ abstract final class Routes {
   /// Settings.
   static const backup = '/settings/backup';
 
+  /// The Subscription page (Phase 15, D-236, hub 44), a child of Settings,
+  /// full screen above the shell like the backup screen. Back returns to
+  /// Settings.
+  static const subscription = '/settings/subscription';
+
   /// The Skipped clips (D-98, D-99), inside the To tag tab
   /// so the nav pill stays; Back returns to To tag.
   static const skipped = '/to-tag/skipped';

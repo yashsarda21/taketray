@@ -3394,4 +3394,34 @@ abstract final class TtMetrics {
   // proto.css:1273: .sheet .sh-body > .pl-free, … > .pl-sheet-acts {
   // margin-inline: 16px }
   static const double sheetActionsMarginSide = 16;
+
+  // ---- Phase 15: Settings > Subscription (hub 44, D-236) ----------------
+
+  /// The space above the state card, and the page's top padding.
+  // proto.css:1275: .pl-card { margin: 4px 16px 12px }
+  static const double subscriptionCardMarginTop = 4;
+
+  /// The space under the state card.
+  // proto.css:1275: .pl-card { margin: 4px 16px 12px }
+  static const double subscriptionCardMarginBottom = 12;
+
+  /// The gap between the card's icon and its title.
+  // proto.css:1276: .pl-card .row { gap: 10px }
+  static const double subscriptionCardIconGap = 10;
+
+  /// The card's icon (a filled `.ms` at its default 24px).
+  // proto.css:1277: .pl-card .row .ms (default .ms size)
+  static const double subscriptionCardIconSize = 24;
+
+  /// The space above the card's buttons, beside the card's own gap.
+  // proto.css:1281: .pl-acts { margin-top: 4px }
+  static const double subscriptionCardActionsMarginTop = 4;
+
+  /// The gap between the card's buttons, across and down.
+  // proto.css:1281: .pl-acts { gap: 8px }
+  static const double subscriptionCardActionsGap = 8;
+
+  /// The space above the page's closing note.
+  // proto.css:1283: .pl-note { margin: 8px 16px 0 }
+  static const double subscriptionNoteMarginTop = 8;
 }

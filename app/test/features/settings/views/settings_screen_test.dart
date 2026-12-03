@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,13 +13,18 @@ import 'package:taketray/domain/models/app_settings.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
+import 'package:taketray/domain/rules/free_week.dart';
 import 'package:taketray/features/editors/view_models/copies_storage_controller.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/notifications/view_models/notification_access_controller.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
 import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/settings/view_models/send_log.dart';
 import 'package:taketray/features/settings/view_models/settings_controller.dart';
+import 'package:taketray/features/settings/views/settings_rows/subscription_group.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
+import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -27,12 +33,14 @@ import '../../../support/accessibility.dart';
 import '../../../support/fake_files_bridge.dart';
 import '../../../support/fake_settings.dart';
 import '../../../support/fixed_clock.dart';
+import '../../../support/fixed_entitlement.dart';
 import '../../../support/pump_screen.dart';
 import '../../../support/reel_videos.dart';
 import '../../../support/test_app.dart';
 import '../../../support/view_model_fakes.dart';
 import '../../../support/vm_harness.dart';
 import '../../reels/edit_session_support.dart' hide settleApp;
+import '../../subscription/subscription_support.dart' show trialEndsToday;
 
 const _allowed = NotificationAccess(granted: true, canAsk: false, sdkInt: 34);
 const _askable = NotificationAccess(granted: false, canAsk: true, sdkInt: 34);
@@ -61,6 +69,10 @@ Future<FakeNotificationAccess> pump(
   bool use24Hour = false,
   Size size = const Size(360, 1700),
   PracticeRunner Function()? runner,
+  Entitlement? entitlement,
+  List<Override> more = const [],
+  Stream<DateTime>? localDay,
+  bool unknownEntitlement = false,
 }) async {
   final fake = FakeNotificationAccess(
     access,
@@ -90,6 +102,7 @@ Future<FakeNotificationAccess> pump(
       ),
       clockProvider.overrideWithValue(FixedClock(_today)),
       if (runner != null) practiceRunnerProvider.overrideWith(runner),
+      ...more,
       // Not read yet when null.
       copiesSummaryProvider.overrideWith(
         (ref) => copies == null
@@ -99,6 +112,9 @@ Future<FakeNotificationAccess> pump(
     ],
     brightness: brightness,
     textScale: textScale,
+    entitlement: entitlement,
+    realEntitlement: unknownEntitlement,
+    localDay: localDay,
   );
   return fake;
 }
@@ -111,6 +127,16 @@ Future<void> settleApp(WidgetTester tester) async {
   }
   await tester.pumpAndSettle();
 }
+
+/// An entitlement controller that never answers.
+class _UnknownEntitlement extends EntitlementController {
+  @override
+  Future<Entitlement> build() => Completer<Entitlement>().future;
+}
+
+final Override _unknownEntitlement = entitlementControllerProvider.overrideWith(
+  _UnknownEntitlement.new,
+);
 
 /// A practice runner that records the starts it is asked for and starts
 /// nothing.
@@ -550,6 +576,7 @@ void main() {
       await pumpFull(tester);
 
       final groups = [
+        'Subscription',
         'Shooting mode',
         'Reminders',
         'Clips',
@@ -559,6 +586,7 @@ void main() {
         'About',
       ];
       final rows = [
+        'Free week and plans',
         'Remind me to turn it off',
         'Evening reminder',
         'Reminder time',
@@ -576,6 +604,8 @@ void main() {
       ];
       // Every label and row one under the other, in one list.
       final tops = [
+        top(tester, groupLabel('Subscription')),
+        top(tester, rowTitled('Free week and plans')),
         top(tester, groupLabel('Shooting mode')),
         top(tester, rowTitled('Remind me to turn it off')),
         top(tester, groupLabel('Reminders')),
@@ -1776,6 +1806,277 @@ void main() {
       );
       expect(rowTitled('Reminder time'), findsNothing);
     });
+  });
+
+  group('the Subscription group (Phase 15, D-236)', () {
+    // The tests' day is Tue 17 Nov 2026, noon UTC.
+    Entitlement of(PlanState state, {int day = 1, PlanProduct? product}) =>
+        fixedEntitlement(state, at: _today, day: day, product: product);
+
+    Future<void> pumpSub(
+      WidgetTester tester,
+      Entitlement? entitlement, {
+      Stream<DateTime>? localDay,
+      List<Override> more = const [],
+      bool unknown = false,
+      double textScale = 1,
+      Brightness brightness = Brightness.light,
+    }) async {
+      await pump(
+        tester,
+        _allowed,
+        entitlement: entitlement,
+        more: [...more, if (unknown) _unknownEntitlement],
+        unknownEntitlement: unknown,
+        localDay: localDay,
+        textScale: textScale,
+        brightness: brightness,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder icon(String title, IconData icon) =>
+        find.descendant(of: rowTitled(title), matching: find.byIcon(icon));
+
+    String subtitle(WidgetTester tester, String title) => tester
+        .widget<TtListRow>(rowTitled(title))
+        .subtitle!
+        .replaceAll(RegExp('[  ]'), ' ');
+
+    testApp('the group is first: nothing sits between the bar and it', (
+      tester,
+    ) async {
+      await pumpSub(tester, of(PlanState.trial, day: 4));
+
+      expect(groupLabel('Subscription'), findsOneWidget);
+      final labels = [
+        'Shooting mode',
+        'Reminders',
+        'Clips',
+        'Help',
+        'Your data',
+        'Permissions',
+        'About',
+      ];
+      final first = tester.getTopLeft(groupLabel('Subscription')).dy;
+      for (final label in labels) {
+        expect(
+          tester.getTopLeft(groupLabel(label)).dy,
+          greaterThan(first),
+          reason: label,
+        );
+      }
+      // The row is the group's only one, under its label.
+      final row = tester.getTopLeft(rowTitled('Free week and plans')).dy;
+      expect(row, greaterThan(first));
+      expect(row, lessThan(tester.getTopLeft(groupLabel('Shooting mode')).dy));
+      expect(find.byType(SubscriptionGroup), findsOneWidget);
+    });
+
+    testApp('during the week: Free week and plans · 4 days left', (
+      tester,
+    ) async {
+      await pumpSub(tester, of(PlanState.trial, day: 4));
+
+      expect(
+        subtitle(tester, 'Free week and plans'),
+        'Free week · 4 days left',
+      );
+      expect(
+        icon('Free week and plans', Symbols.workspace_premium_rounded),
+        findsOneWidget,
+      );
+      expect(icon('Free week and plans', Symbols.lock_rounded), findsNothing);
+      expect(
+        icon('Free week and plans', Symbols.chevron_right_rounded),
+        findsOneWidget,
+      );
+      expect(find.text('TakeTray subscription'), findsNothing);
+    });
+
+    for (final (entitlement, text) in [
+      (of(PlanState.trial), 'Free week · 7 days left'),
+      (of(PlanState.trial, day: 6), 'Free week · 2 days left'),
+      (of(PlanState.trial, day: 7), 'Free week · ends tomorrow'),
+      (trialEndsToday(at: _today), 'Free week · ends today'),
+    ]) {
+      testApp(text, (tester) async {
+        await pumpSub(tester, entitlement);
+        expect(subtitle(tester, 'Free week and plans'), text);
+      });
+    }
+
+    testApp('the next local day says one fewer: 3 days left', (tester) async {
+      final days = StreamController<DateTime>();
+      addTearDown(days.close);
+      await pumpSub(tester, of(PlanState.trial, day: 4), localDay: days.stream);
+      days.add(DateTime(2026, 11, 17));
+      await tester.pumpAndSettle();
+      expect(
+        subtitle(tester, 'Free week and plans'),
+        'Free week · 4 days left',
+      );
+
+      days.add(DateTime(2026, 11, 18));
+      await tester.pumpAndSettle();
+      expect(
+        subtitle(tester, 'Free week and plans'),
+        'Free week · 3 days left',
+      );
+    });
+
+    testApp('with yearly: TakeTray subscription · Yearly · renews '
+        'automatically', (tester) async {
+      await pumpSub(tester, of(PlanState.active, product: PlanProduct.yearly));
+
+      expect(
+        subtitle(tester, 'TakeTray subscription'),
+        'Yearly · renews automatically',
+      );
+      expect(
+        icon('TakeTray subscription', Symbols.workspace_premium_rounded),
+        findsOneWidget,
+      );
+      expect(find.text('Free week and plans'), findsNothing);
+    });
+
+    testApp('with monthly: Monthly · renews automatically', (tester) async {
+      await pumpSub(tester, of(PlanState.active));
+      expect(
+        subtitle(tester, 'TakeTray subscription'),
+        'Monthly · renews automatically',
+      );
+    });
+
+    testApp("cancelled: TakeTray subscription · Yearly · won't renew", (
+      tester,
+    ) async {
+      await pumpSub(
+        tester,
+        of(PlanState.cancelled, product: PlanProduct.yearly),
+      );
+      expect(subtitle(tester, 'TakeTray subscription'), "Yearly · won't renew");
+      expect(
+        icon('TakeTray subscription', Symbols.workspace_premium_rounded),
+        findsOneWidget,
+      );
+    });
+
+    testApp('ended: a lock, Read-only · free week ended', (tester) async {
+      await pumpSub(tester, of(PlanState.ended));
+      expect(
+        subtitle(tester, 'Free week and plans'),
+        'Read-only · free week ended',
+      );
+      expect(icon('Free week and plans', Symbols.lock_rounded), findsOneWidget);
+      expect(
+        icon('Free week and plans', Symbols.workspace_premium_rounded),
+        findsNothing,
+      );
+    });
+
+    testApp('lapsed: a lock, Read-only · plan ended, still Free week and '
+        'plans', (tester) async {
+      await pumpSub(tester, of(PlanState.lapsed));
+      expect(subtitle(tester, 'Free week and plans'), 'Read-only · plan ended');
+      expect(icon('Free week and plans', Symbols.lock_rounded), findsOneWidget);
+    });
+
+    testApp('pending in the week: Payment pending, not locked', (tester) async {
+      await pumpSub(
+        tester,
+        of(PlanState.pending, day: 3, product: PlanProduct.yearly),
+      );
+      expect(subtitle(tester, 'Free week and plans'), 'Payment pending');
+      expect(
+        icon('Free week and plans', Symbols.workspace_premium_rounded),
+        findsOneWidget,
+      );
+    });
+
+    testApp('pending after the week: Payment pending and a lock', (
+      tester,
+    ) async {
+      final pending = Entitlement(
+        state: PlanState.pending,
+        product: PlanProduct.yearly,
+        freeWeek: FreeWeek(
+          _today.subtract(freeWeekLength + const Duration(days: 1)),
+        ),
+        seenAt: _today,
+        confirmed: true,
+      );
+      await pumpSub(tester, pending);
+      expect(subtitle(tester, 'Free week and plans'), 'Payment pending');
+      expect(icon('Free week and plans', Symbols.lock_rounded), findsOneWidget);
+    });
+
+    testApp('a tap opens the Subscription page, once however fast', (
+      tester,
+    ) async {
+      await pumpSub(tester, of(PlanState.trial, day: 4));
+      await tester.tap(find.text('Free week and plans'));
+      await tester.tap(find.text('Free week and plans'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text(subscriptionRouteMarker), findsOneWidget);
+
+      // One page was pushed: one pop is back on Settings.
+      routerOf(tester).pop();
+      await tester.pumpAndSettle();
+      expect(find.text(subscriptionRouteMarker), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+    });
+
+    testApp('inside a practice run there is no Subscription group', (
+      tester,
+    ) async {
+      await pumpSub(
+        tester,
+        of(PlanState.trial, day: 4),
+        more: [practiceModeProvider.overrideWithValue(true)],
+      );
+
+      expect(groupLabel('Subscription'), findsNothing);
+      expect(find.text('Free week and plans'), findsNothing);
+      expect(find.byType(SubscriptionGroup), findsOneWidget);
+      // The rest of Settings is untouched.
+      expect(groupLabel('Shooting mode'), findsOneWidget);
+      expect(groupLabel('About'), findsOneWidget);
+    });
+
+    testApp('before the entitlement is known the row has no line and is '
+        'not locked', (tester) async {
+      await pumpSub(tester, null, unknown: true);
+
+      expect(groupLabel('Subscription'), findsOneWidget);
+      expect(
+        tester.widget<TtListRow>(rowTitled('Free week and plans')).subtitle,
+        isNull,
+      );
+      expect(icon('Free week and plans', Symbols.lock_rounded), findsNothing);
+    });
+
+    for (final (scale, brightness) in [
+      (1.0, Brightness.light),
+      (2.0, Brightness.dark),
+    ]) {
+      testApp('the row is accessible at ${scale}x, ${brightness.name}', (
+        tester,
+      ) async {
+        await pumpSub(
+          tester,
+          of(PlanState.active, product: PlanProduct.yearly),
+          textScale: scale,
+          brightness: brightness,
+        );
+        await expectTtAccessible(tester);
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getSize(rowTitled('TakeTray subscription')).height,
+          greaterThanOrEqualTo(48),
+        );
+      });
+    }
   });
 
   group('layout', () {

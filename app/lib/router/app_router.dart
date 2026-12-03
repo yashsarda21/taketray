@@ -26,6 +26,7 @@ import 'package:taketray/features/settings/views/watched_folders_screen.dart';
 import 'package:taketray/features/shell/views/app_shell.dart';
 import 'package:taketray/features/subscription/views/plans_screen.dart';
 import 'package:taketray/features/subscription/views/privacy_screen.dart';
+import 'package:taketray/features/subscription/views/subscription_screen.dart';
 import 'package:taketray/features/subscription/views/terms_screen.dart';
 import 'package:taketray/features/tagging/views/skipped_screen.dart';
 import 'package:taketray/features/tagging/views/tag_player_screen.dart';
@@ -241,6 +242,13 @@ StatefulShellRoute tabShellRoute({
               // (D-148); Back returns to Settings.
               parentNavigatorKey: rootNavigatorKey,
               builder: (context, state) => const BackupScreen(),
+            ),
+            GoRoute(
+              path: 'subscription',
+              // Full screen above the shell, like the backup screen
+              // (D-236); Back returns to Settings.
+              parentNavigatorKey: rootNavigatorKey,
+              builder: (context, state) => const SubscriptionScreen(),
             ),
           ],
         ),
