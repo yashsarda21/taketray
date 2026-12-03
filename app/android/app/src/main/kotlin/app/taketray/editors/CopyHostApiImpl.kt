@@ -101,14 +101,20 @@ class CopyHostApiImpl(
 
     override fun clear(jobId: String) = guarded("clear") { engine.clear(jobId) }
 
-    override suspend fun ownRowsIn(folderName: String): List<FolderRowMsg> =
+    override suspend fun ownRowsIn(
+        root: CopyRootMsg,
+        folderName: String,
+    ): List<FolderRowMsg> =
         guardedSuspend("ownRowsIn") {
-            engine.ownRowsIn(folderName).map { FolderRowMsg(it.mediaStoreId, it.fileName, it.sizeBytes, it.pending) }
+            engine.ownRowsIn(root.toRoot(), folderName).map { FolderRowMsg(it.mediaStoreId, it.fileName, it.sizeBytes, it.pending) }
         }
 
-    override suspend fun deletePendingIn(folderName: String): Long =
+    override suspend fun deletePendingIn(
+        root: CopyRootMsg,
+        folderName: String,
+    ): Long =
         guardedSuspend("deletePendingIn") {
-            engine.deletePendingIn(folderName).toLong().also { Log.i(COPY_LOG_TAG, "pending copies deleted: $it") }
+            engine.deletePendingIn(root.toRoot(), folderName).toLong().also { Log.i(COPY_LOG_TAG, "pending copies deleted: $it") }
         }
 
     override fun keepScreenOn(on: Boolean) = guarded("keepScreenOn") { screen.set(on) }
@@ -152,11 +158,19 @@ internal fun stateMsg(state: CopyState): CopyStateMsg =
         CopyState.CANCELLED -> CopyStateMsg.CANCELLED
     }
 
+/** The message's root as Kotlin's [CopyRoot]. */
+internal fun CopyRootMsg.toRoot(): CopyRoot =
+    when (this) {
+        CopyRootMsg.MOVIES -> CopyRoot.MOVIES
+        CopyRootMsg.PICTURES -> CopyRoot.PICTURES
+    }
+
 private fun CopyRequestMsg.toRequest() =
     CopyRequest(
         jobId = jobId,
         reelId = reelId,
         folderName = folderName,
+        root = root.toRoot(),
         items =
             items.map {
                 CopyItem(

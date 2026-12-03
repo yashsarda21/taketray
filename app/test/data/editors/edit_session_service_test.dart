@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/media/clip_time.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
+import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -55,7 +59,9 @@ EditSessionService make({
 EditSessionService restart() {
   final old = copy;
   copy = FakeCopyBridge();
-  copy.folders.addAll(old.folders);
+  for (final root in CopyRoot.values) {
+    copy.foldersIn(root).addAll(old.foldersIn(root));
+  }
   return service = make();
 }
 
@@ -149,6 +155,47 @@ class _ShareSpy extends FakeEditorsBridge {
   }
 }
 
+/// The service under test with the harness's parts, for the fakes that
+/// override one seam.
+abstract class _SeamedService extends EditSessionService {
+  _SeamedService()
+    : super(
+        sessions,
+        h.media.clips,
+        reels,
+        h.media.phoneState,
+        editors,
+        copy,
+        ClipTimeService(h.bridge),
+        h.media.clock,
+      );
+}
+
+/// A service that notes each time CapCut is given videos and photos together:
+/// the seam Task 10 fills (D-206).
+class _CapCutMixedSpy extends _SeamedService {
+  _CapCutMixedSpy(this.hits);
+
+  final List<List<ClipRef>> hits;
+
+  @override
+  Future<SendResult> sendMixedToCapCut(List<ClipRef> clips) {
+    hits.add(clips);
+    return super.sendMixedToCapCut(clips);
+  }
+}
+
+/// A service whose CapCut seam throws, as a bug in it would.
+class _ThrowingCapCutSeam extends _SeamedService {
+  int calls = 0;
+
+  @override
+  Future<SendResult> sendMixedToCapCut(List<ClipRef> clips) async {
+    calls++;
+    throw StateError('seam bug');
+  }
+}
+
 /// A copy bridge that reads the saved plan when the job starts.
 class _PlanSpy extends FakeCopyBridge {
   CopyJobPlan? planAtStart;
@@ -236,6 +283,634 @@ void main() {
       expect(editors.sent.single.$2, [await refOf(early), await refOf(late)]);
       final state = (await sessions.editState(goa))!;
       expect(state.sentIds, {early, late});
+    });
+
+    group('photos in a share (D-206)', () {
+      test('a refusing editor: the videos shared, the photos copied into the '
+          'session folder, one call (D-207)', () async {
+        final goa = await reel('Goa');
+        final [late, early] = await clipsIn(goa, [5, 1]);
+        final [photo] = await putPhotosInReel(h, goa, [
+          reelPhoto(3, shot: DateTime.utc(2026, 10, 28, 9, 3)),
+        ]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          late,
+          photo,
+          early,
+        ]);
+
+        // One share, of the videos only, in shooting order.
+        expect(editors.sent, hasLength(1));
+        expect(editors.sent.single.$1, EditorApp.capcut.packageName);
+        expect(editors.sent.single.$2, [await refOf(early), await refOf(late)]);
+        expect(editors.calls, isNot(contains('shareWithChooser')));
+        // The photo is copied into the session's folder, in the same call:
+        // the D-129 add-later path.
+        final session = (await sessions.sessionOf(goa))!;
+        expect(session.editor, EditorApp.capcut);
+        expect(session.root, CopyRoot.pictures);
+        final start = copy.starts.single;
+        expect(start.folderName, session.folderName);
+        expect(start.root, CopyRoot.pictures);
+        expect([for (final i in start.items) i.clipId], [photo]);
+        expect(start.items.single.fileName, nameOf(3, ext: 'jpg'));
+        expect(start.items.single.source, await refOf(photo));
+        // Its plan is CapCut's and did not start the session, so the
+        // progress screen ends on "Ready to add in CapCut" (D-129).
+        expect(await service.jobContext(start.jobId), (
+          editor: EditorApp.capcut,
+          startedSession: false,
+        ));
+        // The videos count as sent; the photo is a copy, not "sent".
+        expect(
+          outcome,
+          SendOutcome(
+            SendResult.sent,
+            2,
+            photoCopies: PhotoCopies.asCopies,
+            photoCopyCount: 1,
+            photoCopyJobId: start.jobId,
+            photoCopyRoot: CopyRoot.pictures,
+          ),
+        );
+        expect(outcome.sentPhotos, 0);
+        expect((await sessions.editState(goa))!.sentIds, {early, late});
+        // The copy is recorded like any add-later copy, and Done editing
+        // deletes it.
+        await service.applyJob(
+          progress([
+            copied(photo, 701, nameOf(3, ext: 'jpg')),
+          ], state: CopyState.finished),
+        );
+        await service.finishJob(start.jobId);
+        expect(await copyIdsOf(goa), {701});
+        editors.existing = {701};
+        await service.doneEditing(goa);
+        expect(editors.deleteAsked.last.single.mediaStoreId, 701);
+        expect(editors.deleteAsked.last.single.root, CopyRoot.pictures);
+        expect(await sessions.sessionOf(goa), isNull);
+      });
+
+      test('a refusing editor with no space for the photos: the videos stay '
+          'sent; photoCopyJobId null', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [p2, p3] = await putPhotosInReel(h, goa, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        // One byte short of the photos and the reserve.
+        editors.bytesFree = 3002 + 3003 + copyReserveBytes - 1;
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          video,
+          p2,
+          p3,
+        ]);
+
+        expect(
+          outcome,
+          const SendOutcome(
+            SendResult.sent,
+            1,
+            photoCopies: PhotoCopies.notCopied,
+            photoCopyCount: 2,
+          ),
+        );
+        expect(outcome.photoCopyJobId, isNull);
+        expect(editors.sent.single.$2, [await refOf(video)]);
+        expect(copy.starts, isEmpty);
+        expect(await h.media.phoneState.copyJobPlan(), isNull);
+        // The hand-off is not taken back: the session and the sent video
+        // stay, and the photos are new clips to add later.
+        final state = (await sessions.editState(goa))!;
+        expect(state.session.editor, EditorApp.capcut);
+        expect(state.sentIds, {video});
+        expect(state.copies, isEmpty);
+      });
+
+      test(
+        'another copy job holds the plan (CopyBusy): the videos stay '
+        'sent, the photos are not copied, the other job is untouched',
+        () async {
+          final trip = await reel('Trip');
+          final [other] = await clipsIn(trip, [7]);
+          final held = await startVn(trip, [other]);
+          final goa = await reel('Goa');
+          final [video] = await clipsIn(goa, [1]);
+          final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+
+          final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+            video,
+            photo,
+          ]);
+
+          expect(
+            outcome,
+            const SendOutcome(
+              SendResult.sent,
+              1,
+              photoCopies: PhotoCopies.notCopied,
+              photoCopyCount: 1,
+            ),
+          );
+          expect(copy.starts, hasLength(1));
+          expect((await h.media.phoneState.copyJobPlan())!.jobId, held);
+          expect((await sessions.editState(goa))!.sentIds, {video});
+        },
+      );
+
+      for (final (what, fail) in [
+        ('the copy engine fails to start', () => copy.failNext('start')),
+        ('planning the copy throws', () => editors.failNext('freeBytes')),
+      ]) {
+        test('the photo copy fails after the video share went ($what): the '
+            'user is told, nothing is taken back, no plan is left', () async {
+          final goa = await reel('Goa');
+          final [video] = await clipsIn(goa, [1]);
+          final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+          fail();
+
+          final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+            video,
+            photo,
+          ]);
+
+          expect(
+            outcome,
+            const SendOutcome(
+              SendResult.sent,
+              1,
+              photoCopies: PhotoCopies.notCopied,
+              photoCopyCount: 1,
+            ),
+          );
+          expect(editors.sent.single.$2, [await refOf(video)]);
+          expect(await h.media.phoneState.copyJobPlan(), isNull);
+          final state = (await sessions.editState(goa))!;
+          expect(state.session.editor, EditorApp.capcut);
+          expect(state.sentIds, {video});
+          expect(state.copies, isEmpty);
+          // The queue goes on: the photo can be added later.
+          final plan = await service
+              .planCopy(goa, EditorApp.capcut, [photo])
+              .timeout(const Duration(seconds: 5));
+          expect(plan.clipIds, [photo]);
+          expect(plan.startsSession, isFalse);
+        });
+      }
+
+      test('an edit from before the update (Movies, R13-15): the videos are '
+          'shared and the photos left out, counted for the words', () async {
+        final old = await reel('Old');
+        final [video] = await clipsIn(old, [1]);
+        final [p2, p3] = await putPhotosInReel(h, old, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        await sessions.startSession(old, EditorApp.capcut, 'Old');
+
+        final outcome = await service.sendOriginals(old, EditorApp.capcut, [
+          video,
+          p2,
+          p3,
+        ]);
+
+        expect(
+          outcome,
+          const SendOutcome(
+            SendResult.sent,
+            1,
+            photoCopies: PhotoCopies.leftOut,
+            photoCopyCount: 2,
+          ),
+        );
+        expect(editors.sent.single.$2, [await refOf(video)]);
+        expect(copy.starts, isEmpty);
+        expect((await sessions.editState(old))!.sentIds, {video});
+      });
+
+      test('photos already in the folder: nothing new to copy, the snack '
+          'still points to them', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+        await sessions.startSession(
+          goa,
+          EditorApp.capcut,
+          'Goa',
+          root: CopyRoot.pictures,
+        );
+        await recordCopy(goa, photo, 601, nameOf(2, ext: 'jpg'));
+        editors.existing = {601};
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          video,
+          photo,
+        ]);
+
+        expect(
+          outcome,
+          const SendOutcome(
+            SendResult.sent,
+            1,
+            photoCopies: PhotoCopies.asCopies,
+            photoCopyCount: 1,
+            photoCopyRoot: CopyRoot.pictures,
+          ),
+        );
+        expect(copy.starts, isEmpty);
+        expect(await copyIdsOf(goa), {601});
+      });
+
+      test('no deadlock on the serial queue: the send, its photo copy and '
+          'a call queued behind them all end (F15)', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+        editors.hold('sendTo');
+
+        final sending = service.sendOriginals(goa, EditorApp.capcut, [
+          video,
+          photo,
+        ]);
+        await pumpEventQueue();
+        final queued = service.verifyCopies(goa);
+        editors.release('sendTo');
+
+        // A deadlock fails here with a TimeoutException instead of hanging.
+        const limit = Duration(seconds: 5);
+        final outcome = await sending.timeout(limit);
+        await queued.timeout(limit);
+        expect(outcome.photoCopies, PhotoCopies.asCopies);
+        expect(outcome.photoCopyJobId, copy.starts.single.jobId);
+        await service.verifyCopies(goa).timeout(limit);
+      });
+
+      test('a double tap: one share and one photo copy', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+
+        final first = service.sendOriginals(goa, EditorApp.capcut, [
+          video,
+          photo,
+        ]);
+        final second = service.sendOriginals(goa, EditorApp.capcut, [
+          photo,
+          video,
+        ]);
+
+        expect(await second, await first);
+        expect(editors.sent, hasLength(1));
+        expect(copy.starts, hasLength(1));
+      });
+
+      test('the share throws: the session is taken back, no copy starts, '
+          'the error passes on (characterization)', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+        editors.failNext('sendTo');
+
+        await expectLater(
+          service.sendOriginals(goa, EditorApp.capcut, [video, photo]),
+          throwsA(isA<PlatformException>()),
+        );
+        expect(await sessions.sessionOf(goa), isNull);
+        expect(copy.starts, isEmpty);
+        expect(await h.media.phoneState.copyJobPlan(), isNull);
+      });
+
+      test('the split logs counts and ids only: no reel, folder or file '
+          'name (D-10)', () async {
+        final logs = captureLogs();
+        final goa = await reel('Secret Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [p2, p3] = await putPhotosInReel(h, goa, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        await service.sendOriginals(goa, EditorApp.capcut, [video, p2]);
+        // The first job's plan is still saved: CopyBusy, the warning line.
+        await service.sendOriginals(goa, EditorApp.capcut, [video, p3]);
+        final old = await reel('Secret Old');
+        final [v4] = await clipsIn(old, [4]);
+        final [p5] = await putPhotosInReel(h, old, [reelPhoto(5)]);
+        await sessions.startSession(old, EditorApp.capcut, 'Secret Old');
+        await service.sendOriginals(old, EditorApp.capcut, [v4, p5]);
+
+        final text = logs.map((r) => '${r.message} ${r.error}').join('\n');
+        expect(text, contains('photos go as copies'));
+        expect(text, contains('failed: CopyBusy'));
+        expect(text, contains('photos left out'));
+        expect(text, isNot(contains('Secret')));
+        expect(text, isNot(contains('IMG-')));
+        expect(text, isNot(contains('.jpg')));
+        expect(text, isNot(contains('content://')));
+      });
+
+      test('SendOutcome equality, hashCode and toString include the photo '
+          'copies, with ids and counts only', () {
+        const a = SendOutcome(
+          SendResult.sent,
+          8,
+          photoCopies: PhotoCopies.asCopies,
+          photoCopyCount: 2,
+          photoCopyJobId: '4-99',
+          photoCopyRoot: CopyRoot.pictures,
+        );
+        const same = SendOutcome(
+          SendResult.sent,
+          8,
+          photoCopies: PhotoCopies.asCopies,
+          photoCopyCount: 2,
+          photoCopyJobId: '4-99',
+          photoCopyRoot: CopyRoot.pictures,
+        );
+        expect(a, same);
+        expect(a.hashCode, same.hashCode);
+        for (final other in const [
+          SendOutcome(
+            SendResult.sent,
+            8,
+            photoCopies: PhotoCopies.notCopied,
+            photoCopyCount: 2,
+            photoCopyJobId: '4-99',
+            photoCopyRoot: CopyRoot.pictures,
+          ),
+          SendOutcome(
+            SendResult.sent,
+            8,
+            photoCopies: PhotoCopies.asCopies,
+            photoCopyCount: 3,
+            photoCopyJobId: '4-99',
+            photoCopyRoot: CopyRoot.pictures,
+          ),
+          SendOutcome(
+            SendResult.sent,
+            8,
+            photoCopies: PhotoCopies.asCopies,
+            photoCopyCount: 2,
+            photoCopyJobId: '4-98',
+            photoCopyRoot: CopyRoot.pictures,
+          ),
+          SendOutcome(
+            SendResult.sent,
+            8,
+            photoCopies: PhotoCopies.asCopies,
+            photoCopyCount: 2,
+            photoCopyJobId: '4-99',
+            photoCopyRoot: CopyRoot.movies,
+          ),
+        ]) {
+          expect(a, isNot(other));
+        }
+        expect(
+          a.toString(),
+          'SendOutcome(sent, 8, photos asCopies: 2, job 4-99, pictures)',
+        );
+        expect(
+          const SendOutcome(SendResult.sent, 2).photoCopies,
+          PhotoCopies.none,
+        );
+      });
+
+      test('Edits gets the same single mixed share', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.edits, [
+          video,
+          photo,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2, sentPhotos: 1));
+        expect(editors.sent.single.$2, [
+          await refOf(video),
+          await refOf(photo),
+        ]);
+        // Edits keeps every item of a mixed share: no copies (D-207).
+        expect(copy.starts, isEmpty);
+        expect(outcome.photoCopies, PhotoCopies.none);
+      });
+
+      test('photos only: one share of the photos, all counted as photos '
+          '(CapCut takes image/* alone, R13-14)', () async {
+        final goa = await reel('Goa');
+        final [a, b] = await putPhotosInReel(h, goa, [
+          reelPhoto(1),
+          reelPhoto(2),
+        ]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          b,
+          a,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2, sentPhotos: 2));
+        expect(editors.sent.single.$2, [await refOf(a), await refOf(b)]);
+        expect(editors.sent.single.$2.every((c) => c.isPhoto), isTrue);
+        // Photos alone are one image/* share, never copies (R13-14).
+        expect(copy.starts, isEmpty);
+        expect((await sessions.editState(goa))!.sentIds, {a, b});
+      });
+
+      test('videos only: sentPhotos 0, as before', () async {
+        final goa = await reel('Goa');
+        final ids = await clipsIn(goa, [1, 2]);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, ids);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2));
+        expect(outcome.sentPhotos, 0);
+      });
+
+      test('a missing photo is not sent or counted', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [gone, kept] = await putPhotosInReel(h, goa, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        await flagForTest(h, {gone}, missing: true);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.edits, [
+          video,
+          gone,
+          kept,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.sent, 2, sentPhotos: 1));
+        expect(editors.sent.single.$2, [await refOf(video), await refOf(kept)]);
+        expect((await sessions.editState(goa))!.sentIds, {video, kept});
+      });
+
+      test('only missing photos: nothing is written or shared', () async {
+        final goa = await reel('Goa');
+        final [gone] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+        await flagForTest(h, {gone}, missing: true);
+
+        final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+          gone,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.failed, 0));
+        expect(editors.sent, isEmpty);
+        expect(await sessions.sessionOf(goa), isNull);
+      });
+
+      test('a failed share counts no photos', () async {
+        final goa = await reel('Goa');
+        final [video] = await clipsIn(goa, [1]);
+        final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+        editors.sendResult = SendResult.notInstalled;
+
+        final outcome = await service.sendOriginals(goa, EditorApp.edits, [
+          video,
+          photo,
+        ]);
+
+        expect(outcome, const SendOutcome(SendResult.notInstalled, 0));
+        expect(outcome.sentPhotos, 0);
+      });
+
+      test('SendOutcome equality and hashCode include sentPhotos', () {
+        const a = SendOutcome(SendResult.sent, 3, sentPhotos: 1);
+        const same = SendOutcome(SendResult.sent, 3, sentPhotos: 1);
+        const other = SendOutcome(SendResult.sent, 3, sentPhotos: 2);
+        expect(a, same);
+        expect(a.hashCode, same.hashCode);
+        expect(a, isNot(other));
+        expect(a, isNot(const SendOutcome(SendResult.sent, 3)));
+        expect(a.toString(), 'SendOutcome(sent, 3, photos: 1)');
+      });
+
+      group('the CapCut seam for videos and photos together (Task 10)', () {
+        late List<List<ClipRef>> hits;
+        late int goa;
+        late List<int> videos;
+        late List<int> photos;
+
+        setUp(() async {
+          hits = [];
+          service = _CapCutMixedSpy(hits);
+          addTearDown(service.dispose);
+          goa = await reel('Goa');
+          videos = await clipsIn(goa, [1, 2]);
+          photos = await putPhotosInReel(h, goa, [reelPhoto(3), reelPhoto(4)]);
+        });
+
+        test('CapCut with videos and photos goes through the seam, with '
+            'the clips in shooting order', () async {
+          final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+            photos[0],
+            videos[1],
+            videos[0],
+          ]);
+
+          expect(hits, hasLength(1));
+          expect(hits.single, [
+            await refOf(videos[0]),
+            await refOf(videos[1]),
+            await refOf(photos[0]),
+          ]);
+          // The seam shares the videos alone; the photo goes as a copy.
+          expect(editors.sent, hasLength(1));
+          expect(editors.sent.single.$2, [
+            await refOf(videos[0]),
+            await refOf(videos[1]),
+          ]);
+          expect(copy.starts.single.items.single.clipId, photos[0]);
+          expect(outcome.result, SendResult.sent);
+          expect(outcome.sentCount, 2);
+          expect(outcome.sentPhotos, 0);
+          expect(outcome.photoCopies, PhotoCopies.asCopies);
+        });
+
+        test('videos only, photos only and Edits never touch it', () async {
+          await service.sendOriginals(goa, EditorApp.capcut, videos);
+          await service.sendOriginals(goa, EditorApp.capcut, photos);
+          await service.sendOriginals(goa, EditorApp.capcut, [
+            videos[0],
+            photos[0],
+          ]);
+          expect(hits, hasLength(1));
+          await service.sendOriginals(goa, EditorApp.capcut, [videos[1]]);
+          expect(hits, hasLength(1));
+        });
+
+        test('Edits with both never touches it', () async {
+          final trip = await reel('Trip');
+          final [video] = await clipsIn(trip, [7]);
+          final [photo] = await putPhotosInReel(h, trip, [reelPhoto(8)]);
+
+          await service.sendOriginals(trip, EditorApp.edits, [video, photo]);
+
+          expect(hits, isEmpty);
+          expect(editors.sent, hasLength(1));
+        });
+
+        test(
+          'a seam that fails takes back the session, like any share',
+          () async {
+            editors.sendResult = SendResult.failed;
+
+            final outcome = await service.sendOriginals(goa, EditorApp.capcut, [
+              videos[0],
+              photos[0],
+            ]);
+
+            expect(hits, hasLength(1));
+            expect(outcome, const SendOutcome(SendResult.failed, 0));
+            expect(await sessions.sessionOf(goa), isNull);
+            // A share that did not go copies no photo.
+            expect(copy.starts, isEmpty);
+            expect(await h.media.phoneState.copyJobPlan(), isNull);
+          },
+        );
+
+        test('a seam that throws takes back the session and passes the '
+            'error on; no photo is copied', () async {
+          final throwing = _ThrowingCapCutSeam();
+          service = throwing;
+          addTearDown(throwing.dispose);
+
+          await expectLater(
+            service.sendOriginals(goa, EditorApp.capcut, [
+              videos[0],
+              photos[0],
+            ]),
+            throwsStateError,
+          );
+          expect(throwing.calls, 1);
+          expect(await sessions.sessionOf(goa), isNull);
+          expect(copy.starts, isEmpty);
+          expect(await h.media.phoneState.copyJobPlan(), isNull);
+        });
+
+        test('a seam that throws in a session that was there keeps it and '
+            'its earlier sent rows', () async {
+          await service.sendOriginals(goa, EditorApp.capcut, [videos[0]]);
+          final session = (await sessions.sessionOf(goa))!;
+          final throwing = _ThrowingCapCutSeam();
+          service = throwing;
+          addTearDown(throwing.dispose);
+
+          await expectLater(
+            service.sendOriginals(goa, EditorApp.capcut, [
+              videos[1],
+              photos[0],
+            ]),
+            throwsStateError,
+          );
+          expect(await sessions.sessionOf(goa), session);
+          expect((await sessions.editState(goa))!.sentIds, {videos[0]});
+          expect(copy.starts, isEmpty);
+        });
+      });
     });
 
     test('writes the session (editor, folder from safeFolderName and the '
@@ -750,13 +1425,15 @@ void main() {
           editors
             ..existing = {501}
             ..files = [
-              // The second clip's name is taken by a file of another app.
+              // The second clip's name is taken by a file of another app, in
+              // the session's folder (a new session is in Pictures, D-204).
               CopyFolderFile(
                 mediaStoreId: 900,
                 folderName: 'goa',
                 fileName: nameOf(2),
                 sizeBytes: 1,
                 ownedByTakeTray: false,
+                root: CopyRoot.pictures,
               ),
             ];
           await reels.rename(goa, 'Goa 2026');
@@ -920,7 +1597,12 @@ void main() {
 
       expect(await copyIdsOf(goa), {601});
       expect(editors.deleteAsked.single, [
-        CopyFileRef(mediaStoreId: 602, folderName: 'Goa', fileName: nameOf(2)),
+        CopyFileRef(
+          mediaStoreId: 602,
+          folderName: 'Goa',
+          fileName: nameOf(2),
+          root: CopyRoot.pictures,
+        ),
       ]);
       expect(editors.existing, {601});
     });
@@ -1472,7 +2154,15 @@ void main() {
         final ids = await clipsIn(goa, [1]);
         await startVn(goa, ids);
         editors.files = [
-          file(601, 'goa', nameOf(1), 100),
+          // The job's own folder, in Pictures: a new session's (D-204).
+          CopyFolderFile(
+            mediaStoreId: 601,
+            folderName: 'goa',
+            fileName: nameOf(1),
+            sizeBytes: 100,
+            ownedByTakeTray: false,
+            root: CopyRoot.pictures,
+          ),
           file(700, 'Old', 'a.mp4', 10),
         ];
 
@@ -1585,7 +2275,7 @@ void main() {
       final goa = await reel('Goa');
       final [a, b, c] = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, [a, b, c]);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1616,7 +2306,10 @@ void main() {
         copy.calls.indexOf('ownRowsIn'),
         greaterThan(copy.calls.indexOf('deletePendingIn')),
       );
-      expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+      expect(
+        copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+        isEmpty,
+      );
       final rows = await copiesOf(goa);
       expect(rows, [
         EditCopy(
@@ -1630,7 +2323,10 @@ void main() {
       ]);
       expect(editors.calls, isNot(contains('deleteCopies')));
       expect(editors.calls, isNot(contains('requestDelete')));
-      expect(copy.folders['Goa']!.map((r) => r.mediaStoreId), [601, 650]);
+      expect(copy.foldersIn(newCopyRoot)['Goa']!.map((r) => r.mediaStoreId), [
+        601,
+        650,
+      ]);
 
       expect(job.jobId, jobId);
       expect(job.reelId, goa);
@@ -1648,7 +2344,7 @@ void main() {
       final [a, b] = await clipsIn(goa, [1, 2]);
       await startVn(goa, [a, b]);
       // Item b's name, with item a's size.
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 602,
           fileName: nameOf(2),
@@ -1672,7 +2368,7 @@ void main() {
       final jobId = await startVn(goa, [a, b]);
       final first = copied(a, 601, nameOf(1), size: 1001);
       await service.applyJob(progress([first]));
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1704,7 +2400,7 @@ void main() {
       await startVn(goa, [a, b]);
       final renamed = nameOf(1).replaceFirst('.mp4', ' (1).mp4');
       await service.applyJob(progress([copied(a, 601, renamed)]));
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: renamed,
@@ -1734,7 +2430,7 @@ void main() {
       final goa = await reel('Goa');
       final [a] = await clipsIn(goa, [1]);
       final jobId = await startVn(goa, [a]);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1766,7 +2462,7 @@ void main() {
         final goa = await reel('Goa');
         final [a] = await clipsIn(goa, [1]);
         await startVn(goa, [a]);
-        copy.folders['Goa'] = [
+        copy.foldersIn(newCopyRoot)['Goa'] = [
           FolderRow(
             mediaStoreId: 601,
             fileName: nameOf(1),
@@ -1830,7 +2526,7 @@ void main() {
       final [a] = await clipsIn(goa, [1]);
       await startVn(goa, [a]);
       await sessions.endSession(goa);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1853,7 +2549,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1894,7 +2590,7 @@ void main() {
       final goa = await reel('Goa');
       final [a] = await clipsIn(goa, [1]);
       final jobId = await startVn(goa, [a]);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -1930,7 +2626,12 @@ void main() {
       await service.cancelCopy(jobId);
 
       expect(editors.deleteAsked.single, [
-        CopyFileRef(mediaStoreId: 601, folderName: 'Goa', fileName: nameOf(1)),
+        CopyFileRef(
+          mediaStoreId: 601,
+          folderName: 'Goa',
+          fileName: nameOf(1),
+          root: CopyRoot.pictures,
+        ),
       ]);
       expect(await copiesOf(goa), isEmpty);
       expect(await sessions.editState(goa), isNull);
@@ -1991,7 +2692,7 @@ void main() {
       // a finished and was recorded; b finished but its event never reached
       // Dart; c was half written when Android stopped the process.
       await service.applyJob(progress([copied(a, 601, nameOf(1), size: 1001)]));
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2016,7 +2717,10 @@ void main() {
       final job = (await service.recoverAtStart())!;
       expect(job.state, CopyState.interrupted);
       expect(job.done, 2);
-      expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+      expect(
+        copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+        isEmpty,
+      );
       expect(await copyIdsOf(goa), {601, 602});
 
       await service.resumeCopy(jobId);
@@ -2045,7 +2749,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2058,7 +2762,7 @@ void main() {
       expect((await service.recoverAtStart())!.done, 0);
       await service.cancelCopy(jobId);
 
-      expect(copy.folders['Goa'], isEmpty);
+      expect(copy.foldersIn(newCopyRoot)['Goa'], isEmpty);
       expect(await sessions.editState(goa), isNull);
       expect(await h.media.phoneState.copyJobPlan(), isNull);
     });
@@ -2191,7 +2895,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2549,7 +3253,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2]);
       await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2577,7 +3281,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2622,10 +3326,18 @@ void main() {
       expect(result.freedBytes, 1001);
       expect(result.leftBehind, 0);
       expect(editors.deleteAsked.single, [
-        CopyFileRef(mediaStoreId: 601, folderName: 'Goa', fileName: nameOf(1)),
+        CopyFileRef(
+          mediaStoreId: 601,
+          folderName: 'Goa',
+          fileName: nameOf(1),
+          root: CopyRoot.pictures,
+        ),
       ]);
       expect(editors.existing, {699});
-      expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+      expect(
+        copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+        isEmpty,
+      );
       expect(await sessions.editState(goa), isNull);
       expect(await h.media.phoneState.copyJobPlan(), isNull);
       expect(await service.jobContext(jobId), isNull);
@@ -2814,7 +3526,7 @@ void main() {
       final goa = await reel('Goa');
       final ids = await clipsIn(goa, [1, 2, 3]);
       final jobId = await startVn(goa, ids);
-      copy.folders['Goa'] = [
+      copy.foldersIn(newCopyRoot)['Goa'] = [
         FolderRow(
           mediaStoreId: 601,
           fileName: nameOf(1),
@@ -2858,7 +3570,10 @@ void main() {
         await service.beforeReelDelete(goa);
 
         expect(editors.existing, {699});
-        expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+        expect(
+          copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+          isEmpty,
+        );
         expect(await sessions.editState(goa), isNull);
         expect(await h.media.phoneState.copyJobPlan(), isNull);
         expect(await service.jobContext(jobId), isNull);
@@ -2874,7 +3589,10 @@ void main() {
           await service.cancelCopy(jobId);
 
           expect(editors.existing, {699});
-          expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+          expect(
+            copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+            isEmpty,
+          );
           expect(await sessions.editState(goa), isNull);
           expect(await h.media.phoneState.copyJobPlan(), isNull);
           expect(service.lastLocalJob!.state, CopyState.cancelled);
@@ -2916,7 +3634,10 @@ void main() {
         await service.cancelCopy(jobId);
 
         expect(editors.existing, {699});
-        expect(copy.folders['Goa']!.where((r) => r.pending), isEmpty);
+        expect(
+          copy.foldersIn(newCopyRoot)['Goa']!.where((r) => r.pending),
+          isEmpty,
+        );
         expect(await h.media.phoneState.copyJobPlan(), isNull);
       });
 
@@ -2941,7 +3662,7 @@ void main() {
         final goa = await reel('Goa');
         final ids = await clipsIn(goa, [1, 2, 3]);
         final jobId = await startVn(goa, ids);
-        copy.folders['Goa'] = [
+        copy.foldersIn(newCopyRoot)['Goa'] = [
           for (var i = 1; i <= 3; i++)
             FolderRow(
               mediaStoreId: 600 + i,
@@ -2976,7 +3697,7 @@ void main() {
 
       test('one clip short is still "Copying stopped" (interrupted)', () async {
         final (_, _) = await allCopied();
-        copy.folders['Goa'] = [
+        copy.foldersIn(newCopyRoot)['Goa'] = [
           for (var i = 1; i <= 2; i++)
             FolderRow(
               mediaStoreId: 600 + i,
@@ -3145,6 +3866,638 @@ void main() {
     });
   });
 
+  group('photos in a VN copy (D-205)', () {
+    test('VN plan with photos: in shooting order, photo names with their '
+        'extension, bytes counted, photos counted', () async {
+      final goa = await reel('Goa');
+      final [v1, v3] = await clipsIn(goa, [1, 3]);
+      final [p2] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [v3, p2, v1]);
+
+      expect(plan.clipIds, [v1, p2, v3]);
+      expect(plan.photoCount, 1);
+      expect(plan.leftOutPhotos, 0);
+      expect(plan.needBytes, 1001 + 3002 + 1003);
+      await service.startCopy(plan);
+      final items = copy.starts.single.items;
+      expect([for (final i in items) i.clipId], [v1, p2, v3]);
+      expect(
+        [for (final i in items) i.fileName],
+        [nameOf(1), nameOf(2, ext: 'jpg'), nameOf(3)],
+      );
+      expect([for (final i in items) i.sizeBytes], [1001, 3002, 1003]);
+      expect(items[1].source, await refOf(p2));
+    });
+
+    test('a photo and a video that share a second: the later one in '
+        'shooting order takes _2 (R13-10)', () async {
+      final goa = await reel('Goa');
+      final [video] = await clipsIn(goa, [5]);
+      final [photo] = await putPhotosInReel(h, goa, [reelPhoto(5)]);
+
+      await startVn(goa, [video, photo]);
+
+      expect(
+        [for (final i in copy.starts.single.items) i.fileName],
+        [nameOf(5), '2026-10-28_09-05-00_2.jpg'],
+      );
+    });
+
+    test('photos only: the plan counts their bytes and the space check '
+        'sees them', () async {
+      final goa = await reel('Goa');
+      final [a, b] = await putPhotosInReel(h, goa, [
+        reelPhoto(1),
+        reelPhoto(2),
+      ]);
+      editors.bytesFree = 3001 + 3002 + copyReserveBytes - 1;
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [a, b]);
+
+      expect(plan.clipIds, [a, b]);
+      expect(plan.photoCount, 2);
+      expect(plan.needBytes, 3001 + 3002);
+      expect(plan.space.enough, isFalse);
+      editors.bytesFree = 3001 + 3002 + copyReserveBytes;
+      expect(
+        (await service.planCopy(goa, EditorApp.vn, [a, b])).space.enough,
+        isTrue,
+      );
+    });
+
+    test('add mode plans a photo added after the first copy, named against '
+        'the files already in the folder (F18)', () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      await startVn(goa, [a]);
+      await service.applyJob(
+        progress([copied(a, 601, nameOf(1))], state: CopyState.finished),
+      );
+      await service.finishJob(copy.starts.single.jobId);
+      // A photo taken in the same second as the copied video, added later.
+      final [photo] = await putPhotosInReel(h, goa, [
+        reelPhoto(1, shot: DateTime.utc(2026, 10, 28, 9, 1)),
+      ]);
+      editors.existing = {601};
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [a, photo]);
+
+      expect(plan.startsSession, isFalse);
+      expect(plan.clipIds, [photo]);
+      expect(plan.photoCount, 1);
+      await service.startCopy(plan);
+      expect(
+        copy.starts.last.items.single.fileName,
+        '2026-10-28_09-01-00_2.jpg',
+      );
+    });
+
+    test('a photo already copied is not planned again', () async {
+      final goa = await reel('Goa');
+      final [photo] = await putPhotosInReel(h, goa, [reelPhoto(2)]);
+      await startVn(goa, [photo]);
+      await service.applyJob(
+        progress([
+          copied(photo, 601, nameOf(2, ext: 'jpg')),
+        ], state: CopyState.finished),
+      );
+      await service.finishJob(copy.starts.single.jobId);
+      editors.existing = {601};
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [photo]);
+
+      expect(plan.clipIds, isEmpty);
+      expect(plan.photoCount, 0);
+      expect(plan.leftOutPhotos, 0);
+    });
+
+    group('a session from before the update (R13-15)', () {
+      test('the plan counts the photos it leaves out; the videos still '
+          'copy', () async {
+        final old = await reel('Old');
+        final [video] = await clipsIn(old, [1]);
+        final [p1, p2] = await putPhotosInReel(h, old, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        await sessions.startSession(old, EditorApp.vn, 'Old');
+
+        final plan = await service.planCopy(old, EditorApp.vn, [video, p1, p2]);
+
+        expect(plan.clipIds, [video]);
+        expect(plan.photoCount, 0);
+        expect(plan.leftOutPhotos, 2);
+        expect(plan.needBytes, 1001);
+      });
+
+      test('photos only: nothing to copy, and every photo counted as left '
+          'out', () async {
+        final old = await reel('Old');
+        final [p1] = await putPhotosInReel(h, old, [reelPhoto(2)]);
+        await sessions.startSession(old, EditorApp.vn, 'Old');
+
+        final plan = await service.planCopy(old, EditorApp.vn, [p1]);
+
+        expect(plan.clipIds, isEmpty);
+        expect(plan.leftOutPhotos, 1);
+        expect(plan.needBytes, 0);
+      });
+
+      test('a missing photo, a photo of another reel, a photo outside the '
+          'ids and a photo with no live clip are not counted', () async {
+        final old = await reel('Old');
+        final other = await reel('Other');
+        final [video] = await clipsIn(old, [1]);
+        final [gone, _] = await putPhotosInReel(h, old, [
+          reelPhoto(2),
+          reelPhoto(3),
+        ]);
+        final [elsewhere] = await putPhotosInReel(h, other, [reelPhoto(4)]);
+        await flagForTest(h, {gone}, missing: true);
+        await sessions.startSession(old, EditorApp.vn, 'Old');
+
+        final plan = await service.planCopy(old, EditorApp.vn, [
+          video,
+          gone,
+          elsewhere,
+          9999,
+        ]);
+
+        expect(plan.clipIds, [video]);
+        expect(plan.leftOutPhotos, 0);
+      });
+
+      test('a Pictures session and a session to come leave none out', () async {
+        final fresh = await reel('Fresh');
+        final [video] = await clipsIn(fresh, [1]);
+        final [photo] = await putPhotosInReel(h, fresh, [reelPhoto(2)]);
+
+        final first = await service.planCopy(fresh, EditorApp.vn, [
+          video,
+          photo,
+        ]);
+        expect(first.leftOutPhotos, 0);
+        expect(first.photoCount, 1);
+
+        await sessions.startSession(
+          fresh,
+          EditorApp.vn,
+          'Fresh',
+          root: CopyRoot.pictures,
+        );
+        final again = await service.planCopy(fresh, EditorApp.vn, [
+          video,
+          photo,
+        ]);
+        expect(again.leftOutPhotos, 0);
+        expect(again.photoCount, 1);
+      });
+
+      test('a plan made by hand has none left out', () {
+        final plan = CopyPlan(
+          reelId: 1,
+          editor: EditorApp.vn,
+          clipIds: const [],
+          needBytes: 0,
+          freeBytes: 0,
+          space: spaceCheck(needBytes: 0, freeBytes: 0),
+          folderName: 'Goa',
+          startsSession: false,
+        );
+        expect(plan.photoCount, 0);
+        expect(plan.leftOutPhotos, 0);
+      });
+    });
+
+    test('photoCountOf counts the photos among live clips, whatever the '
+        'ids', () async {
+      final goa = await reel('Goa');
+      final [video] = await clipsIn(goa, [1]);
+      final [p1, p2] = await putPhotosInReel(h, goa, [
+        reelPhoto(2),
+        reelPhoto(3),
+      ]);
+
+      expect(await service.photoCountOf([video, p1, p2, 9999]), 2);
+      expect(await service.photoCountOf([video]), 0);
+      expect(await service.photoCountOf([]), 0);
+    });
+  });
+
+  group('the session root (D-204)', () {
+    CopyFileRef refIn(CopyRoot root, int id, String folder, String name) =>
+        CopyFileRef(
+          mediaStoreId: id,
+          folderName: folder,
+          fileName: name,
+          root: root,
+        );
+
+    test('a new VN copy starts a Pictures session and sends Pictures in the '
+        'request', () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+
+      final plan = await service.planCopy(goa, EditorApp.vn, [a]);
+      expect(plan.root, CopyRoot.pictures);
+      await service.startCopy(plan);
+
+      expect((await sessions.sessionOf(goa))!.root, CopyRoot.pictures);
+      expect(copy.starts.single.root, CopyRoot.pictures);
+      expect((await h.media.phoneState.copyJobPlan())!.root, CopyRoot.pictures);
+    });
+
+    for (final editor in [EditorApp.capcut, EditorApp.edits]) {
+      test('a new ${editor.name} send starts a Pictures session, and its '
+          'add-later copies go to Pictures', () async {
+        final goa = await reel('Goa');
+        final [a, b] = await clipsIn(goa, [1, 2]);
+
+        await service.sendOriginals(goa, editor, [a]);
+        expect((await sessions.sessionOf(goa))!.root, CopyRoot.pictures);
+
+        final plan = await service.planCopy(goa, editor, [b]);
+        expect(plan.root, CopyRoot.pictures);
+        await service.startCopy(plan);
+        expect(copy.starts.single.root, CopyRoot.pictures);
+      });
+    }
+
+    test('a session from before the update keeps Movies for add-later, '
+        'checks, resume and Done editing', () async {
+      final goa = await reel('Goa');
+      final [a, b, c] = await clipsIn(goa, [1, 2, 3]);
+      // Made before the update: the migration left it in Movies.
+      await sessions.startSession(goa, EditorApp.vn, 'Goa');
+      await recordCopy(goa, a, 501, nameOf(1));
+      editors.existing = {501};
+
+      // Add-later: the check, the plan and the job.
+      final plan = await service.planCopy(goa, EditorApp.vn, [a, b, c]);
+      expect(editors.existingAsked.single, [
+        refIn(CopyRoot.movies, 501, 'Goa', nameOf(1)),
+      ]);
+      expect(plan.root, CopyRoot.movies);
+      expect(plan.startsSession, isFalse);
+      final jobId = await service.startCopy(plan);
+      expect(copy.starts.single.root, CopyRoot.movies);
+      expect((await h.media.phoneState.copyJobPlan())!.root, CopyRoot.movies);
+
+      // Android stops TakeTray: the recovery reads the Movies folder only.
+      copy.folders['Goa'] = [
+        FolderRow(
+          mediaStoreId: 602,
+          fileName: nameOf(2),
+          sizeBytes: 1002,
+          pending: false,
+        ),
+      ];
+      restart();
+      await service.recoverAtStart();
+      expect(copy.rootsAsked, [CopyRoot.movies, CopyRoot.movies]);
+      expect(await copyIdsOf(goa), {501, 602});
+
+      // Try again copies the rest into Movies.
+      await service.resumeCopy(jobId);
+      expect(copy.starts.single.root, CopyRoot.movies);
+      expect([for (final i in copy.starts.single.items) i.clipId], [c]);
+      await service.applyJob(
+        progress([copied(c, 603, nameOf(3))], state: CopyState.finished),
+      );
+      await service.finishJob(jobId);
+
+      // A check from the reel's page, and Done editing.
+      editors.existing = {501, 602, 603};
+      await service.verifyCopies(goa);
+      expect(editors.existingAsked.last, [
+        refIn(CopyRoot.movies, 501, 'Goa', nameOf(1)),
+        refIn(CopyRoot.movies, 602, 'Goa', nameOf(2)),
+        refIn(CopyRoot.movies, 603, 'Goa', nameOf(3)),
+      ]);
+      await service.doneEditing(goa);
+      expect(editors.deleteAsked.last, [
+        refIn(CopyRoot.movies, 501, 'Goa', nameOf(1)),
+        refIn(CopyRoot.movies, 602, 'Goa', nameOf(2)),
+        refIn(CopyRoot.movies, 603, 'Goa', nameOf(3)),
+      ]);
+      expect(await sessions.editState(goa), isNull);
+    });
+
+    test('a session from before the update leaves photos out of an add-later '
+        'plan, as Android refuses an image under Movies (R13-15); a Pictures '
+        'session keeps them', () async {
+      final old = await reel('Old');
+      final [video] = await clipsIn(old, [1]);
+      final [photo] = await putPhotosInReel(h, old, [reelPhoto(2)]);
+      await sessions.startSession(old, EditorApp.vn, 'Old');
+      expect((await sessions.sessionOf(old))!.acceptsPhotos, isFalse);
+
+      final oldPlan = await service.planCopy(old, EditorApp.vn, [video, photo]);
+      expect(oldPlan.clipIds, [video]);
+      expect(oldPlan.needBytes, 1001);
+      await service.startCopy(oldPlan);
+      expect([for (final i in copy.starts.single.items) i.clipId], [video]);
+      await service.cancelCopy(copy.starts.single.jobId);
+
+      final fresh = await reel('Fresh');
+      final [video2] = await clipsIn(fresh, [3]);
+      final [photo2] = await putPhotosInReel(h, fresh, [reelPhoto(4)]);
+      final freshPlan = await service.planCopy(fresh, EditorApp.vn, [
+        video2,
+        photo2,
+      ]);
+      expect(freshPlan.clipIds, [video2, photo2]);
+      await service.startCopy(freshPlan);
+      expect((await sessions.sessionOf(fresh))!.acceptsPhotos, isTrue);
+      expect(
+        [for (final i in copy.starts.last.items) i.clipId],
+        [video2, photo2],
+      );
+    });
+
+    test('a start from a plan made before the photos were left out still '
+        'copies no photo into a Movies session (R13-15)', () async {
+      final old = await reel('Old');
+      final [video] = await clipsIn(old, [1]);
+      final [photo] = await putPhotosInReel(h, old, [reelPhoto(2)]);
+      await sessions.startSession(old, EditorApp.vn, 'Old');
+
+      await service.startCopy(
+        CopyPlan(
+          reelId: old,
+          editor: EditorApp.vn,
+          clipIds: [video, photo],
+          needBytes: 0,
+          freeBytes: 0,
+          space: spaceCheck(needBytes: 0, freeBytes: 0),
+          folderName: 'Old',
+          startsSession: false,
+          // Movies is the default: an old session's plan.
+        ),
+      );
+
+      expect([for (final i in copy.starts.single.items) i.clipId], [video]);
+      expect(
+        [
+          for (final i in (await h.media.phoneState.copyJobPlan())!.items)
+            i.clipId,
+        ],
+        [video],
+      );
+    });
+
+    test('a saved plan with no root resumes into Movies', () async {
+      final goa = await reel('Goa');
+      final [a, b] = await clipsIn(goa, [1, 2]);
+      await sessions.startSession(goa, EditorApp.vn, 'Goa');
+      final jobId = await startVn(goa, [a, b]);
+      // The plan as a TakeTray from before the update saved it.
+      final saved = (await h.media.phoneState.copyJobPlan())!.toJson()
+        ..remove('root');
+      await h.media.db
+          .into(h.media.db.settings)
+          .insertOnConflictUpdate(
+            SettingsCompanion.insert(
+              key: PhoneStateRepository.copyJobPlanKey,
+              value: jsonEncode(saved),
+            ),
+          );
+      expect((await h.media.phoneState.copyJobPlan())!.root, CopyRoot.movies);
+
+      restart();
+      await service.recoverAtStart();
+      await service.resumeCopy(jobId);
+
+      expect(copy.rootsAsked, [CopyRoot.movies, CopyRoot.movies]);
+      expect(copy.starts.single.root, CopyRoot.movies);
+    });
+
+    test(
+      "deleting a reel deletes its copies under its session's root",
+      () async {
+        final fresh = await reel('Fresh');
+        final [a] = await clipsIn(fresh, [1]);
+        await startVn(fresh, [a]);
+        await service.applyJob(
+          progress([copied(a, 601, nameOf(1))], state: CopyState.finished),
+        );
+        await service.finishJob(copy.starts.single.jobId);
+        final old = await reel('Old');
+        final [b] = await clipsIn(old, [2]);
+        await sessions.startSession(old, EditorApp.capcut, 'Old');
+        await recordCopy(old, b, 502, nameOf(2));
+        editors.existing = {601, 502};
+
+        await service.beforeReelDelete(fresh);
+        await service.beforeReelDelete(old);
+
+        expect(editors.deleteAsked, [
+          [refIn(CopyRoot.pictures, 601, 'Fresh', nameOf(1))],
+          [refIn(CopyRoot.movies, 502, 'Old', nameOf(2))],
+        ]);
+        expect(await sessions.editState(fresh), isNull);
+        expect(await sessions.editState(old), isNull);
+      },
+    );
+
+    test(
+      'removing clips deletes their copies under the session root',
+      () async {
+        final fresh = await reel('Fresh');
+        final [a] = await clipsIn(fresh, [1]);
+        await startVn(fresh, [a]);
+        await service.applyJob(
+          progress([copied(a, 601, nameOf(1))], state: CopyState.finished),
+        );
+        await service.finishJob(copy.starts.single.jobId);
+        editors.existing = {601};
+
+        await service.beforeClipsLeaveReel(fresh, {a});
+
+        expect(editors.deleteAsked.single, [
+          refIn(CopyRoot.pictures, 601, 'Fresh', nameOf(1)),
+        ]);
+      },
+    );
+
+    test('storage: orphans from both roots, each with its root; deleteOrphans '
+        'asks for that root', () async {
+      editors.files = [
+        const CopyFolderFile(
+          mediaStoreId: 800,
+          folderName: 'Old',
+          fileName: 'b.jpg',
+          sizeBytes: 20,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 700,
+          folderName: 'Old',
+          fileName: 'a.mp4',
+          sizeBytes: 10,
+          ownedByTakeTray: true,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 801,
+          folderName: 'beach',
+          fileName: 'c.mp4',
+          sizeBytes: 30,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+      ];
+
+      final orphans = (await service.storage()).orphans;
+
+      // By name (ignoring case), then Movies before Pictures.
+      expect(orphans, [
+        OrphanFolder(
+          folderName: 'beach',
+          fileCount: 1,
+          bytes: 30,
+          root: CopyRoot.pictures,
+          files: [refIn(CopyRoot.pictures, 801, 'beach', 'c.mp4')],
+        ),
+        OrphanFolder(
+          folderName: 'Old',
+          fileCount: 1,
+          bytes: 10,
+          files: [refIn(CopyRoot.movies, 700, 'Old', 'a.mp4')],
+        ),
+        OrphanFolder(
+          folderName: 'Old',
+          fileCount: 1,
+          bytes: 20,
+          root: CopyRoot.pictures,
+          files: [refIn(CopyRoot.pictures, 800, 'Old', 'b.jpg')],
+        ),
+      ]);
+      // Two folders that differ only by their root are two folders.
+      expect(
+        OrphanFolder(
+          folderName: 'Old',
+          fileCount: 0,
+          bytes: 0,
+          files: const [],
+        ),
+        isNot(
+          OrphanFolder(
+            folderName: 'Old',
+            fileCount: 0,
+            bytes: 0,
+            files: const [],
+            root: CopyRoot.pictures,
+          ),
+        ),
+      );
+
+      final result = await service.deleteOrphans(orphans[2]);
+      expect(result, const OrphanDeleteResult.allowed(20));
+      expect(editors.deleteRequested.single, [
+        refIn(CopyRoot.pictures, 800, 'Old', 'b.jpg'),
+      ]);
+    });
+
+    test("storage: the busy folder is the job's folder in the job's root "
+        'only', () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      await startVn(goa, [a]);
+      editors.files = [
+        CopyFolderFile(
+          mediaStoreId: 601,
+          folderName: 'goa',
+          fileName: nameOf(1),
+          sizeBytes: 100,
+          ownedByTakeTray: true,
+          root: CopyRoot.pictures,
+        ),
+        const CopyFolderFile(
+          mediaStoreId: 700,
+          folderName: 'Goa',
+          fileName: 'old.mp4',
+          sizeBytes: 10,
+          ownedByTakeTray: true,
+        ),
+      ];
+
+      final orphans = (await service.storage()).orphans;
+
+      expect(
+        [for (final o in orphans) (o.root, o.folderName)],
+        [(CopyRoot.movies, 'Goa')],
+      );
+    });
+
+    test('a new folder name skips names taken in either root', () async {
+      // Characterization: copyFolderNames already answers both roots (R13-6).
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      final bali = await reel('Bali');
+      final [b] = await clipsIn(bali, [2]);
+      // Goa is taken under Pictures, Bali and Bali (2) under Movies.
+      editors.folderNames = ['Bali', 'Bali (2)', 'Goa'];
+
+      final goaPlan = await service.planCopy(goa, EditorApp.vn, [a]);
+      expect(goaPlan.folderName, 'Goa (2)');
+      await service.startCopy(goaPlan);
+      expect((await sessions.sessionOf(goa))!.folderName, 'Goa (2)');
+      await service.cancelCopy(copy.starts.single.jobId);
+
+      final sent = await service.sendOriginals(bali, EditorApp.capcut, [b]);
+      expect(sent.result, SendResult.sent);
+      expect((await sessions.sessionOf(bali))!.folderName, 'Bali (3)');
+    });
+
+    test('taken copy names come from the session root only: a file of '
+        "another root's folder with the same name takes none", () async {
+      final goa = await reel('Goa');
+      final [a] = await clipsIn(goa, [1]);
+      final [b] = await clipsIn(goa, [2]);
+      final paris = await reel('Paris');
+      final [c] = await clipsIn(paris, [3]);
+      final [d] = await clipsIn(paris, [4]);
+      // Goa is an old Movies session; Paris a new Pictures one.
+      await sessions.startSession(goa, EditorApp.vn, 'Goa');
+      await sessions.startSession(
+        paris,
+        EditorApp.vn,
+        'Paris',
+        root: CopyRoot.pictures,
+      );
+      CopyFolderFile file(CopyRoot root, String folder, String name, int id) =>
+          CopyFolderFile(
+            mediaStoreId: id,
+            folderName: folder,
+            fileName: name,
+            sizeBytes: 1,
+            ownedByTakeTray: false,
+            root: root,
+          );
+      editors.files = [
+        file(CopyRoot.pictures, 'Goa', nameOf(1), 900),
+        file(CopyRoot.movies, 'Goa', nameOf(2), 901),
+        file(CopyRoot.movies, 'Paris', nameOf(3), 902),
+        file(CopyRoot.pictures, 'Paris', nameOf(4), 903),
+      ];
+
+      await startVn(goa, [a, b]);
+      await service.cancelCopy(copy.starts.single.jobId);
+      await startVn(paris, [c, d]);
+
+      expect(
+        [for (final i in copy.starts.first.items) i.fileName],
+        [nameOf(1), nameOf(2).replaceFirst('.mp4', '_2.mp4')],
+      );
+      expect(
+        [for (final i in copy.starts.last.items) i.fileName],
+        [nameOf(3), nameOf(4).replaceFirst('.mp4', '_2.mp4')],
+      );
+    });
+  });
+
   test('logs ids and counts only: no reel, folder or file name', () async {
     final logs = captureLogs();
     final goa = await reel('Secret Goa');
@@ -3153,7 +4506,7 @@ void main() {
     final plan = await service.planCopy(goa, EditorApp.capcut, [b]);
     final jobId = await service.startCopy(plan);
     await service.applyJob(progress([copied(b, 602, nameOf(2))]));
-    copy.folders['Secret Goa'] = [
+    copy.foldersIn(newCopyRoot)['Secret Goa'] = [
       FolderRow(
         mediaStoreId: 602,
         fileName: nameOf(2),

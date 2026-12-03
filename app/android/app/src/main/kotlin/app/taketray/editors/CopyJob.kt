@@ -20,11 +20,13 @@ data class CopyItem(
     val sizeBytes: Long,
 )
 
+/** A copy job into `<root>/TakeTray/<folderName>/` (D-203). */
 data class CopyRequest(
     val jobId: String,
     val reelId: Long,
     val folderName: String,
     val items: List<CopyItem>,
+    val root: CopyRoot,
 )
 
 data class CopiedFile(
@@ -87,7 +89,9 @@ internal fun isNoSpace(e: Throwable): Boolean {
  * Per item, in the order given (shooting order):
  * 1. free space on the primary volume must be at least the item's size plus
  *    [NATIVE_FLOOR_BYTES], else the job stops `SPACE_FULL` before any row is made;
- * 2. a pending row (IS_PENDING 1) is made in `Movies/TakeTray/<folder>/`;
+ * 2. a pending row (IS_PENDING 1) is made in `<root>/TakeTray/<folder>/`,
+ *    in the Images collection for a photo (its `mimeType` is `image/…`) and
+ *    in Video for anything else;
  * 3. the original is opened read-only and copied in chunks, the cancel flag
  *    checked before every chunk;
  * 4. the bytes written must equal the original's length, else the row is
@@ -117,6 +121,7 @@ internal class CopyJob(
     private val emit: (CopySnapshot) -> Unit,
 ) {
     private val folder = request.folderName
+    private val root = request.root
     private val bytesTotal = request.items.sumOf { it.sizeBytes }
 
     // ---- Guarded by lock ----
@@ -207,7 +212,7 @@ internal class CopyJob(
         for (file in made) {
             val deleted =
                 try {
-                    store.deleteOwn(file.copyMediaStoreId, folder, file.fileName)
+                    store.deleteOwn(file.copyMediaStoreId, root, folder, file.fileName)
                 } catch (e: Exception) {
                     Log.w(COPY_LOG_TAG, "copy not deleted: ${e.javaClass.simpleName}")
                     false
@@ -292,7 +297,7 @@ internal class CopyJob(
     private fun copyItem(item: CopyItem): Outcome {
         val rowId =
             try {
-                store.insertPending(folder, item.fileName)
+                store.insertPending(root, folder, item.fileName, item.source.mimeType)
             } catch (e: IllegalArgumentException) {
                 Log.w(COPY_LOG_TAG, "copy item refused at insert: ${e.javaClass.simpleName}")
                 return Outcome.REFUSED
@@ -315,7 +320,7 @@ internal class CopyJob(
             if (outcome != Outcome.COPIED) {
                 // Our own half-made row, never published: it goes.
                 try {
-                    if (!store.deleteOwn(rowId, folder, null)) Log.w(COPY_LOG_TAG, "pending row not deleted")
+                    if (!store.deleteOwn(rowId, root, folder, null)) Log.w(COPY_LOG_TAG, "pending row not deleted")
                 } catch (e: Exception) {
                     Log.w(COPY_LOG_TAG, "pending row not deleted: ${e.javaClass.simpleName}")
                 }

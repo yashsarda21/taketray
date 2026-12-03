@@ -97,6 +97,10 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
+/// Where a copy folder is: `Movies/TakeTray/` (every session before Phase
+/// 13) or `Pictures/TakeTray/` (D-203).
+enum EditorsRootMsg { movies, pictures }
+
 /// How a direct share went: started, the editor is not there, or Android
 /// refused it.
 enum SendResultMsg { sent, notInstalled, failed }
@@ -139,8 +143,18 @@ class EditorsApiConfig {
 /// One clip to share. A detected clip has [volumeName] and [mediaStoreId]; a
 /// picked clip has [pickerUri] only. A clip with neither is left out of the
 /// share.
+///
+/// [mimeType] says what the clip is: a type that starts with `image/` is a
+/// photo, which is read from its [pickerUri] only (a photo with none is left
+/// out, never read as a video; R13-9), and anything else is a video. The
+/// share's own type follows from the clips that go (D-206).
 class ShareClipMsg {
-  ShareClipMsg({this.volumeName, this.mediaStoreId, this.pickerUri});
+  ShareClipMsg({
+    this.volumeName,
+    this.mediaStoreId,
+    this.pickerUri,
+    required this.mimeType,
+  });
 
   String? volumeName;
 
@@ -148,8 +162,10 @@ class ShareClipMsg {
 
   String? pickerUri;
 
+  String mimeType;
+
   List<Object?> _toList() {
-    return <Object?>[volumeName, mediaStoreId, pickerUri];
+    return <Object?>[volumeName, mediaStoreId, pickerUri, mimeType];
   }
 
   Object encode() {
@@ -162,6 +178,7 @@ class ShareClipMsg {
       volumeName: result[0] as String?,
       mediaStoreId: result[1] as int?,
       pickerUri: result[2] as String?,
+      mimeType: result[3]! as String,
     );
   }
 
@@ -176,7 +193,8 @@ class ShareClipMsg {
     }
     return _deepEquals(volumeName, other.volumeName) &&
         _deepEquals(mediaStoreId, other.mediaStoreId) &&
-        _deepEquals(pickerUri, other.pickerUri);
+        _deepEquals(pickerUri, other.pickerUri) &&
+        _deepEquals(mimeType, other.mimeType);
   }
 
   @override
@@ -185,17 +203,19 @@ class ShareClipMsg {
 
   @override
   String toString() {
-    return 'ShareClipMsg(volumeName: $volumeName, mediaStoreId: $mediaStoreId, pickerUri: $pickerUri)';
+    return 'ShareClipMsg(volumeName: $volumeName, mediaStoreId: $mediaStoreId, pickerUri: $pickerUri, mimeType: $mimeType)';
   }
 }
 
 /// One copy TakeTray recorded: its MediaStore id on the primary volume, the
-/// folder under `Movies/TakeTray/` and the file name it was given.
+/// folder under `<root>/TakeTray/` and the file name it was given. The guard
+/// looks for it under [root] only.
 class CopyFileRefMsg {
   CopyFileRefMsg({
     required this.mediaStoreId,
     required this.folderName,
     required this.fileName,
+    required this.root,
   });
 
   int mediaStoreId;
@@ -204,8 +224,10 @@ class CopyFileRefMsg {
 
   String fileName;
 
+  EditorsRootMsg root;
+
   List<Object?> _toList() {
-    return <Object?>[mediaStoreId, folderName, fileName];
+    return <Object?>[mediaStoreId, folderName, fileName, root];
   }
 
   Object encode() {
@@ -218,6 +240,7 @@ class CopyFileRefMsg {
       mediaStoreId: result[0]! as int,
       folderName: result[1]! as String,
       fileName: result[2]! as String,
+      root: result[3]! as EditorsRootMsg,
     );
   }
 
@@ -232,7 +255,8 @@ class CopyFileRefMsg {
     }
     return _deepEquals(mediaStoreId, other.mediaStoreId) &&
         _deepEquals(folderName, other.folderName) &&
-        _deepEquals(fileName, other.fileName);
+        _deepEquals(fileName, other.fileName) &&
+        _deepEquals(root, other.root);
   }
 
   @override
@@ -241,7 +265,7 @@ class CopyFileRefMsg {
 
   @override
   String toString() {
-    return 'CopyFileRefMsg(mediaStoreId: $mediaStoreId, folderName: $folderName, fileName: $fileName)';
+    return 'CopyFileRefMsg(mediaStoreId: $mediaStoreId, folderName: $folderName, fileName: $fileName, root: $root)';
   }
 }
 
@@ -362,7 +386,7 @@ class DeleteReportMsg {
   }
 }
 
-/// One file directly in a copy folder (`Movies/TakeTray/<folderName>/`).
+/// One file directly in a copy folder (`<root>/TakeTray/<folderName>/`).
 class CopyFolderFileMsg {
   CopyFolderFileMsg({
     required this.mediaStoreId,
@@ -370,6 +394,7 @@ class CopyFolderFileMsg {
     required this.fileName,
     required this.sizeBytes,
     required this.ownedByTakeTray,
+    required this.root,
   });
 
   int mediaStoreId;
@@ -382,6 +407,8 @@ class CopyFolderFileMsg {
 
   bool ownedByTakeTray;
 
+  EditorsRootMsg root;
+
   List<Object?> _toList() {
     return <Object?>[
       mediaStoreId,
@@ -389,6 +416,7 @@ class CopyFolderFileMsg {
       fileName,
       sizeBytes,
       ownedByTakeTray,
+      root,
     ];
   }
 
@@ -404,6 +432,7 @@ class CopyFolderFileMsg {
       fileName: result[2]! as String,
       sizeBytes: result[3]! as int,
       ownedByTakeTray: result[4]! as bool,
+      root: result[5]! as EditorsRootMsg,
     );
   }
 
@@ -420,7 +449,8 @@ class CopyFolderFileMsg {
         _deepEquals(folderName, other.folderName) &&
         _deepEquals(fileName, other.fileName) &&
         _deepEquals(sizeBytes, other.sizeBytes) &&
-        _deepEquals(ownedByTakeTray, other.ownedByTakeTray);
+        _deepEquals(ownedByTakeTray, other.ownedByTakeTray) &&
+        _deepEquals(root, other.root);
   }
 
   @override
@@ -429,7 +459,7 @@ class CopyFolderFileMsg {
 
   @override
   String toString() {
-    return 'CopyFolderFileMsg(mediaStoreId: $mediaStoreId, folderName: $folderName, fileName: $fileName, sizeBytes: $sizeBytes, ownedByTakeTray: $ownedByTakeTray)';
+    return 'CopyFolderFileMsg(mediaStoreId: $mediaStoreId, folderName: $folderName, fileName: $fileName, sizeBytes: $sizeBytes, ownedByTakeTray: $ownedByTakeTray, root: $root)';
   }
 }
 
@@ -440,26 +470,29 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    } else if (value is SendResultMsg) {
+    } else if (value is EditorsRootMsg) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    } else if (value is EditorsApiConfig) {
+    } else if (value is SendResultMsg) {
       buffer.putUint8(130);
-      writeValue(buffer, value.encode());
-    } else if (value is ShareClipMsg) {
+      writeValue(buffer, value.index);
+    } else if (value is EditorsApiConfig) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is CopyFileRefMsg) {
+    } else if (value is ShareClipMsg) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is InstalledAppMsg) {
+    } else if (value is CopyFileRefMsg) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is DeleteReportMsg) {
+    } else if (value is InstalledAppMsg) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is CopyFolderFileMsg) {
+    } else if (value is DeleteReportMsg) {
       buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    } else if (value is CopyFolderFileMsg) {
+      buffer.putUint8(136);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -471,18 +504,21 @@ class _PigeonCodec extends StandardMessageCodec {
     switch (type) {
       case 129:
         final value = readValue(buffer) as int?;
-        return value == null ? null : SendResultMsg.values[value];
+        return value == null ? null : EditorsRootMsg.values[value];
       case 130:
-        return EditorsApiConfig.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : SendResultMsg.values[value];
       case 131:
-        return ShareClipMsg.decode(readValue(buffer)!);
+        return EditorsApiConfig.decode(readValue(buffer)!);
       case 132:
-        return CopyFileRefMsg.decode(readValue(buffer)!);
+        return ShareClipMsg.decode(readValue(buffer)!);
       case 133:
-        return InstalledAppMsg.decode(readValue(buffer)!);
+        return CopyFileRefMsg.decode(readValue(buffer)!);
       case 134:
-        return DeleteReportMsg.decode(readValue(buffer)!);
+        return InstalledAppMsg.decode(readValue(buffer)!);
       case 135:
+        return DeleteReportMsg.decode(readValue(buffer)!);
+      case 136:
         return CopyFolderFileMsg.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -651,7 +687,9 @@ class EditorsHostApi {
     return pigeonVar_replyValue! as int;
   }
 
-  /// The folder names directly under `Movies/TakeTray/` that hold any row.
+  /// The folder names directly under `Movies/TakeTray/` or
+  /// `Pictures/TakeTray/` that hold any row: both roots together, sorted, so
+  /// a new folder name is free in each.
   Future<List<String>> copyFolderNames() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.taketray.EditorsHostApi.copyFolderNames$pigeonVar_messageChannelSuffix';
@@ -717,7 +755,9 @@ class EditorsHostApi {
     return pigeonVar_replyValue! as DeleteReportMsg;
   }
 
-  /// Every finished file exactly one folder below `Movies/TakeTray/`.
+  /// Every finished file exactly one folder below `Movies/TakeTray/` or
+  /// `Pictures/TakeTray/`, of the Video and the Images collections, each with
+  /// its root.
   Future<List<CopyFolderFileMsg>> filesInCopyFolders() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.taketray.EditorsHostApi.filesInCopyFolders$pigeonVar_messageChannelSuffix';

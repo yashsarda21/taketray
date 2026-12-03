@@ -7,6 +7,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,7 @@ import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import android.provider.Settings
 import android.util.Log
+import android.util.Size
 import app.taketray.bridge.PendingPermission
 import app.taketray.bridge.failureMessage
 import app.taketray.bridge.guardedOnIo
@@ -28,7 +30,7 @@ import java.util.TimeZone
  *
  * Threading: Pigeon runs every handler on the main thread; the `suspend`
  * (@async) ones that read MediaStore (volumes, the row queries, folders,
- * thumbnails) and the zone offsets batch switch to Dispatchers.IO, and
+ * thumbnails, a photo's still) and the zone offsets batch switch to Dispatchers.IO, and
  * Pigeon replies on the main thread when they return. [requestAccess] stays on the main thread, where Android
  * delivers the permission result; the quick synchronous ones (permission
  * state, zone list, intents) run on the main thread.
@@ -43,6 +45,7 @@ class MediaHostApiImpl(
     private val offsetsOf: (List<String>, List<Long>) -> List<Long?> = ZoneOffsets::offsetsMs,
     private val extensionLevelOf: () -> Int = ::readExtensionLevel,
     private val pickLimitOf: () -> Int = PickedVideos::systemLimit,
+    stillDecoderOf: (ContentResolver) -> (Uri, (Size) -> Size) -> Bitmap = PhotoStills::imageDecoder,
     private val askPermissions: (Activity, Array<String>, Int) -> Unit = { host, permissions, code ->
         host.requestPermissions(permissions, code)
     },
@@ -58,10 +61,13 @@ class MediaHostApiImpl(
     /** The one permission request in flight; touched on the main thread only. */
     private val permission = PendingPermission(PERMISSION_REQUEST_CODE)
 
-    /** The one photo-picker request in flight; touched on the main thread only. */
+    /** The one photo-picker request in flight, for videos or photos; touched on the main thread only. */
     private val picks = PickedVideos()
 
     private val grants: UriGrants = ResolverGrants(resolver)
+
+    /** Decodes a photo's still (D-201); tests pass a recording one. */
+    private val stillDecoder = stillDecoderOf(resolver)
 
     private val sdkInt get() = Build.VERSION.SDK_INT
 
@@ -250,25 +256,39 @@ class MediaHostApiImpl(
 
     // ---- The photo picker and saved addresses (D-112) ----
 
-    override suspend fun pickVideos(): List<PickedVideoMsg> {
-        val host = activity ?: throw FlutterError("no-activity", "pickVideos needs the activity")
+    override suspend fun pickVideos(): List<PickedVideoMsg> = pick("pickVideos", photos = false)
+
+    /** Add photos (D-199): [pickVideos] for photos, in the same slot, so either one while the other is open is "busy". */
+    override suspend fun pickPhotos(): List<PickedVideoMsg> = pick("pickPhotos", photos = true)
+
+    /**
+     * Opens the picker for videos or [photos] in the one slot ([picks]) and
+     * describes what was picked off the main thread. Logs counts only (D-10).
+     */
+    private suspend fun pick(
+        method: String,
+        photos: Boolean,
+    ): List<PickedVideoMsg> {
+        val kind = if (photos) "photos" else "videos"
+        val host = activity ?: throw FlutterError("no-activity", "$method needs the activity")
         if (picks.isWaiting) throw FlutterError("busy", "a picker is already open")
+        val type = if (photos) PickedVideos.PHOTO_TYPE else PickedVideos.VIDEO_TYPE
         val uris =
-            guarded("pickVideos") {
+            guarded(method) {
                 picks.await {
                     try {
                         host.startActivityForResult(
-                            PickedVideos.intent(sdkInt, extensionLevelOf(), pickLimitOf),
+                            PickedVideos.intent(sdkInt, extensionLevelOf(), pickLimitOf, type),
                             PickedVideos.REQUEST_CODE,
                         )
                     } catch (e: ActivityNotFoundException) {
-                        throw FlutterError("no-picker", "no app can pick videos")
+                        throw FlutterError("no-picker", "no app can pick $kind")
                     }
                 }
             }
         if (uris.isEmpty()) return emptyList()
-        val picked = io("pickVideos") { PickedVideos.describe(resolver, grants, uris) }
-        Log.i(LOG_TAG, "picked ${picked.size} videos, ${picked.count { it.persisted }} kept")
+        val picked = io(method) { PickedVideos.describe(resolver, grants, uris, photos) }
+        Log.i(LOG_TAG, "picked ${picked.size} $kind, ${picked.count { it.persisted }} kept")
         return picked
     }
 
@@ -288,6 +308,19 @@ class MediaHostApiImpl(
         widthPx: Long,
         heightPx: Long,
     ): ByteArray? = io("thumbnailOfUri") { Thumbnails.loadFromUri(resolver, uri, widthPx.toPixels(), heightPx.toPixels()) }
+
+    /**
+     * The viewer's still of a photo (D-201), off the main thread. A size
+     * above Int's range is capped; 0 or less is native-error. Nothing is
+     * logged here but the failure's class (D-10).
+     */
+    override suspend fun photoStill(
+        uri: String,
+        maxSidePx: Long,
+    ): ByteArray? =
+        io("photoStill") {
+            PhotoStills.decode(resolver, uri, maxSidePx.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), decodeBitmap = stillDecoder)
+        }
 
     override suspend fun readableUris(uris: List<String>): List<String> = io("readableUris") { PickedVideos.readable(resolver, uris) }
 

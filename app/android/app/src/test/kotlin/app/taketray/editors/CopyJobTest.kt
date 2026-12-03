@@ -38,6 +38,66 @@ class CopyJobTest {
 
     private fun inserts(): List<String> = store.log().filter { it.startsWith("insert ") }.map { it.removePrefix("insert ") }
 
+    /** A picked photo of [size] bytes, registered as a source. */
+    private fun photoItem(
+        clipId: Long,
+        size: Int = 2500,
+        name: String = "$clipId.jpg",
+        mimeType: String = "image/jpeg",
+    ): CopyItem {
+        val source = CopySource(null, null, "content://media/picker/0/photo/$clipId", mimeType)
+        store.sources[store.key(source)] = FakeCopyStore.Source(ByteArray(size) { (it * 3 + clipId).toByte() })
+        return CopyItem(clipId, source, name, size.toLong())
+    }
+
+    @Test
+    fun `a Pictures job copies a photo byte for byte and a video, in order, and reports both`() {
+        val photo = photoItem(1)
+        val video = h.item(2, size = 3000)
+        val end = h.runJob(h.request(photo, video, root = CopyRoot.PICTURES))
+
+        assertEquals(CopyState.FINISHED, end.state)
+        assertEquals(listOf("1.jpg", "2.mp4"), inserts())
+        assertEquals(listOf(1L, 2L), end.copied.map { it.clipId })
+        assertEquals(listOf("1.jpg", "2.mp4"), end.copied.map { it.fileName })
+        assertEquals(listOf(2500L, 3000L), end.copied.map { it.sizeBytes })
+        assertEquals(2, end.done)
+        assertEquals(5500L, end.bytesDone)
+        assertEquals(5500L, end.bytesTotal)
+        val rows = store.rowsNow()
+        assertEquals(listOf(CopyRoot.PICTURES, CopyRoot.PICTURES), rows.map { it.root })
+        assertEquals(listOf("image/jpeg", "video/mp4"), rows.map { it.mimeType })
+        assertEquals(listOf(FOLDER, FOLDER), rows.map { it.folder })
+        assertTrue(rows.none { it.pending })
+        assertTrue(rows[0].bytes.toByteArray().contentEquals(store.sources[store.key(photo.source)]!!.bytes))
+        assertTrue(rows[1].bytes.toByteArray().contentEquals(store.sources[store.key(video.source)]!!.bytes))
+        // The space check comes before each file, the photo's too.
+        val log = store.log().filter { it == "space" || it.startsWith("insert") || it.startsWith("publish") }
+        assertEquals(listOf("space", "insert 1.jpg", "publish ${rows[0].id}", "space", "insert 2.mp4", "publish ${rows[1].id}"), log)
+    }
+
+    @Test
+    fun `a stopped Pictures job deletes its photo and video copies under its root`() {
+        val end = h.runJob(h.request(photoItem(1), h.item(2), root = CopyRoot.PICTURES))
+        assertEquals(CopyState.FINISHED, end.state)
+
+        val cancelled = h.timed { h.engine.cancel("job-1") }!!
+
+        assertEquals(CopyState.CANCELLED, cancelled.state)
+        assertEquals(listOf(1L, 2L), cancelled.copied.map { it.clipId })
+        assertTrue(cancelled.undeleted.isEmpty())
+        assertTrue(store.rowsNow().isEmpty())
+    }
+
+    @Test
+    fun `a photo that fails at the space check stops the job before any row, like a video`() {
+        store.available = { NATIVE_FLOOR_BYTES + 2499 }
+        val end = h.runJob(h.request(photoItem(1, size = 2500), root = CopyRoot.PICTURES))
+        assertEquals(CopyState.SPACE_FULL, end.state)
+        assertTrue(inserts().isEmpty())
+        assertTrue(store.rowsNow().isEmpty())
+    }
+
     @Test
     fun `happy path copies every item in order and reports the names MediaStore gave`() {
         // Someone else's file already has the second name: MediaStore renames ours.

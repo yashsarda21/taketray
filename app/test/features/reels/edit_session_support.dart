@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
@@ -16,6 +17,8 @@ int copyIdAt(int index) => 500 + index;
 /// [folder], straight in the database: [copied] clips get a copy of
 /// [copySize] bytes each (on the fake phone, so the copy check on open finds
 /// them, and `existingCopies` is allowed), [sent] clips are recorded as sent.
+/// The session is in [root]: Movies, as a session made before Phase 13, unless
+/// a test says otherwise (D-204).
 ///
 /// Returns the copies' MediaStore ids, in the order of [copied].
 Future<List<int>> startEditing(
@@ -26,9 +29,15 @@ Future<List<int>> startEditing(
   List<int> copied = const [],
   List<int> sent = const [],
   int copySize = 300 * 1000 * 1000,
+  CopyRoot root = CopyRoot.movies,
 }) async {
   final sessions = h.container.read(editSessionsRepositoryProvider);
-  final session = await sessions.startSession(reelId, editor, folder);
+  final session = await sessions.startSession(
+    reelId,
+    editor,
+    folder,
+    root: root,
+  );
   final ids = [for (var i = 0; i < copied.length; i++) copyIdAt(i)];
   await sessions.recordCopies([
     for (var i = 0; i < copied.length; i++)

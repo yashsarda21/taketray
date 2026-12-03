@@ -6,10 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:taketray/core/clock.dart';
 import 'package:taketray/core/midnight_tick.dart';
 import 'package:taketray/data/media/thumbnail_cache.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel_clip.dart';
 import 'package:taketray/domain/rules/shooting_days.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail.dart';
+import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/edit_select_controller.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/features/reels/views/open_once.dart';
@@ -55,7 +57,8 @@ const int _columns = 3;
 ///   - **CapCut and Edits** (the user adds the copies from the folder's
 ///     album): "Add clips to your CapCut project" (or "… Edits project"), the
 ///     mark "In the folder", "{n} clips to copy" / "{size} · into
-///     Movies/TakeTray/{folder}", "Pick clips to add" / "{n} already in the
+///     {root}/TakeTray/{folder}" (the session's root, D-204), "Pick clips to
+///     add" / "{n} already in the
 ///     folder", and "Already in the folder. Copies are deleted when you tap
 ///     Done editing.".
 /// - A reel with no session (Done editing ran meanwhile) goes back to its
@@ -190,7 +193,7 @@ class _EditSelectScreenState extends ConsumerState<EditSelectScreen> {
                   day.number,
                   ttDayWeekdayText(context, day.date, today: today),
                 ),
-                trailing: l10n.reelDayClips(day.clips.length),
+                trailing: clipsDotPhotosOf(l10n, day.clips),
               ),
             ),
             SliverPadding(
@@ -273,7 +276,11 @@ class _EditSelectScreenState extends ConsumerState<EditSelectScreen> {
                     locale: locale,
                     use24Hour: use24Hour,
                   );
-            final length = formatClipDuration(clip.fingerprint.durationMs);
+            // A photo: the photo symbol, read "Photo" (D-200, R13-2).
+            final photo = clip.isPhoto;
+            final length = photo
+                ? l10n.clipKindPhoto
+                : formatClipDuration(clip.fingerprint.durationMs);
             final label = l10n.clipTileSemantics(time, length);
             // Its copy is in the folder: ticked, locked, marked.
             final locked = state.inFolder.contains(clip.id);
@@ -290,7 +297,8 @@ class _EditSelectScreenState extends ConsumerState<EditSelectScreen> {
                 cache: cache,
               ),
               timeText: time,
-              durationText: length,
+              durationText: photo ? null : length,
+              photo: photo,
               horizontal: clip.width > clip.height,
               semanticLabel: !locked
                   ? label
@@ -347,7 +355,11 @@ class _EditSelectScreenState extends ConsumerState<EditSelectScreen> {
                 : l10n.editAddBarInTheFolder(inFolder)
           : vn
           ? l10n.editAddBarDetail(size)
-          : l10n.editAddFolderBarDetail(size, state?.folder ?? ''),
+          : l10n.editAddFolderBarDetail(
+              size,
+              state?.root?.dir ?? '',
+              state?.folder ?? '',
+            ),
       action: TtButton(
         key: const ValueKey<String>('edit-select-copy'),
         label: l10n.editAddCopy,

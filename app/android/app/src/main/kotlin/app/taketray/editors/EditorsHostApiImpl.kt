@@ -165,3 +165,17 @@ private fun editorsFailure(
 
 /** Free bytes on the primary external volume (where the copies go). */
 fun primaryFreeBytes(): Long = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+
+/** The message's root as Kotlin's [CopyRoot]. */
+internal fun EditorsRootMsg.toRoot(): CopyRoot =
+    when (this) {
+        EditorsRootMsg.MOVIES -> CopyRoot.MOVIES
+        EditorsRootMsg.PICTURES -> CopyRoot.PICTURES
+    }
+
+/** [CopyRoot] as the editors bridge's message. */
+internal fun CopyRoot.toEditorsMsg(): EditorsRootMsg =
+    when (this) {
+        CopyRoot.MOVIES -> EditorsRootMsg.MOVIES
+        CopyRoot.PICTURES -> EditorsRootMsg.PICTURES
+    }

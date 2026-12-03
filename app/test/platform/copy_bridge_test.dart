@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/platform/copy_api.g.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 
@@ -18,6 +19,9 @@ class _StubApi extends CopyHostApi {
 
   final List<String> calls = [];
   final List<Object?> args = [];
+
+  /// The root of each ownRowsIn and deletePendingIn, in order.
+  final List<CopyRootMsg> roots = [];
 
   void _record(String name, [Object? argument]) {
     calls.add(name);
@@ -48,13 +52,18 @@ class _StubApi extends CopyHostApi {
   Future<void> clear(String jobId) async => _record('clear', jobId);
 
   @override
-  Future<List<FolderRowMsg>> ownRowsIn(String folderName) async {
+  Future<List<FolderRowMsg>> ownRowsIn(
+    CopyRootMsg root,
+    String folderName,
+  ) async {
+    roots.add(root);
     _record('ownRowsIn', folderName);
     return rows;
   }
 
   @override
-  Future<int> deletePendingIn(String folderName) async {
+  Future<int> deletePendingIn(CopyRootMsg root, String folderName) async {
+    roots.add(root);
     _record('deletePendingIn', folderName);
     return deleted;
   }
@@ -197,7 +206,10 @@ void main() {
         ),
         throwsA(isA<CopyBusy>()),
       );
-      await expectLater(bridge.deletePendingIn('F'), throwsA(isA<CopyBusy>()));
+      await expectLater(
+        bridge.deletePendingIn(CopyRoot.movies, 'F'),
+        throwsA(isA<CopyBusy>()),
+      );
       // A resume while the folder sweep runs is busy too.
       await expectLater(bridge.resume('j'), throwsA(isA<CopyBusy>()));
 
@@ -214,8 +226,8 @@ void main() {
         () => bridge.cancel('j'),
         () => bridge.resume('j'),
         () => bridge.clear('j'),
-        () => bridge.ownRowsIn('F'),
-        () => bridge.deletePendingIn('F'),
+        () => bridge.ownRowsIn(CopyRoot.movies, 'F'),
+        () => bridge.deletePendingIn(CopyRoot.movies, 'F'),
         () => bridge.keepScreenOn(true),
       ]) {
         await expectLater(call(), throwsA(same(other)));
@@ -255,7 +267,7 @@ void main() {
         pending: false,
       ),
     ];
-    expect(await bridge.ownRowsIn('Goa'), const [
+    expect(await bridge.ownRowsIn(CopyRoot.movies, 'Goa'), const [
       FolderRow(
         mediaStoreId: 5,
         fileName: 'a.mp4',
@@ -270,7 +282,7 @@ void main() {
       ),
     ]);
     api.deleted = 3;
-    expect(await bridge.deletePendingIn('Goa'), 3);
+    expect(await bridge.deletePendingIn(CopyRoot.movies, 'Goa'), 3);
 
     await bridge.resume('job-1');
     await bridge.clear('job-1');
@@ -297,6 +309,37 @@ void main() {
       true,
       false,
     ]);
+  });
+
+  test('root is mapped both ways on every message and call', () async {
+    // A request with no root is a Movies one (every session before Phase 13).
+    expect(
+      const CopyRequest(jobId: 'j', reelId: 1, folderName: 'F', items: []).root,
+      CopyRoot.movies,
+    );
+    for (final (root, msg) in [
+      (CopyRoot.movies, CopyRootMsg.movies),
+      (CopyRoot.pictures, CopyRootMsg.pictures),
+    ]) {
+      api
+        ..calls.clear()
+        ..args.clear()
+        ..roots.clear();
+      await bridge.start(
+        CopyRequest(
+          jobId: 'j',
+          reelId: 1,
+          folderName: 'Goa',
+          items: const [],
+          root: root,
+        ),
+      );
+      await bridge.ownRowsIn(root, 'Goa');
+      await bridge.deletePendingIn(root, 'Goa');
+      expect((api.args.first! as CopyRequestMsg).root, msg);
+      expect(api.roots, [msg, msg]);
+      expect(api.args.sublist(1), ['Goa', 'Goa']);
+    }
   });
 
   test('changes carry Kotlin events once someone listens', () async {

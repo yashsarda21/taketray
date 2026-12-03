@@ -74,6 +74,60 @@ void main() {
       );
     });
 
+    test('Pictures/TakeTray/ and its folders are hidden too, any ASCII case '
+        '(D-205)', () {
+      expect(
+        pathsOf([
+          folder('Pictures/TakeTray/Goa/', count: 12),
+          folder('Pictures/TakeTray/', count: 2),
+          folder('pictures/taketray/Goa Trip/', count: 4),
+          folder('PICTURES/TAKETRAY/Goa/Deeper/', count: 2),
+          folder('DCIM/Camera/', count: 1),
+        ]),
+        ['DCIM/Camera/'],
+      );
+    });
+
+    test('Pictures/TakeTray Test, Pictures/TakeTrayX, DCIM/TakeTray and '
+        'another Pictures folder stay', () {
+      expect(
+        pathsOf([
+          folder('Pictures/TakeTray Test/', count: 9),
+          folder('Pictures/TakeTrayX/', count: 7),
+          folder('DCIM/TakeTray/Goa/', count: 6),
+          folder('Pictures/Other/TakeTray/Goa/', count: 5),
+          folder('Pictures/Screenshots/', count: 4),
+        ]),
+        [
+          'Pictures/TakeTray Test/',
+          'Pictures/TakeTrayX/',
+          'DCIM/TakeTray/Goa/',
+          'Pictures/Other/TakeTray/Goa/',
+          'Pictures/Screenshots/',
+        ],
+      );
+    });
+
+    test("another storage's Pictures/TakeTray/ stays; the phone's goes", () {
+      expect(
+        pathsOf([
+          folder('Pictures/TakeTray/Goa/', count: 5, volume: card),
+          folder('Pictures/TakeTray/Goa/'),
+        ]),
+        ['Pictures/TakeTray/Goa/'],
+      );
+      expect(
+        [
+          for (final f in browseFolders([
+            folder('Pictures/TakeTray/Goa/', count: 5, volume: card),
+            folder('Pictures/TakeTray/Goa/'),
+          ]))
+            f.volumeName,
+        ],
+        [card],
+      );
+    });
+
     test("another storage's Movies/TakeTray/ is not ours and stays", () {
       expect(
         pathsOf([

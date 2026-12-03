@@ -288,7 +288,9 @@ as int,
 /// @nodoc
 mixin _$CopyRequest {
 
- String get jobId; int get reelId; String get folderName; List<CopyItem> get items;
+ String get jobId; int get reelId; String get folderName; List<CopyItem> get items;/// The session's root (D-204); Movies when not given, where every
+/// session before Phase 13 copied.
+ CopyRoot get root;
 /// Create a copy of CopyRequest
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -300,20 +302,20 @@ $CopyRequestCopyWith<CopyRequest> get copyWith => _$CopyRequestCopyWithImpl<Copy
 @override
 bool operator ==(Object other) {
   final _this = this as CopyRequest;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CopyRequest&&(identical(other.jobId, _this.jobId) || other.jobId == _this.jobId)&&(identical(other.reelId, _this.reelId) || other.reelId == _this.reelId)&&(identical(other.folderName, _this.folderName) || other.folderName == _this.folderName)&&const DeepCollectionEquality().equals(other.items, _this.items));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CopyRequest&&(identical(other.jobId, _this.jobId) || other.jobId == _this.jobId)&&(identical(other.reelId, _this.reelId) || other.reelId == _this.reelId)&&(identical(other.folderName, _this.folderName) || other.folderName == _this.folderName)&&const DeepCollectionEquality().equals(other.items, _this.items)&&(identical(other.root, _this.root) || other.root == _this.root));
 }
 
 
 @override
 int get hashCode {
   final _this = this as CopyRequest;
-  return Object.hash(runtimeType,_this.jobId,_this.reelId,_this.folderName,const DeepCollectionEquality().hash(_this.items));
+  return Object.hash(runtimeType,_this.jobId,_this.reelId,_this.folderName,const DeepCollectionEquality().hash(_this.items),_this.root);
 }
 
 @override
 String toString() {
   final _this = this as CopyRequest;
-  return 'CopyRequest(jobId: ${_this.jobId}, reelId: ${_this.reelId}, folderName: ${_this.folderName}, items: ${_this.items})';
+  return 'CopyRequest(jobId: ${_this.jobId}, reelId: ${_this.reelId}, folderName: ${_this.folderName}, items: ${_this.items}, root: ${_this.root})';
 }
 
 
@@ -324,7 +326,7 @@ abstract mixin class $CopyRequestCopyWith<$Res>  {
   factory $CopyRequestCopyWith(CopyRequest value, $Res Function(CopyRequest) _then) = _$CopyRequestCopyWithImpl;
 @useResult
 $Res call({
- String jobId, int reelId, String folderName, List<CopyItem> items
+ String jobId, int reelId, String folderName, List<CopyItem> items, CopyRoot root
 });
 
 
@@ -341,13 +343,14 @@ class _$CopyRequestCopyWithImpl<$Res>
 
 /// Create a copy of CopyRequest
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? jobId = null,Object? reelId = null,Object? folderName = null,Object? items = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? jobId = null,Object? reelId = null,Object? folderName = null,Object? items = null,Object? root = null,}) {
   return _then(CopyRequest(
 jobId: null == jobId ? _self.jobId : jobId // ignore: cast_nullable_to_non_nullable
 as String,reelId: null == reelId ? _self.reelId : reelId // ignore: cast_nullable_to_non_nullable
 as int,folderName: null == folderName ? _self.folderName : folderName // ignore: cast_nullable_to_non_nullable
 as String,items: null == items ? _self.items : items // ignore: cast_nullable_to_non_nullable
-as List<CopyItem>,
+as List<CopyItem>,root: null == root ? _self.root : root // ignore: cast_nullable_to_non_nullable
+as CopyRoot,
   ));
 }
 
@@ -432,10 +435,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String jobId,  int reelId,  String folderName,  List<CopyItem> items)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String jobId,  int reelId,  String folderName,  List<CopyItem> items,  CopyRoot root)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CopyRequest() when $default != null:
-return $default(_that.jobId,_that.reelId,_that.folderName,_that.items);case _:
+return $default(_that.jobId,_that.reelId,_that.folderName,_that.items,_that.root);case _:
   return orElse();
 
 }
@@ -453,10 +456,10 @@ return $default(_that.jobId,_that.reelId,_that.folderName,_that.items);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String jobId,  int reelId,  String folderName,  List<CopyItem> items)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String jobId,  int reelId,  String folderName,  List<CopyItem> items,  CopyRoot root)  $default,) {final _that = this;
 switch (_that) {
 case _CopyRequest():
-return $default(_that.jobId,_that.reelId,_that.folderName,_that.items);case _:
+return $default(_that.jobId,_that.reelId,_that.folderName,_that.items,_that.root);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -473,10 +476,10 @@ return $default(_that.jobId,_that.reelId,_that.folderName,_that.items);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String jobId,  int reelId,  String folderName,  List<CopyItem> items)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String jobId,  int reelId,  String folderName,  List<CopyItem> items,  CopyRoot root)?  $default,) {final _that = this;
 switch (_that) {
 case _CopyRequest() when $default != null:
-return $default(_that.jobId,_that.reelId,_that.folderName,_that.items);case _:
+return $default(_that.jobId,_that.reelId,_that.folderName,_that.items,_that.root);case _:
   return null;
 
 }
@@ -488,7 +491,7 @@ return $default(_that.jobId,_that.reelId,_that.folderName,_that.items);case _:
 
 
 class _CopyRequest implements CopyRequest {
-  const _CopyRequest({required this.jobId, required this.reelId, required this.folderName, required  List<CopyItem> items}): _items = items;
+  const _CopyRequest({required this.jobId, required this.reelId, required this.folderName, required  List<CopyItem> items, this.root = CopyRoot.movies}): _items = items;
   
 
 @override final  String jobId;
@@ -501,6 +504,9 @@ class _CopyRequest implements CopyRequest {
   return EqualUnmodifiableListView(_items);
 }
 
+/// The session's root (D-204); Movies when not given, where every
+/// session before Phase 13 copied.
+@override@JsonKey() final  CopyRoot root;
 
 /// Create a copy of CopyRequest
 /// with the given fields replaced by the non-null parameter values.
@@ -512,18 +518,18 @@ _$CopyRequestCopyWith<_CopyRequest> get copyWith => __$CopyRequestCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CopyRequest&&(identical(other.jobId, jobId) || other.jobId == jobId)&&(identical(other.reelId, reelId) || other.reelId == reelId)&&(identical(other.folderName, folderName) || other.folderName == folderName)&&const DeepCollectionEquality().equals(other.items, _items));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CopyRequest&&(identical(other.jobId, jobId) || other.jobId == jobId)&&(identical(other.reelId, reelId) || other.reelId == reelId)&&(identical(other.folderName, folderName) || other.folderName == folderName)&&const DeepCollectionEquality().equals(other.items, _items)&&(identical(other.root, root) || other.root == root));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,jobId,reelId,folderName,const DeepCollectionEquality().hash(_items));
+    return Object.hash(runtimeType,jobId,reelId,folderName,const DeepCollectionEquality().hash(_items),root);
 }
 
 @override
 String toString() {
-    return 'CopyRequest(jobId: $jobId, reelId: $reelId, folderName: $folderName, items: $items)';
+    return 'CopyRequest(jobId: $jobId, reelId: $reelId, folderName: $folderName, items: $items, root: $root)';
 }
 
 
@@ -534,7 +540,7 @@ abstract mixin class _$CopyRequestCopyWith<$Res> implements $CopyRequestCopyWith
   factory _$CopyRequestCopyWith(_CopyRequest value, $Res Function(_CopyRequest) _then) = __$CopyRequestCopyWithImpl;
 @override @useResult
 $Res call({
- String jobId, int reelId, String folderName, List<CopyItem> items
+ String jobId, int reelId, String folderName, List<CopyItem> items, CopyRoot root
 });
 
 
@@ -551,13 +557,14 @@ class __$CopyRequestCopyWithImpl<$Res>
 
 /// Create a copy of CopyRequest
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? jobId = null,Object? reelId = null,Object? folderName = null,Object? items = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? jobId = null,Object? reelId = null,Object? folderName = null,Object? items = null,Object? root = null,}) {
   return _then(_CopyRequest(
 jobId: null == jobId ? _self.jobId : jobId // ignore: cast_nullable_to_non_nullable
 as String,reelId: null == reelId ? _self.reelId : reelId // ignore: cast_nullable_to_non_nullable
 as int,folderName: null == folderName ? _self.folderName : folderName // ignore: cast_nullable_to_non_nullable
 as String,items: null == items ? _self._items : items // ignore: cast_nullable_to_non_nullable
-as List<CopyItem>,
+as List<CopyItem>,root: null == root ? _self.root : root // ignore: cast_nullable_to_non_nullable
+as CopyRoot,
   ));
 }
 

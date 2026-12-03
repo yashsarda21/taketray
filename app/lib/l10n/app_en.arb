@@ -927,6 +927,18 @@
       }
     }
   },
+  "clipsDotPhotos": "{clips} · {photos}",
+  "@clipsDotPhotos": {
+    "description": "After a shooting day's heading, and under \"In your edit\", when the day or the part holds videos and photos: the videos, then the photos, such as \"4 clips · 2 photos\" ({clips} counts the videos only).",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "photos": {
+        "type": "String"
+      }
+    }
+  },
   "clipTileSemanticsInReels": "Clip, {time}, {duration}, in {count} reels",
   "@clipTileSemanticsInReels": {
     "description": "Screen-reader label of a clip tile for a clip that is in two or more reels. {time} is the time of day it was shot, {duration} its length such as 0:32, {count} how many reels it is in.",
@@ -1309,6 +1321,18 @@
       }
     }
   },
+  "viewerStagePhoto": "Photo {index} of {count}",
+  "@viewerStagePhoto": {
+    "description": "What a screen reader says for the photo in the clip viewer (a still picture; a tap does nothing).",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "viewerStagePlaying": "Playing",
   "@viewerStagePlaying": {
     "description": "The state a screen reader hears for the clip viewer's video while it plays."
@@ -1333,9 +1357,17 @@
   "@viewerCantPlayBody": {
     "description": "The explanation under the title when the video cannot be played."
   },
+  "viewerCantShowTitle": "This photo can't be shown",
+  "@viewerCantShowTitle": {
+    "description": "The clip viewer when a photo's picture cannot be read."
+  },
+  "viewerCantShowBody": "It may have been moved, deleted or damaged.",
+  "@viewerCantShowBody": {
+    "description": "The explanation under the title when a photo cannot be shown."
+  },
   "viewerRemoveFromReel": "Remove from reel",
   "@viewerRemoveFromReel": {
-    "description": "The button under the \"can't be played\" message that takes the clip out of the reel."
+    "description": "The button under the \"can't be played\" (or \"can't be shown\") message that takes the clip out of the reel."
   },
   "tagPlayerClose": "Close tagging",
   "@tagPlayerClose": {
@@ -2178,6 +2210,186 @@
       }
     }
   },
+  "addPhotosTitle": "Add photos",
+  "@addPhotosTitle": {
+    "description": "Name of the button in a reel page's top bar, next to Add videos, that opens Android's photo picker for photos (read by the screen reader; the button shows an icon only)."
+  },
+  "addPhotosAddedSnack": "{count, plural, one{1 photo added to {reel}} other{{count} photos added to {reel}}}",
+  "@addPhotosAddedSnack": {
+    "description": "Snack after photos were added to a reel with Add photos, with an Undo button. {reel} is the reel's name.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "reel": {
+        "type": "String"
+      }
+    }
+  },
+  "addPhotosNotKept": "{count, plural, one{Couldn't add 1 photo.} other{Couldn't add {count} photos.}}",
+  "@addPhotosNotKept": {
+    "description": "Line of the snack after Add photos when some picked photos could not be added (Android would not keep TakeTray's permission to read them). It follows what was added, or Already added.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addPhotosOwnCopies": "{count, plural, one{1 photo was skipped: it's a TakeTray copy.} other{{count} photos were skipped: they're TakeTray copies.}}",
+  "@addPhotosOwnCopies": {
+    "description": "Line of the snack after Add photos when some picked photos are TakeTray's own copies (the copies made for an edit show in Android's photo picker beside the originals), so they were not added. It follows what was added, or Already added.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addPhotosFailed": "Couldn't add photos. Try again.",
+  "@addPhotosFailed": {
+    "description": "Snack when the photo picker or adding the picked photos failed."
+  },
+  "clipKindPhoto": "Photo",
+  "@clipKindPhoto": {
+    "description": "What a screen reader says in a photo tile's label where a video tile says its length: \"Clip, 9:41 AM, Photo\"."
+  },
+  "photoCount": "{count, plural, one{1 photo} other{{count} photos}}",
+  "@photoCount": {
+    "description": "How many photos: on a reel's header and Home card beside the videos (\"8 clips · 2 photos · 2:10\"), alone for a reel of photos only (\"2 photos\"), and inside the counts of the editor sheet's title, the dock's Edit and the Remove snack.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "clipsAndPhotos": "{clips} and {photos}",
+  "@clipsAndPhotos": {
+    "description": "Videos and photos together, such as \"8 clips and 2 photos\": {clips} counts the videos only, {photos} the photos.",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "photos": {
+        "type": "String"
+      }
+    }
+  },
+  "reelHeaderVideos": "{count, plural, one{1 video} other{{count} videos}}",
+  "@reelHeaderVideos": {
+    "description": "How many videos a reel holds, on its page's header next to the photos: \"8 videos · 2 photos · 2:10\".",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reelMetaWithPhotos": "{clips} · {photos} · {duration}",
+  "@reelMetaWithPhotos": {
+    "description": "Line under a reel's name (Home card and reel page) when it holds videos and photos: the videos, the photos, then the videos' total length, such as \"8 clips · 2 photos · 2:10\".",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "photos": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "reelCardSemanticsCounts": "{name}. {status}. {counts}",
+  "@reelCardSemanticsCounts": {
+    "description": "What a screen reader says for a reel card that holds photos: its name, its status and its counts, such as \"Goa. Collecting. 8 clips and 2 photos\".",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "counts": {
+        "type": "String"
+      }
+    }
+  },
+  "reelCardSemanticsCountsMissing": "{name}. {status}. {counts}, {missing} missing",
+  "@reelCardSemanticsCountsMissing": {
+    "description": "What a screen reader says for a reel card that holds photos, with clips or photos missing from the phone.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      },
+      "counts": {
+        "type": "String"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "editorSheetTitleWith": "Edit {counts} in…",
+  "@editorSheetTitleWith": {
+    "description": "Title of the editor sheet when photos are among the clips, such as \"Edit 2 clips and 1 photo in…\" or \"Edit 2 photos in…\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      }
+    }
+  },
+  "editorSheetTitleAllWith": "Edit all {counts} in…",
+  "@editorSheetTitleAllWith": {
+    "description": "Title of the editor sheet from Edit video, for every clip of a reel that holds videos and photos, such as \"Edit all 8 clips and 2 photos in…\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      }
+    }
+  },
+  "selectionDockEditWith": "Edit {counts}",
+  "@selectionDockEditWith": {
+    "description": "The dock's Edit button when photos are chosen, such as \"Edit 2 clips and 1 photo\" or \"Edit 2 photos\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      }
+    }
+  },
+  "selectionDockEditWithSemantics": "Edit {counts}, {duration}",
+  "@selectionDockEditWithSemantics": {
+    "description": "What a screen reader says for the dock's Edit button when videos and photos are chosen: the counts and the videos' length, such as \"Edit 2 clips and 1 photo, 0:40\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerPhotoRemovedSnack": "Removed from {reel}. The photo is still in your gallery.",
+  "@viewerPhotoRemovedSnack": {
+    "description": "Snack after Remove on a photo in the viewer, with an Undo button. {reel} is the reel's name.",
+    "placeholders": {
+      "reel": {
+        "type": "String"
+      }
+    }
+  },
+  "clipsRemovedSnackWithPhotos": "{counts} removed from {reel}. They're still in your gallery.",
+  "@clipsRemovedSnackWithPhotos": {
+    "description": "Snack after the dock's Remove took out clips that include photos, with an Undo button, such as \"1 clip and 1 photo removed from Goa.\" {counts} is the videos and photos, {reel} the reel's name.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "reel": {
+        "type": "String"
+      }
+    }
+  },
   "manualPickTitle": "Pick videos yourself",
   "@manualPickTitle": {
     "description": "Title of the sheet that Add videos opens when TakeTray can see only some of the user's videos (Manual mode)."
@@ -2333,6 +2545,55 @@
       }
     }
   },
+  "editorSentSnackWith": "Sent {counts} to {editor}",
+  "@editorSentSnackWith": {
+    "description": "Snack after videos and photos, or photos alone, were handed to CapCut or Instagram Edits, such as \"Sent 2 clips and 1 photo to CapCut\" or \"Sent 2 photos to Instagram Edits\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "editorSentPhotosAsCopies": "Sent {clips} to {editor}. Add the {photos} from {root} › TakeTray",
+  "@editorSentPhotosAsCopies": {
+    "description": "Snack after CapCut got the videos by the share and the photos were copied into the edit's folder, because CapCut drops the photos from a share of videos and photos together (D-207): \"Sent 8 clips to CapCut. Add the 2 photos from Pictures › TakeTray\". {clips} counts the videos (\"8 clips\"), {photos} the photos (\"2 photos\"), and {root} is the folder the copies are under (Pictures).",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      },
+      "photos": {
+        "type": "String"
+      },
+      "root": {
+        "type": "String"
+      }
+    }
+  },
+  "editorSentThenNote": "Sent {clips} to {editor}. {note}",
+  "@editorSentThenNote": {
+    "description": "Snack after CapCut got the videos by the share but its photos could not be copied (no room, another copy running, an error) or the edit is one from before the update that cannot take photos: the Sent sentence first (\"Sent 8 clips to CapCut.\"), then that photo sentence ({note}) (D-207, R13-15).",
+    "placeholders": {
+      "clips": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      },
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "editorPhotosNotCopied": "Couldn't copy the photos. Add them from the reel later.",
+  "@editorPhotosNotCopied": {
+    "description": "Snack after CapCut got the videos by the share but the photos could not be copied into the edit's folder (no room, another copy running, an error). The videos stay sent; the photos show as new clips on the reel's page (D-207)."
+  },
   "editorOpenFailed": "Couldn't open {editor}. Try again.",
   "@editorOpenFailed": {
     "description": "Line in the editor sheet when CapCut or Instagram Edits did not open with the clips.",
@@ -2422,6 +2683,15 @@
       }
     }
   },
+  "shareChooserTitleCounts": "Share {counts}",
+  "@shareChooserTitleCounts": {
+    "description": "Title of Android's share menu when the shared items include photos: \"Share 2 photos\" for photos only, \"Share 8 clips and 2 photos\" for both (the clips count the videos only).",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      }
+    }
+  },
   "shareClipsMissing": "These clips are missing from your phone.",
   "@shareClipsMissing": {
     "description": "Snack when a share found no clip left on the phone."
@@ -2440,6 +2710,21 @@
     "description": "Headline of the space check when the copies fit: how many clips and the size of their copies, such as 900 MB.",
     "placeholders": {
       "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "copySpaceNeedWith": "{total, plural, one{{counts} needs {size}} other{{counts} need {size}}}",
+  "@copySpaceNeedWith": {
+    "description": "Headline of the space check when the copies fit and photos are among them (Phase 13): {counts} is the clips and photos in words, such as \"3 clips and 2 photos\", {total} how many items there are in all (so one photo alone reads \"1 photo needs 4 MB\"), and {size} the size of their copies.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "total": {
         "type": "int"
       },
       "size": {
@@ -2501,7 +2786,7 @@
   },
   "vnCopyWhyBody": "VN needs all the clips in one folder. TakeTray copies them to {folder}. Your original clips stay where they are.",
   "@vnCopyWhyBody": {
-    "description": "Body of the Why copies? note for VN. The folder is the path under Movies, such as Movies/TakeTray/Goa, shown in bold.",
+    "description": "Body of the Why copies? note for VN. The folder is the path of the session's copy folder, under Pictures for a new edit (Pictures/TakeTray/Goa) or under Movies for an edit started before the update (Movies/TakeTray/Goa), shown in bold.",
     "placeholders": {
       "folder": {
         "type": "String"
@@ -2525,6 +2810,15 @@
       }
     }
   },
+  "copyStartWith": "Copy {counts}",
+  "@copyStartWith": {
+    "description": "Button of the space check that starts copying when photos are among the copies: {counts} is the clips and photos in words, such as \"3 clips and 2 photos\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      }
+    }
+  },
   "copyBack": "Back",
   "@copyBack": {
     "description": "Button of the space check, and of the screen where no clip could be copied, that goes back."
@@ -2538,6 +2832,24 @@
     "description": "Line under the Not enough space headline: the size of the copies and the room the phone has.",
     "placeholders": {
       "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      },
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "copyShortBodyWith": "{total, plural, one{{counts} needs {size}. You have {free} free.} other{{counts} need {size}. You have {free} free.}}",
+  "@copyShortBodyWith": {
+    "description": "Line under the Not enough space headline when photos are among the copies: the clips and photos in words, how many items there are in all (for the verb), the size of the copies and the room the phone has.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "total": {
         "type": "int"
       },
       "size": {
@@ -2601,6 +2913,28 @@
   "@copyNothingBody": {
     "description": "Line under the Nothing to copy headline."
   },
+  "copyPhotosLeftOutTitle": "Photos can't join this edit",
+  "@copyPhotosLeftOutTitle": {
+    "description": "Title of the note on the space check for an editing session started before Phase 13: its folder cannot take photos, so they are left out."
+  },
+  "copyPhotosLeftOutBody": "{count, plural, one{This edit was started before the update, so its folder can't take photos. The clips are copied without the photo. To include it, tap Done editing and start the edit again.} other{This edit was started before the update, so its folder can't take photos. The clips are copied without the {count} photos. To include them, tap Done editing and start the edit again.}}",
+  "@copyPhotosLeftOutBody": {
+    "description": "Body of that note when clips are copied and {count} photos are left out.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "copyPhotosOnlyLeftOutBody": "{count, plural, one{This edit was started before the update, so its folder can't take photos. To include the photo, tap Done editing and start the edit again.} other{This edit was started before the update, so its folder can't take photos. To include the photos, tap Done editing and start the edit again.}}",
+  "@copyPhotosOnlyLeftOutBody": {
+    "description": "Body of the Nothing to copy screen when only photos were asked for, in an editing session started before Phase 13: {count} photos are left out. Also the snack after CapCut got the videos of such a session by the share and its {count} photos were left out (D-207).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "copyStartFailed": "Couldn't start copying. Try again.",
   "@copyStartFailed": {
     "description": "Message on the space check when copying could not start, or the phone's free room could not be read."
@@ -2626,15 +2960,19 @@
       }
     }
   },
-  "copyProgressBytes": "{done} of {all} · into Movies/TakeTray/{folder}",
+  "copyProgressBytes": "{done} of {all} · into {root}/TakeTray/{folder}",
   "@copyProgressBytes": {
-    "description": "Under the clip count: the size copied so far, the whole size and the folder the copies go to.",
+    "description": "Under the clip count: the size copied so far, the whole size and the folder the copies go to. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "done": {
         "type": "String"
       },
       "all": {
         "type": "String"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -2809,6 +3147,18 @@
       }
     }
   },
+  "copyAddedSnackWith": "{counts} added to the {editor} folder",
+  "@copyAddedSnackWith": {
+    "description": "Snack after more clips and photos were copied into a folder that already had copies: {counts} is the clips and photos in words, such as \"1 clip and 1 photo\".",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
   "copyReadyTitle": "Ready for {editor}",
   "@copyReadyTitle": {
     "description": "Headline of the screen that says the copies are made. The editor is VN.",
@@ -2860,9 +3210,15 @@
       }
     }
   },
-  "vnStep2Body": "Inside Movies › TakeTray.",
+  "vnStep2Body": "Inside {root} › TakeTray.",
   "@vnStep2Body": {
-    "description": "Help line of step 2 of the VN instructions."
+    "description": "Help line of step 2 of the VN instructions. The root is the phone folder the session's copies are under, Pictures or Movies.",
+    "placeholders": {
+      "root": {
+        "type": "String",
+        "example": "Pictures"
+      }
+    }
   },
   "vnStep3Title": "Select all the clips",
   "@vnStep3Title": {
@@ -2922,12 +3278,16 @@
       }
     }
   },
-  "reelEditingCopies": "{count, plural, one{1 copy in Movies/TakeTray/{folder}} other{{count} copies in Movies/TakeTray/{folder}}}",
+  "reelEditingCopies": "{count, plural, one{1 copy in {root}/TakeTray/{folder}} other{{count} copies in {root}/TakeTray/{folder}}}",
   "@reelEditingCopies": {
-    "description": "The VN editing banner's second line: the copies and the folder they are in.",
+    "description": "The VN editing banner's second line: the copies and the folder they are in. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "count": {
         "type": "int"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -2943,15 +3303,19 @@
       }
     }
   },
-  "reelEditingSentOnCopies": "Sent on {date} · {count, plural, one{1 copy in Movies/TakeTray/{folder}} other{{count} copies in Movies/TakeTray/{folder}}}",
+  "reelEditingSentOnCopies": "Sent on {date} · {count, plural, one{1 copy in {root}/TakeTray/{folder}} other{{count} copies in {root}/TakeTray/{folder}}}",
   "@reelEditingSentOnCopies": {
-    "description": "The CapCut or Edits editing banner's second line when clips added later were copied into the folder.",
+    "description": "The CapCut or Edits editing banner's second line when clips added later were copied into the folder. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "date": {
         "type": "String"
       },
       "count": {
         "type": "int"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3014,6 +3378,33 @@
     "placeholders": {
       "count": {
         "type": "int"
+      },
+      "editor": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "reelInEditFolderCounts": "{counts} · in the {editor} folder",
+  "@reelInEditFolderCounts": {
+    "description": "Line under \"In your edit\" for VN when the copies include photos: the counts (\"8 clips · 2 photos\"), then the folder.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
+      },
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "reelInEditSentCounts": "{counts} · sent to {editor} on {date}",
+  "@reelInEditSentCounts": {
+    "description": "Line under \"In your edit\" for CapCut or Edits when it includes photos: the counts (\"8 clips · 2 photos\"), the editor and the day they were first sent.",
+    "placeholders": {
+      "counts": {
+        "type": "String"
       },
       "editor": {
         "type": "String"
@@ -3173,12 +3564,16 @@
       }
     }
   },
-  "editAddFolderBarDetail": "{size} · into Movies/TakeTray/{folder}",
+  "editAddFolderBarDetail": "{size} · into {root}/TakeTray/{folder}",
   "@editAddFolderBarDetail": {
-    "description": "Second line of the CapCut and Edits add picker's bottom bar: the size of the clips to copy and the folder they go into.",
+    "description": "Second line of the CapCut and Edits add picker's bottom bar: the size of the clips to copy and the folder they go into. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "size": {
         "type": "String"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3200,7 +3595,7 @@
   },
   "projectCopyWhyBody": "{editor} adds clips to a project from an album. TakeTray copies the clips you picked to {folder}. Your original clips stay where they are.",
   "@projectCopyWhyBody": {
-    "description": "Body of the Why copies? note for CapCut and Edits. The folder is the path under Movies, such as Movies/TakeTray/Goa, shown in bold.",
+    "description": "Body of the Why copies? note for CapCut and Edits. The folder is the path of the session's copy folder, under Pictures for a new edit (Pictures/TakeTray/Goa) or under Movies for an edit started before the update (Movies/TakeTray/Goa), shown in bold.",
     "placeholders": {
       "editor": {
         "type": "String"
@@ -3265,9 +3660,15 @@
       }
     }
   },
-  "projectStep2Body": "It's in Movies › TakeTray.",
+  "projectStep2Body": "It's in {root} › TakeTray.",
   "@projectStep2Body": {
-    "description": "Help line of step 2 of the CapCut and Edits instructions."
+    "description": "Help line of step 2 of the CapCut and Edits instructions. The root is the phone folder the session's copies are under, Pictures or Movies.",
+    "placeholders": {
+      "root": {
+        "type": "String",
+        "example": "Pictures"
+      }
+    }
   },
   "projectStep3Title": "Pick the new clips",
   "@projectStep3Title": {
@@ -3385,12 +3786,16 @@
       }
     }
   },
-  "deleteReelFolderCopies": "{count, plural, one{The 1 copy in Movies/TakeTray/{folder} ({size}) will also be deleted.} other{The {count} copies in Movies/TakeTray/{folder} ({size}) will also be deleted.}}",
+  "deleteReelFolderCopies": "{count, plural, one{The 1 copy in {root}/TakeTray/{folder} ({size}) will also be deleted.} other{The {count} copies in {root}/TakeTray/{folder} ({size}) will also be deleted.}}",
   "@deleteReelFolderCopies": {
-    "description": "Line of the Delete reel question when the reel has CapCut or Edits copies.",
+    "description": "Line of the Delete reel question when the reel has CapCut or Edits copies. The root is the phone folder the session's copies are under, Pictures or Movies.",
     "placeholders": {
       "count": {
         "type": "int"
+      },
+      "root": {
+        "type": "String",
+        "example": "Pictures"
       },
       "folder": {
         "type": "String"
@@ -3557,11 +3962,33 @@
       }
     }
   },
+  "copiesStorageOrphanWhere": "In {root} › TakeTray",
+  "@copiesStorageOrphanWhere": {
+    "description": "Line of a folder row in the \"Not linked to a reel\" group, under the folder's name: the phone folder it is in, Pictures or Movies.",
+    "placeholders": {
+      "root": {
+        "type": "String",
+        "example": "Pictures"
+      }
+    }
+  },
   "copiesStorageOrphanDeleteSemantics": "Delete the files in {folder}",
   "@copiesStorageOrphanDeleteSemantics": {
     "description": "What a screen reader says for the Delete button of a folder in the \"Not linked to a reel\" group.",
     "placeholders": {
       "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "copiesStorageOrphanDeleteSemanticsIn": "Delete the files in {folder}, in {root} › TakeTray",
+  "@copiesStorageOrphanDeleteSemanticsIn": {
+    "description": "What a screen reader says for the Delete button of a folder in the \"Not linked to a reel\" group when another folder of the same name is in the other phone folder (Movies and Pictures), so the two buttons can be told apart.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      },
+      "root": {
         "type": "String"
       }
     }

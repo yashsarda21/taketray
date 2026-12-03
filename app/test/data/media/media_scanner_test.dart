@@ -252,6 +252,80 @@ void main() {
       },
     );
 
+    test('a stored watched folder inside a copy root is never scanned '
+        '(R13-8, D-205)', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: [
+            'DCIM/Camera',
+            'Movies/TakeTray/Goa',
+            'Pictures/TakeTray',
+            'pictures/taketray/Trip',
+          ],
+        ),
+      );
+      bridge.put([video(1, 10)]);
+      await h.turnOnNow();
+      bridge.put([
+        video(2, 11, folder: 'Movies/TakeTray/Goa/'),
+        video(3, 12, folder: 'Pictures/TakeTray/Goa/'),
+        video(4, 13, folder: 'Pictures/TakeTray/Trip/'),
+        video(5, 14),
+      ]);
+
+      expect(await h.scanner.scan(), scanDone(added: 1));
+
+      expect([for (final c in await h.toTag()) c.mediaStoreId], [5]);
+      // The folders stay in the stored list: Settings still shows them.
+      expect((await h.settings.load()).watchedFolders, [
+        'DCIM/Camera',
+        'Movies/TakeTray/Goa',
+        'Pictures/TakeTray',
+        'pictures/taketray/Trip',
+      ]);
+    });
+
+    test('every stored watched folder is a copy folder: nothing is scanned, '
+        'not even a video in another folder (R13-8, D-205)', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: ['Movies/TakeTray/Goa', 'Pictures/TakeTray'],
+        ),
+      );
+      bridge.put([video(1, 10)]);
+      await h.turnOnNow();
+      bridge.put([
+        video(2, 11, folder: 'Movies/TakeTray/Goa/'),
+        video(3, 12, folder: 'Pictures/TakeTray/'),
+        video(4, 13),
+      ]);
+
+      expect(await h.scanner.scan(), scanDone(added: 0));
+
+      expect(await h.toTag(), isEmpty);
+      expect((await h.settings.load()).watchedFolders, [
+        'Movies/TakeTray/Goa',
+        'Pictures/TakeTray',
+      ]);
+    });
+
+    test('a watched folder named like a copy folder but not inside one is '
+        'still scanned', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: ['Pictures/TakeTray Test', 'Movies/TakeTrayX'],
+        ),
+      );
+      bridge.put([video(1, 10)]);
+      await h.turnOnNow();
+      bridge.put([
+        video(2, 11, folder: 'Pictures/TakeTray Test/'),
+        video(3, 12, folder: 'Movies/TakeTrayX/'),
+      ]);
+
+      expect(await h.scanner.scan(), scanDone(added: 2));
+    });
+
     test(
       'a folder watched later gives no history: its old videos are below the '
       'baseline (D-149)',

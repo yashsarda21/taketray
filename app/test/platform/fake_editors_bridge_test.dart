@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 
 import '../support/fake_editors_bridge.dart';
@@ -53,6 +54,24 @@ void main() {
       const DeleteReport(refused: {2}),
     );
     expect(fake.existing, {2});
+  });
+
+  test('the refs of every copy call are recorded with their root', () async {
+    const photo = CopyFileRef(
+      mediaStoreId: 4,
+      folderName: 'Goa',
+      fileName: '4.jpg',
+      root: CopyRoot.pictures,
+    );
+    await fake.existingCopies([photo, _ref(1)]);
+    await fake.deleteCopies([photo]);
+    await fake.requestDelete([photo]);
+    expect(fake.existingAsked.single.map((r) => r.root), [
+      CopyRoot.pictures,
+      CopyRoot.movies,
+    ]);
+    expect(fake.deleteAsked.single.single.root, CopyRoot.pictures);
+    expect(fake.deleteRequested.single.single.root, CopyRoot.pictures);
   });
 
   test('failNext fails the next call only, and every call is logged', () async {

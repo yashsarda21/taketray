@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/rules/chat_folders.dart';
 
 /// The name Android gives the phone's own storage (`VOLUME_EXTERNAL_PRIMARY`).
 /// Every other volume is an SD card or a USB drive, which a volume name
@@ -99,8 +100,9 @@ class BrowseFolder {
 ///   `Movies/Sent stuff/` and `WhatsApp Video/` stay.
 /// - TakeTray's own copy folders are left out too (D-130, I-2): on the phone
 ///   (never on another storage), a path whose first segments are
-///   `Movies/TakeTray`, ignoring A to Z case only (the copy guard's rule).
-///   `Movies/TakeTray Test/`, `Movies/TakeTrayX/` and `DCIM/TakeTray/` stay.
+///   `Movies/TakeTray` or `Pictures/TakeTray` (D-205), ignoring A to Z case
+///   only (the copy guard's rule). `Movies/TakeTray Test/`,
+///   `Pictures/TakeTray Test/`, `Movies/TakeTrayX/` and `DCIM/TakeTray/` stay.
 /// - [BrowseFolder.name] is the last path segment; a volume's root (`''`, or
 ///   only slashes) is [BrowseFolder.mainFolder], which the view shows as
 ///   "Main folder" (no translation in a rule).
@@ -179,17 +181,12 @@ bool _isWhatsAppSent(List<String> segments) =>
         .take(segments.length - 1)
         .any((s) => _lower(s).startsWith('whatsapp'));
 
-/// A folder in TakeTray's own `Movies/TakeTray/` on the phone (the copies
-/// there are temporary: a clip added from them would go when Done editing
-/// deletes them). The media library's folder match is by whole segment, so a
-/// lookalike name never matches.
-bool _isTakeTrayCopy(VideoFolder f) {
-  if (f.volumeName != primaryVolumeName) return false;
-  final segments = _segments(f.relativePath);
-  return segments.length >= 2 &&
-      _lower(segments[0]) == 'movies' &&
-      _lower(segments[1]) == 'taketray';
-}
+/// A folder in TakeTray's own `Movies/TakeTray/` or `Pictures/TakeTray/` on
+/// the phone (the copies there are temporary: a clip added from them would go
+/// when Done editing deletes them). The media library's folder match is by
+/// whole segment, so a lookalike name never matches.
+bool _isTakeTrayCopy(VideoFolder f) =>
+    f.volumeName == primaryVolumeName && isOwnCopyFolder(f.relativePath);
 
 bool _isCamera(BrowseFolder f) =>
     _lower(_segments(f.relativePath).join('/')) == 'dcim/camera';

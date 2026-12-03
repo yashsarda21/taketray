@@ -674,8 +674,224 @@ i1.GeneratedColumn<String> _column_39(String aliasedName) =>
       type: i1.DriftSqlType.string,
       $customConstraints: 'NOT NULL',
     );
+
+final class Schema3 extends i0.VersionedSchema {
+  Schema3({required super.database}) : super(version: 3);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    reels,
+    clips,
+    clipReels,
+    inbox,
+    reelReferences,
+    vnSessions,
+    vnCopies,
+    sentClips,
+    settings,
+    zoneTimeline,
+    clipsDateTakenUtc,
+    clipReelsReelId,
+    vnCopiesClipId,
+    sentClipsClipId,
+  ];
+  late final Shape0 reels = Shape0(
+    source: i0.VersionedTable(
+      entityName: 'reels',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_3,
+        _column_4,
+        _column_5,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape1 clips = Shape1(
+    source: i0.VersionedTable(
+      entityName: 'clips',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(volume_name, media_store_id)',
+        'UNIQUE(picker_uri)',
+        'CHECK(source <> \'mediaStore\' OR(volume_name IS NOT NULL AND media_store_id IS NOT NULL))',
+        'CHECK(source <> \'picker\' OR picker_uri IS NOT NULL)',
+      ],
+      columns: [
+        _column_0,
+        _column_6,
+        _column_7,
+        _column_8,
+        _column_9,
+        _column_10,
+        _column_11,
+        _column_12,
+        _column_13,
+        _column_14,
+        _column_15,
+        _column_16,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_20,
+        _column_21,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape2 clipReels = Shape2(
+    source: i0.VersionedTable(
+      entityName: 'clip_reels',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(clip_id, reel_id)'],
+      columns: [_column_22, _column_23, _column_24],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape3 inbox = Shape3(
+    source: i0.VersionedTable(
+      entityName: 'inbox',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(clip_id)'],
+      columns: [_column_22, _column_25, _column_24],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape4 reelReferences = Shape4(
+    source: i0.VersionedTable(
+      entityName: 'reel_references',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['UNIQUE(reel_id, url)'],
+      columns: [
+        _column_0,
+        _column_23,
+        _column_26,
+        _column_6,
+        _column_27,
+        _column_4,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape10 vnSessions = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'vn_sessions',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(reel_id)'],
+      columns: [_column_23, _column_28, _column_29, _column_4, _column_40],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape6 vnCopies = Shape6(
+    source: i0.VersionedTable(
+      entityName: 'vn_copies',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(reel_id, clip_id)'],
+      columns: [
+        _column_30,
+        _column_31,
+        _column_32,
+        _column_33,
+        _column_10,
+        _column_34,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape7 sentClips = Shape7(
+    source: i0.VersionedTable(
+      entityName: 'sent_clips',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(reel_id, clip_id)'],
+      columns: [_column_30, _column_31, _column_35],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape8 settings = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY("key")'],
+      columns: [_column_36, _column_37],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape9 zoneTimeline = Shape9(
+    source: i0.VersionedTable(
+      entityName: 'zone_timeline',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: ['PRIMARY KEY(at)'],
+      columns: [_column_38, _column_39],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index clipsDateTakenUtc = i1.Index(
+    'clips_date_taken_utc',
+    'CREATE INDEX clips_date_taken_utc ON clips (date_taken_utc)',
+  );
+  final i1.Index clipReelsReelId = i1.Index(
+    'clip_reels_reel_id',
+    'CREATE INDEX clip_reels_reel_id ON clip_reels (reel_id)',
+  );
+  final i1.Index vnCopiesClipId = i1.Index(
+    'vn_copies_clip_id',
+    'CREATE INDEX vn_copies_clip_id ON vn_copies (clip_id)',
+  );
+  final i1.Index sentClipsClipId = i1.Index(
+    'sent_clips_clip_id',
+    'CREATE INDEX sent_clips_clip_id ON sent_clips (clip_id)',
+  );
+}
+
+class Shape10 extends i0.VersionedTable {
+  Shape10({required super.source, required super.alias}) : super.aliased();
+  i1.GeneratedColumn<int> get reelId =>
+      columnsByName['reel_id']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get editor =>
+      columnsByName['editor']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<String> get folderName =>
+      columnsByName['folder_name']! as i1.GeneratedColumn<String>;
+  i1.GeneratedColumn<int> get createdAt =>
+      columnsByName['created_at']! as i1.GeneratedColumn<int>;
+  i1.GeneratedColumn<String> get copyRoot =>
+      columnsByName['copy_root']! as i1.GeneratedColumn<String>;
+}
+
+i1.GeneratedColumn<String> _column_40(String aliasedName) =>
+    i1.GeneratedColumn<String>(
+      'copy_root',
+      aliasedName,
+      false,
+      type: i1.DriftSqlType.string,
+      $customConstraints: 'NOT NULL DEFAULT \'movies\'',
+      defaultValue: const i1.CustomExpression('\'movies\''),
+    );
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
+  required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -684,6 +900,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from1To2(migrator, schema);
         return 2;
+      case 2:
+        final schema = Schema3(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from2To3(migrator, schema);
+        return 3;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -692,6 +913,7 @@ i0.MigrationStepWithVersion migrationSteps({
 
 i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
+  required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
 }) => i0.VersionedSchema.stepByStepHelper(
-  step: migrationSteps(from1To2: from1To2),
+  step: migrationSteps(from1To2: from1To2, from2To3: from2To3),
 );

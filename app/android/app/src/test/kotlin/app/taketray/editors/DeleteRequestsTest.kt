@@ -194,7 +194,8 @@ class DeleteRequestsTest {
         id: Long,
         folderName: String = "Goa",
         name: String = "a.mp4",
-    ) = CopyFileRefMsg(id, folderName, name)
+        root: EditorsRootMsg = EditorsRootMsg.MOVIES,
+    ) = CopyFileRefMsg(id, folderName, name, root)
 
     private val started = mutableListOf<Pair<IntentSender, Int>>()
 

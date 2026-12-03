@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/app_settings.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/models/zone_entry.dart';
 import 'package:taketray/domain/rules/earlier_window.dart';
@@ -85,6 +86,74 @@ void main() {
   Future<int> clipIdOf(MediaVideo v) async => (await h.allClips())
       .singleWhere((c) => c.mediaStoreId == v.mediaStoreId)
       .id;
+
+  group('copy folders are never counted or added (R13-8, D-205)', () {
+    Future<void> watchOwnFolders() => h.settings.save(
+      const AppSettings(
+        watchedFolders: [
+          'DCIM/Camera',
+          'Movies/TakeTray/Goa',
+          'Pictures/TakeTray',
+        ],
+      ),
+    );
+
+    final inMovies = shot(
+      11,
+      DateTime(2026, 6, 10, 12),
+      folder: 'Movies/TakeTray/Goa/',
+    );
+    final inPictures = shot(
+      12,
+      DateTime(2026, 6, 10, 13),
+      folder: 'Pictures/TakeTray/Goa/',
+    );
+
+    test('countEarlier leaves out a stored watched folder inside a copy '
+        'root, and the phone is not asked for it', () async {
+      await watchOwnFolders();
+      bridge.put([inMovies, inPictures]);
+
+      expect(await h.scanner.countEarlier(), 2);
+    });
+
+    test('every stored watched folder is a copy folder: the phone is asked '
+        'about none, so nothing is counted or added (the empty list matches '
+        'nothing)', () async {
+      await h.settings.save(
+        const AppSettings(
+          watchedFolders: ['Movies/TakeTray/Goa', 'Pictures/TakeTray'],
+        ),
+      );
+      bridge.put([inMovies, inPictures]);
+
+      expect(await h.scanner.countEarlier(), 0);
+      await h.scanner.addEarlier(today);
+
+      expect(await toTagIds(), isEmpty);
+      expect((await h.settings.load()).watchedFolders, [
+        'Movies/TakeTray/Goa',
+        'Pictures/TakeTray',
+      ]);
+    });
+
+    test('addEarlier adds none of its videos, and Settings keeps the '
+        'folders', () async {
+      await watchOwnFolders();
+      bridge.put([inMovies, inPictures]);
+
+      await h.scanner.addEarlier(today);
+
+      expect(await toTagIds(), isNot(contains(11)));
+      expect(await toTagIds(), isNot(contains(12)));
+      expect(await toTagIds(), unorderedEquals([1, 2]));
+      expect((await h.settings.load()).watchedFolders, [
+        'DCIM/Camera',
+        'Movies/TakeTray/Goa',
+        'Pictures/TakeTray',
+      ]);
+    });
+  });
 
   group('Today', () {
     test('counts only the videos shot today, and writes nothing', () async {

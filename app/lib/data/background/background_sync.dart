@@ -8,6 +8,7 @@ import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/settings_repository.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/rules/chat_folders.dart';
 import 'package:taketray/platform/background_bridge.dart';
 
 part 'background_sync.g.dart';
@@ -195,7 +196,7 @@ class BackgroundSync {
       shootingOn: shooting.on,
       since: shooting.on ? shooting.since : null,
       baselines: shooting.on ? shooting.baselines : const {},
-      watchedFolders: settings.watchedFolders,
+      watchedFolders: scannableFolders(settings.watchedFolders),
       waitingShots: shots,
       eveningEnabled: settings.eveningReminderEnabled,
       eveningMinutes: settings.eveningReminderMinutes,

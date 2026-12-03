@@ -17,7 +17,8 @@ import 'package:taketray/platform/editors_bridge.dart';
 ///   the rest as gone.
 /// - Recorded: [calls] (every call's name, in order, including one that
 ///   fails), [sent] (package and clips of each `sendTo`), [chooserShares],
-///   [openedApps], [openedListings], [deleteAsked] and [deleteRequested].
+///   [openedApps], [openedListings], [existingAsked], [deleteAsked] and
+///   [deleteRequested] (the refs of each call, each with its root).
 /// - [failNext] makes the next call of a method throw a `PlatformException`.
 /// - [hold] makes the calls of `sendTo` or `shareWithChooser` wait, after
 ///   they are noted in [calls], until [release]: a test can tap again while
@@ -45,6 +46,7 @@ class FakeEditorsBridge implements EditorsBridge {
   final List<(List<ClipRef>, String)> chooserShares = [];
   final List<String> openedApps = [];
   final List<String> openedListings = [];
+  final List<List<CopyFileRef>> existingAsked = [];
   final List<List<CopyFileRef>> deleteAsked = [];
   final List<List<CopyFileRef>> deleteRequested = [];
 
@@ -162,6 +164,7 @@ class FakeEditorsBridge implements EditorsBridge {
   @override
   Future<Set<int>> existingCopies(List<CopyFileRef> refs) async {
     _call('existingCopies');
+    existingAsked.add(List.of(refs));
     return {
       for (final r in refs)
         if (existing.contains(r.mediaStoreId)) r.mediaStoreId,

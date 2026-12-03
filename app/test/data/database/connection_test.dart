@@ -315,7 +315,7 @@ void main() {
       expect(await counts, [0, 0]);
       await share.into(share.reels).insert(_reel('from the share'));
       expect(await _count(app), 1);
-      expect(await _pragma(app, 'user_version'), 2);
+      expect(await _pragma(app, 'user_version'), 3);
     });
 
     test('a new file that another engine gave a newer version meanwhile is '
@@ -324,7 +324,7 @@ void main() {
       final app = open();
       final count = _count(app);
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      await holder.runCustom('PRAGMA user_version = 3');
+      await holder.runCustom('PRAGMA user_version = 4');
       await release(holder);
 
       await expectLater(
@@ -333,7 +333,7 @@ void main() {
           isA<Object>().having(
             (e) => '$e',
             'cause',
-            contains('Cannot open a version 3 database with schema version 2'),
+            contains('Cannot open a version 4 database with schema version 3'),
           ),
         ),
       );
@@ -349,7 +349,7 @@ void main() {
         [],
       );
       await check.close();
-      expect(rows.single['user_version'], 3);
+      expect(rows.single['user_version'], 4);
       expect(tables, isEmpty, reason: 'no schema was made over it');
     });
 
@@ -371,7 +371,7 @@ void main() {
       await release(holder);
 
       expect(await counts, [0, 0]);
-      expect(await _pragma(share, 'user_version'), 2);
+      expect(await _pragma(share, 'user_version'), 3);
       // A v2 table, on both connections.
       expect(await app.select(app.sentClips).get(), isEmpty);
       expect(await share.select(share.sentClips).get(), isEmpty);
@@ -389,7 +389,7 @@ void main() {
       final app = open();
       final count = _count(app);
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      await holder.runCustom('PRAGMA user_version = 3');
+      await holder.runCustom('PRAGMA user_version = 4');
       await release(holder);
 
       // The refusal comes from the connection's own isolate.
@@ -399,7 +399,7 @@ void main() {
           isA<Object>().having(
             (e) => '$e',
             'cause',
-            contains('Cannot open a version 3 database with schema version 2'),
+            contains('Cannot open a version 4 database with schema version 3'),
           ),
         ),
       );
@@ -410,7 +410,7 @@ void main() {
       await check.ensureOpen(_RawUser());
       final rows = await check.runSelect('PRAGMA user_version', []);
       await check.close();
-      expect(rows.single['user_version'], 3);
+      expect(rows.single['user_version'], 4);
     });
   });
 }

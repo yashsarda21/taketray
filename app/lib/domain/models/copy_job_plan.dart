@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 
 /// One clip of a [CopyJobPlan]: the clip, the file name Dart chose for its
@@ -24,14 +25,21 @@ class CopyJobPlan {
     required this.folderName,
     required this.startedSession,
     required List<CopyPlanItem> items,
+    this.root = CopyRoot.movies,
   }) : items = List.unmodifiable(items);
 
   final String jobId;
   final int reelId;
   final EditorApp editor;
 
-  /// The folder under `Movies/TakeTray/`: the session's.
+  /// The folder under `<root>/TakeTray/`: the session's.
   final String folderName;
+
+  /// The root [folderName] is under: the session's (D-204). A plan saved
+  /// before Phase 13 has none and is read as Movies, where every job then
+  /// copied. The recovery and Try again read the folder under it, also when
+  /// the session is gone.
+  final CopyRoot root;
 
   /// Whether this job started the reel's editing session (the first VN copy):
   /// cancelling it ends the session again when nothing is left in it.
@@ -47,6 +55,7 @@ class CopyJobPlan {
     'editor': editor.name,
     'folderName': folderName,
     'startedSession': startedSession,
+    'root': root.name,
     'items': [
       for (final item in items)
         {
@@ -79,6 +88,15 @@ class CopyJobPlan {
     }
     final editor = EditorApp.values.where((e) => e.name == editorName);
     if (editor.isEmpty) return null;
+    final rawRoot = json['root'];
+    final CopyRoot root;
+    if (rawRoot == null) {
+      root = CopyRoot.movies;
+    } else {
+      final named = CopyRoot.values.where((r) => r.name == rawRoot);
+      if (named.isEmpty) return null;
+      root = named.single;
+    }
     final items = <CopyPlanItem>[];
     for (final raw in rawItems) {
       if (raw is! Map<String, dynamic>) return null;
@@ -100,6 +118,7 @@ class CopyJobPlan {
       folderName: folderName,
       startedSession: startedSession,
       items: items,
+      root: root,
     );
   }
 
@@ -111,6 +130,7 @@ class CopyJobPlan {
       other.editor == editor &&
       other.folderName == folderName &&
       other.startedSession == startedSession &&
+      other.root == root &&
       listEquals(other.items, items);
 
   @override
@@ -120,6 +140,7 @@ class CopyJobPlan {
     editor,
     folderName,
     startedSession,
+    root,
     Object.hashAll(items),
   );
 
@@ -127,5 +148,6 @@ class CopyJobPlan {
   @override
   String toString() =>
       'CopyJobPlan($jobId, reel $reelId, ${editor.name}, '
-      '${items.length} items, startedSession: $startedSession)';
+      '${items.length} items, startedSession: $startedSession, '
+      '${root.name})';
 }

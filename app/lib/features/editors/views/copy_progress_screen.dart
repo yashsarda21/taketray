@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
+import 'package:taketray/data/repositories/edit_sessions_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
+import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/copy_job_controller.dart';
 import 'package:taketray/features/editors/view_models/copy_ready_controller.dart';
 import 'package:taketray/features/editors/view_models/copy_screens.dart';
@@ -33,7 +36,9 @@ enum _Exit { finish, stop }
 /// for (`copyStageOf`):
 ///
 /// - **Copying:** "Copying clips for VN", "{done} of {total} clips" over a
-///   progress bar, "{size} of {size} · into Movies/TakeTray/{folder}", "Keep
+///   progress bar, "{size} of {size} · into {root}/TakeTray/{folder}" (the
+///   session's root, D-204, read from the session as the ready screen reads
+///   the folder, once: the line shows when the session is read), "Keep
 ///   TakeTray open until copying finishes. The screen stays on until then.",
 ///   and **Cancel**. The window is kept on while it copies
 ///   (`CopyBridge.keepScreenOn`, D-122) and let go on every way out of the
@@ -105,6 +110,9 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
   /// The last exit that failed, for the **Try again** button.
   _Exit? _pending;
 
+  /// The root of the job's session, once read (F6, D-204).
+  CopyRoot? _root;
+
   /// An action failed: "Something went wrong. Try again." shows under the
   /// words, where no snack can cover the buttons.
   bool _error = false;
@@ -144,6 +152,7 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
       });
     }
     unawaited(_readContext());
+    unawaited(_readRoot());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _react(ref.read(copyJobControllerProvider));
     });
@@ -216,6 +225,23 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
     } finally {
       // Read, or given up on: the title may use its VN fallback from now on.
       if (mounted) setState(() => _contextRead = true);
+    }
+  }
+
+  /// Reads the root of the job's session once (F6, D-204): a session's root
+  /// never changes, and the session is made before its first job starts. Not
+  /// a stream: the line has nothing to follow, and a stream would read the
+  /// session again on every copy recorded.
+  Future<void> _readRoot() async {
+    final reelId = _reelId;
+    if (reelId == null) return;
+    try {
+      final session = await ref
+          .read(editSessionsRepositoryProvider)
+          .sessionOf(reelId);
+      if (session != null && mounted) setState(() => _root = session.root);
+    } on Object catch (error) {
+      _log.warning('Reading the session failed: ${error.runtimeType}');
     }
   }
 
@@ -351,13 +377,16 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
     try {
       final context = await service.jobContext(widget.jobId) ?? _context;
       final copied = job.copied.length;
-      await service.finishJob(widget.jobId);
-      if (!mounted) return;
       // The first copy of a VN reel, and every copy for CapCut or Edits (the
       // clips are added from the folder's album, D-129), get the steps; a
       // VN add goes back to the page with a snack.
-      if ((context?.startedSession ?? false) ||
-          (context?.editor.takesShares ?? false)) {
+      final steps =
+          (context?.startedSession ?? false) ||
+          (context?.editor.takesShares ?? false);
+      final photos = steps ? 0 : await _photosIn(service, job);
+      await service.finishJob(widget.jobId);
+      if (!mounted) return;
+      if (steps) {
         _left = true;
         final id = _reelId;
         if (id == null || _reelGone) {
@@ -378,14 +407,36 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
       } else {
         // Only a VN add reaches here (a first copy and every CapCut or
         // Edits copy went to the steps above): the folder is VN's.
+        final editor = editorName(_l10n, EditorApp.vn);
         _goOut(
-          snack: _l10n.copyAddedSnack(copied, editorName(_l10n, EditorApp.vn)),
+          snack: photos == 0
+              ? _l10n.copyAddedSnack(copied, editor)
+              : _l10n.copyAddedSnackWith(
+                  clipsAndPhotosText(
+                    _l10n,
+                    videos: copied - photos,
+                    photos: photos,
+                  ),
+                  editor,
+                ),
         );
       }
     } on Object catch (error) {
       _log.warning('Finishing the copy failed: ${error.runtimeType}');
       if (!mounted) return;
       _failed(_Exit.finish);
+    }
+  }
+
+  /// How many of the clips [job] copied are photos, for the snack's words
+  /// (D-205). A phone that cannot answer gives 0: the snack then counts the
+  /// copies as clips, as before.
+  Future<int> _photosIn(EditSessionService service, CopyJob job) async {
+    try {
+      return await service.photoCountOf([for (final f in job.copied) f.clipId]);
+    } on Object catch (error) {
+      _log.warning('Counting the copied photos failed: ${error.runtimeType}');
+      return 0;
     }
   }
 
@@ -491,6 +542,7 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
   Widget _progress(AppLocalizations l10n, CopyJob job) {
     final tt = context.tt;
     final scheme = context.scheme;
+    final root = _root;
     final total = job.total;
     final done = job.done.clamp(0, total);
     final count = l10n.copyProgressCount(done, total);
@@ -530,17 +582,19 @@ class _CopyProgressScreenState extends ConsumerState<CopyProgressScreen> {
                 percentText: l10n.copyPercent,
               ),
             ),
-            Text(
-              l10n.copyProgressBytes(
-                byteSizeText(l10n, job.bytesDone),
-                byteSizeText(l10n, job.bytesTotal),
-                job.folderName,
+            if (root != null)
+              Text(
+                l10n.copyProgressBytes(
+                  byteSizeText(l10n, job.bytesDone),
+                  byteSizeText(l10n, job.bytesTotal),
+                  root.dir,
+                  job.folderName,
+                ),
+                textAlign: TextAlign.center,
+                style: tt.text.material.bodySmall!.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-              textAlign: TextAlign.center,
-              style: tt.text.material.bodySmall!.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
             Padding(
               padding: EdgeInsets.only(top: tt.spacing.s),
               child: Text(l10n.copyKeepOpen, textAlign: TextAlign.center),

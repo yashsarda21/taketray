@@ -12,6 +12,7 @@ import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
 import 'package:taketray/domain/models/copy_job_plan.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -65,26 +66,92 @@ class EditorChoice {
   String toString() => 'EditorChoice(${editor.name}, installed: $installed)';
 }
 
-/// How a direct share to CapCut or Edits went: [sentCount] is how many clips
-/// went (0 unless [result] is `sent`).
+/// What became of the photos of a hand-off to an editor that drops them from
+/// a share of videos and photos together (`EditorApp.takesMixedShares`
+/// false: CapCut, D-207). They go as copies into the session's folder.
+enum PhotoCopies {
+  /// No such photos: every share of one kind, and every editor that keeps
+  /// a mixed share (Edits).
+  none,
+
+  /// The photos are copies in the session's folder, or being copied by the
+  /// job [SendOutcome.photoCopyJobId] (null when every one had its copy
+  /// already). The user adds them from that album.
+  asCopies,
+
+  /// The copy could not start (no room, another copy job, an error): the
+  /// videos stay sent and the photos are new clips to add later.
+  notCopied,
+
+  /// The session's root takes no photos (an edit from before the update,
+  /// R13-15): the videos are sent and the photos left out.
+  leftOut,
+}
+
+/// How a direct share to CapCut or Edits went: [sentCount] is how many items
+/// (videos and photos) went (0 unless [result] is `sent`), and [sentPhotos]
+/// how many of those are photos (D-206).
+///
+/// For an editor that drops the photos of a mixed share (CapCut, D-207) the
+/// share holds the videos only, so [sentPhotos] is 0 and [photoCopies] says
+/// what became of the photos: [photoCopyCount] of them, copied by the job
+/// [photoCopyJobId] into the session's folder under [photoCopyRoot] (both
+/// for `asCopies` only).
 @immutable
 class SendOutcome {
-  const SendOutcome(this.result, this.sentCount);
+  const SendOutcome(
+    this.result,
+    this.sentCount, {
+    this.sentPhotos = 0,
+    this.photoCopies = PhotoCopies.none,
+    this.photoCopyCount = 0,
+    this.photoCopyJobId,
+    this.photoCopyRoot,
+  });
 
   final SendResult result;
   final int sentCount;
+  final int sentPhotos;
+  final PhotoCopies photoCopies;
+  final int photoCopyCount;
+
+  /// The copy job started for the photos, if any.
+  final String? photoCopyJobId;
+  final CopyRoot? photoCopyRoot;
 
   @override
   bool operator ==(Object other) =>
       other is SendOutcome &&
       other.result == result &&
-      other.sentCount == sentCount;
+      other.sentCount == sentCount &&
+      other.sentPhotos == sentPhotos &&
+      other.photoCopies == photoCopies &&
+      other.photoCopyCount == photoCopyCount &&
+      other.photoCopyJobId == photoCopyJobId &&
+      other.photoCopyRoot == photoCopyRoot;
 
   @override
-  int get hashCode => Object.hash(result, sentCount);
+  int get hashCode => Object.hash(
+    result,
+    sentCount,
+    sentPhotos,
+    photoCopies,
+    photoCopyCount,
+    photoCopyJobId,
+    photoCopyRoot,
+  );
 
+  // Ids, counts and enum names only (D-10).
   @override
-  String toString() => 'SendOutcome(${result.name}, $sentCount)';
+  String toString() {
+    final sent = sentPhotos == 0
+        ? '${result.name}, $sentCount'
+        : '${result.name}, $sentCount, photos: $sentPhotos';
+    if (photoCopies == PhotoCopies.none) return 'SendOutcome($sent)';
+    return 'SendOutcome($sent, photos ${photoCopies.name}: $photoCopyCount'
+        '${photoCopyJobId == null ? '' : ', job $photoCopyJobId'}'
+        '${photoCopyRoot == null ? '' : ', ${photoCopyRoot!.name}'})';
+  }
 }
 
 /// What copying [clipIds] into the reel's folder would take (the space
@@ -100,13 +167,17 @@ class CopyPlan {
     required this.space,
     required this.folderName,
     required this.startsSession,
+    this.root = CopyRoot.movies,
+    this.photoCount = 0,
+    this.leftOutPhotos = 0,
   }) : clipIds = List.unmodifiable(clipIds);
 
   final int reelId;
   final EditorApp editor;
 
   /// The clips to copy, in shooting order: live clips of the reel that have
-  /// no live copy in its folder.
+  /// no live copy in its folder. A session whose root takes no photo
+  /// (`CopyRoot.acceptsPhotos`, R13-15) leaves its photos out.
   final List<int> clipIds;
 
   /// The sum of their sizes.
@@ -117,14 +188,30 @@ class CopyPlan {
   /// The session's folder, or the one a new session would get.
   final String folderName;
 
+  /// The root [folderName] is under: the session's, or `newCopyRoot` for the
+  /// session the copy starts (D-204).
+  final CopyRoot root;
+
   /// True when the reel has no session yet: the copy starts it (VN only).
   final bool startsSession;
+
+  /// How many of [clipIds] are photos (D-205): the screens say "3 clips and
+  /// 2 photos" from it. The videos are `clipIds.length - photoCount`.
+  final int photoCount;
+
+  /// How many photos the plan left out because [root] takes none
+  /// (`CopyRoot.acceptsPhotos`, R13-15): live photos of the asked ids with no
+  /// copy, in a session from before Phase 13. The screens tell the user to
+  /// tap Done editing and start the edit again to include them. Always 0 for
+  /// a root that takes photos.
+  final int leftOutPhotos;
 
   // No folder name in a log line (D-10).
   @override
   String toString() =>
       'CopyPlan(reel $reelId, ${editor.name}, ${clipIds.length} clips, '
-      '$needBytes bytes, startsSession: $startsSession)';
+      '$photoCount photos, $leftOutPhotos left out, '
+      '$needBytes bytes, ${root.name}, startsSession: $startsSession)';
 }
 
 /// What Done editing did.
@@ -164,7 +251,8 @@ class DoneEditingResult {
 
 /// Files in one copy folder that no session records (left from an earlier
 /// install or a backup import): deleted only through Android's consent
-/// dialog (R7).
+/// dialog (R7). A folder is one name under one root: `Movies/TakeTray/Old`
+/// and `Pictures/TakeTray/Old` are two folders (D-204).
 @immutable
 class OrphanFolder {
   OrphanFolder({
@@ -172,6 +260,7 @@ class OrphanFolder {
     required this.fileCount,
     required this.bytes,
     required List<CopyFileRef> files,
+    this.root = CopyRoot.movies,
   }) : files = List.unmodifiable(files);
 
   final String folderName;
@@ -179,21 +268,26 @@ class OrphanFolder {
   final int bytes;
   final List<CopyFileRef> files;
 
+  /// The root [folderName] is under; each of [files] has it too.
+  final CopyRoot root;
+
   @override
   bool operator ==(Object other) =>
       other is OrphanFolder &&
       other.folderName == folderName &&
+      other.root == root &&
       other.fileCount == fileCount &&
       other.bytes == bytes &&
       listEquals(other.files, files);
 
   @override
   int get hashCode =>
-      Object.hash(folderName, fileCount, bytes, Object.hashAll(files));
+      Object.hash(folderName, root, fileCount, bytes, Object.hashAll(files));
 
   // No folder name in a log line (D-10).
   @override
-  String toString() => 'OrphanFolder($fileCount files, $bytes bytes)';
+  String toString() =>
+      'OrphanFolder(${root.name}, $fileCount files, $bytes bytes)';
 }
 
 /// What Android answered to the consent dialog for an orphan folder's files:
@@ -379,8 +473,9 @@ class EditSessionService {
     ];
   }
 
-  /// Shares the live clips of [clipIds] (in reel [reelId]) to CapCut or
-  /// Edits, in shooting order (R5).
+  /// Shares the live clips of [clipIds] (in reel [reelId]), videos and
+  /// photos, to CapCut or Edits, in shooting order (R5). One share holds them
+  /// all; the outcome counts the items sent and, apart, the photos among them.
   ///
   /// The session (started now, or the reel's session of the same editor) and
   /// the sent rows are written **before** the share. `notInstalled`,
@@ -441,19 +536,45 @@ class EditSessionService {
           reelId,
           editor,
           safeFolderName(await _reelName(reelId)),
+          root: newCopyRoot,
           alsoTaken: await _editors.copyFolderNames(),
         );
         started = true;
       }
-      added = await _sessions.recordSent(reelId, [for (final c in clips) c.id]);
-      final result = await _editors.sendTo(editor.packageName, [
-        for (final c in clips) ClipRef.of(c),
+      final refs = [for (final c in clips) ClipRef.of(c)];
+      final photos = refs.where((r) => r.isPhoto).length;
+      // One share of everything, except for an editor that drops the photos
+      // of a mixed share (CapCut): the videos go by the share and the
+      // photos as copies (D-207). Only what the share holds is "sent".
+      final split =
+          !editor.takesMixedShares && photos > 0 && photos < refs.length;
+      // VN threw above, so the one editor this can be is CapCut, whose
+      // package the seam shares to.
+      assert(!split || editor == EditorApp.capcut, 'only CapCut splits');
+      added = await _sessions.recordSent(reelId, [
+        for (final c in clips)
+          if (!split || !c.isPhoto) c.id,
       ]);
+      final result = split
+          ? await sendMixedToCapCut(refs)
+          : await _editors.sendTo(editor.packageName, refs);
       if (result == SendResult.sent) {
+        if (split) {
+          final videos = clips.length - photos;
+          _log.info(
+            'Sent $videos videos of reel $reelId to ${editor.name}; '
+            '$photos photos go as copies',
+          );
+          return await _photosAsCopies(reelId, editor, videos, [
+            for (final c in clips)
+              if (c.isPhoto) c.id,
+          ]);
+        }
         _log.info(
-          'Sent ${clips.length} clips of reel $reelId to ${editor.name}',
+          'Sent ${clips.length} items ($photos photos) of reel $reelId to '
+          '${editor.name}',
         );
-        return SendOutcome(SendResult.sent, clips.length);
+        return SendOutcome(SendResult.sent, clips.length, sentPhotos: photos);
       }
       await rollBack();
       _log.info('Sending to ${editor.name} gave ${result.name}; taken back');
@@ -462,6 +583,74 @@ class EditSessionService {
       _log.warning('Sending to ${editor.name} failed: ${e.runtimeType}');
       await rollBack();
       rethrow;
+    }
+  }
+
+  /// CapCut's share when the clips hold videos and photos together (D-206,
+  /// D-207): CapCut drops the photos from one mixed share (Spike 3, D-202),
+  /// so it gets the videos of [clips] alone, in shooting order, and
+  /// [_send] copies the photos. Only [_send] calls it, and only with both
+  /// kinds.
+  @protected
+  Future<SendResult> sendMixedToCapCut(List<ClipRef> clips) =>
+      _editors.sendTo(EditorApp.capcut.packageName, [
+        for (final c in clips)
+          if (!c.isPhoto) c,
+      ]);
+
+  /// After [videos] videos of reel [reelId] went to [editor] by the share,
+  /// copies [photoIds] (live photos of the reel, in shooting order) into the
+  /// session's folder: the D-129 add-later path, so the user adds them from
+  /// that album and Done editing deletes them (D-207).
+  ///
+  /// It runs inside [_send]'s step of the serial queue, so it calls the
+  /// unqueued [_plan] and [_start]: `planCopy` and `startCopy` would wait
+  /// for that very step and never run (F15). It never throws: the videos
+  /// are in the editor by now, so nothing is taken back. A copy that cannot
+  /// start (no room, [CopyBusy], an error) is `notCopied`, leaving the
+  /// session, the sent videos and no plan; a root that takes no photo
+  /// (R13-15) is `leftOut`; photos that all have their copy already are
+  /// `asCopies` with no job.
+  Future<SendOutcome> _photosAsCopies(
+    int reelId,
+    EditorApp editor,
+    int videos,
+    List<int> photoIds,
+  ) async {
+    final count = photoIds.length;
+    SendOutcome photosAre(
+      PhotoCopies how, {
+      String? jobId,
+      CopyRoot? root,
+      int? photos,
+    }) => SendOutcome(
+      SendResult.sent,
+      videos,
+      photoCopies: how,
+      photoCopyCount: photos ?? count,
+      photoCopyJobId: jobId,
+      photoCopyRoot: root,
+    );
+    try {
+      final plan = await _plan(reelId, editor, photoIds);
+      if (plan.leftOutPhotos > 0) {
+        _log.info('Reel $reelId: ${plan.leftOutPhotos} photos left out');
+        return photosAre(PhotoCopies.leftOut, photos: plan.leftOutPhotos);
+      }
+      if (plan.clipIds.isEmpty) {
+        return photosAre(PhotoCopies.asCopies, root: plan.root);
+      }
+      if (!plan.space.enough) {
+        _log.info('Reel $reelId: no room for $count photo copies');
+        return photosAre(PhotoCopies.notCopied);
+      }
+      final jobId = await _start(plan);
+      return photosAre(PhotoCopies.asCopies, jobId: jobId, root: plan.root);
+    } on Object catch (e) {
+      _log.warning(
+        'Copying $count photos of reel $reelId failed: ${e.runtimeType}',
+      );
+      return photosAre(PhotoCopies.notCopied);
     }
   }
 
@@ -495,51 +684,60 @@ class EditSessionService {
   /// no session the copy starts one (VN only): CapCut or Edits with no
   /// session, or a session of another editor, throw [StateError].
   Future<CopyPlan> planCopy(int reelId, EditorApp editor, List<int> clipIds) =>
-      _serial(() async {
-        final session = await _sessions.sessionOf(reelId);
-        if (session != null && session.editor != editor) {
-          throw StateError(
-            'Reel $reelId is being edited in ${session.editor.name}',
-          );
-        }
-        if (session == null && editor.takesShares) {
-          throw StateError(
-            '${editor.name} starts with a share, not with copies',
-          );
-        }
-        final name = await _reelName(reelId);
-        if (session != null) {
-          try {
-            await _verify(reelId);
-          } on Object catch (e) {
-            _log.warning(
-              'Checking the copies of reel $reelId failed: ${e.runtimeType}',
-            );
-          }
-        }
-        final withCopy = await _copiedClipIds(reelId);
-        final clips = [
-          for (final c in await _live(clipIds, reelId: reelId))
-            if (!withCopy.contains(c.id)) c,
-        ];
-        final need = clips.fold(0, (sum, c) => sum + c.fingerprint.sizeBytes);
-        final free = await _editors.freeBytes();
-        final folder = session?.folderName ?? await _newFolderName(name);
-        _log.info(
-          'Planned ${clips.length} copies for reel $reelId '
-          '(${editor.name}), $need bytes, $free free',
+      _serial(() => _plan(reelId, editor, clipIds));
+
+  Future<CopyPlan> _plan(
+    int reelId,
+    EditorApp editor,
+    List<int> clipIds,
+  ) async {
+    final session = await _sessions.sessionOf(reelId);
+    if (session != null && session.editor != editor) {
+      throw StateError(
+        'Reel $reelId is being edited in ${session.editor.name}',
+      );
+    }
+    if (session == null && editor.takesShares) {
+      throw StateError('${editor.name} starts with a share, not with copies');
+    }
+    final name = await _reelName(reelId);
+    if (session != null) {
+      try {
+        await _verify(reelId);
+      } on Object catch (e) {
+        _log.warning(
+          'Checking the copies of reel $reelId failed: ${e.runtimeType}',
         );
-        return CopyPlan(
-          reelId: reelId,
-          editor: editor,
-          clipIds: [for (final c in clips) c.id],
-          needBytes: need,
-          freeBytes: free,
-          space: spaceCheck(needBytes: need, freeBytes: free),
-          folderName: folder,
-          startsSession: session == null,
-        );
-      });
+      }
+    }
+    final root = session?.root ?? newCopyRoot;
+    final withCopy = await _copiedClipIds(reelId);
+    final live = await _live(clipIds, reelId: reelId);
+    final clips = _copyable(live, root, except: withCopy);
+    final leftOut = root.acceptsPhotos
+        ? 0
+        : live.where((c) => c.isPhoto && !withCopy.contains(c.id)).length;
+    final need = clips.fold(0, (sum, c) => sum + c.fingerprint.sizeBytes);
+    final free = await _editors.freeBytes();
+    final folder = session?.folderName ?? await _newFolderName(name);
+    _log.info(
+      'Planned ${clips.length} copies for reel $reelId '
+      '(${editor.name}), $need bytes, $free free',
+    );
+    return CopyPlan(
+      reelId: reelId,
+      editor: editor,
+      clipIds: [for (final c in clips) c.id],
+      needBytes: need,
+      freeBytes: free,
+      space: spaceCheck(needBytes: need, freeBytes: free),
+      folderName: folder,
+      startsSession: session == null,
+      root: root,
+      photoCount: clips.where((c) => c.isPhoto).length,
+      leftOutPhotos: leftOut,
+    );
+  }
 
   /// Starts copying [plan]'s clips and returns the job id
   /// (`<reelId>-<UTC ms>`).
@@ -583,10 +781,13 @@ class EditSessionService {
     final withCopy = {
       for (final c in state?.copies ?? const <EditCopy>[]) c.clipId,
     };
-    final clips = [
-      for (final c in await _live(plan.clipIds, reelId: reelId))
-        if (!withCopy.contains(c.id)) c,
-    ];
+    // The session's root, never the plan's: the session is the truth.
+    final root = session?.root ?? newCopyRoot;
+    final clips = _copyable(
+      await _live(plan.clipIds, reelId: reelId),
+      root,
+      except: withCopy,
+    );
     if (clips.isEmpty) {
       throw StateError('Nothing left to copy for reel $reelId');
     }
@@ -598,6 +799,7 @@ class EditSessionService {
           reelId,
           plan.editor,
           safeFolderName(await _reelName(reelId)),
+          root: newCopyRoot,
           alsoTaken: await _editors.copyFolderNames(),
         );
         started = true;
@@ -607,7 +809,8 @@ class EditSessionService {
       final taken = {
         for (final c in state?.copies ?? const <EditCopy>[]) c.fileName,
         for (final f in await _editors.filesInCopyFolders())
-          if (f.folderName.toLowerCase() == inFolder) f.fileName,
+          if (f.root == root && f.folderName.toLowerCase() == inFolder)
+            f.fileName,
       };
       final times = await _times.localTimes(clips);
       final names = copyFileNames([
@@ -616,6 +819,7 @@ class EditSessionService {
             clipId: c.id,
             localShotAt: times[c.id]!.wallClock,
             extension: copyExtension(c.fingerprint.displayName, c.mimeType),
+            photo: c.isPhoto,
           ),
       ], taken);
       final jobId = '$reelId-${_clock.now().millisecondsSinceEpoch}';
@@ -635,6 +839,7 @@ class EditSessionService {
           folderName: folder,
           startedSession: started,
           items: items,
+          root: root,
         ),
       );
       savedJob = jobId;
@@ -643,6 +848,7 @@ class EditSessionService {
           jobId: jobId,
           reelId: reelId,
           folderName: folder,
+          root: root,
           items: [
             for (final (i, c) in clips.indexed)
               CopyItem(
@@ -712,7 +918,7 @@ class EditSessionService {
     var done = <int>{};
     if (copies.isNotEmpty) {
       final report = await _editors.deleteCopies([
-        for (final c in copies) _ref(c, plan.folderName),
+        for (final c in copies) _ref(c, plan.root, plan.folderName),
       ]);
       done = {...report.deleted, ...report.gone};
       _forgotten.addAll(done);
@@ -789,6 +995,7 @@ class EditSessionService {
         jobId: jobId,
         reelId: plan.reelId,
         folderName: plan.folderName,
+        root: plan.root,
         items: items,
       ),
     );
@@ -818,15 +1025,20 @@ class EditSessionService {
       final gone = {for (final c in job.copied) c.copyMediaStoreId};
       _forgotten.addAll(gone);
       await _sessions.removeCopies(plan.reelId, gone);
-      await _keep(plan.reelId, plan.folderName, job.undeleted);
+      await _keep(plan.reelId, plan.root, plan.folderName, job.undeleted);
       return;
     }
-    await _keep(plan.reelId, plan.folderName, job.copied);
+    await _keep(plan.reelId, plan.root, plan.folderName, job.copied);
   }
 
-  /// Records [files] of reel [reelId], or deletes the ones that must not
-  /// stay (see [applyJob]).
-  Future<void> _keep(int reelId, String folder, List<CopiedFile> files) async {
+  /// Records [files] of reel [reelId] (in [folder] under [root]), or deletes
+  /// the ones that must not stay (see [applyJob]).
+  Future<void> _keep(
+    int reelId,
+    CopyRoot root,
+    String folder,
+    List<CopiedFile> files,
+  ) async {
     final fresh = [
       for (final f in files)
         if (!_forgotten.contains(f.copyMediaStoreId)) f,
@@ -852,9 +1064,9 @@ class EditSessionService {
     final keep = [
       for (final f in todo)
         if (inReel.contains(f.clipId)) f,
-      if (state != null) ...await _deleteStray(folder, stray),
+      if (state != null) ...await _deleteStray(root, folder, stray),
     ];
-    if (state == null) await _deleteStray(folder, stray);
+    if (state == null) await _deleteStray(root, folder, stray);
     var added = 0;
     for (final f in keep) {
       try {
@@ -881,8 +1093,10 @@ class EditSessionService {
     _log.info('Reel $reelId: recorded $added copies, ${stray.length} not kept');
   }
 
-  /// Deletes [files] through the guard; returns the ones still there.
+  /// Deletes [files] (in [folder] under [root]) through the guard; returns
+  /// the ones still there.
   Future<List<CopiedFile>> _deleteStray(
+    CopyRoot root,
     String folder,
     List<CopiedFile> files,
   ) async {
@@ -895,6 +1109,7 @@ class EditSessionService {
             mediaStoreId: f.copyMediaStoreId,
             folderName: folder,
             fileName: f.fileName,
+            root: root,
           ),
       ]);
     } on Object catch (e) {
@@ -955,7 +1170,7 @@ class EditSessionService {
     ];
     if (stray.isEmpty) return;
     final left = {
-      for (final f in await _deleteStray(plan.folderName, stray))
+      for (final f in await _deleteStray(plan.root, plan.folderName, stray))
         f.copyMediaStoreId,
     };
     await _sessions.removeCopies(plan.reelId, [
@@ -990,7 +1205,7 @@ class EditSessionService {
     }
     final (_, freed, refused) = await _deleteCopies(
       reelId,
-      state.session.folderName,
+      state.session,
       state.copies,
       dropRefused: true,
     );
@@ -1050,14 +1265,15 @@ class EditSessionService {
     }
   }
 
-  /// Deletes [copies] of reel [reelId] through the guard and removes the
-  /// rows of the ones deleted or gone; returns how many, the bytes freed and
-  /// how many the guard refused and [dropRefused] let go (their rows are
-  /// removed too, the files stay). Throws [CopiesNotDeleted] when any is
-  /// left; then a refused row stays as well.
+  /// Deletes [copies] of reel [reelId] (in [session]'s folder, under its
+  /// root) through the guard and removes the rows of the ones deleted or
+  /// gone; returns how many, the bytes freed and how many the guard refused
+  /// and [dropRefused] let go (their rows are removed too, the files stay).
+  /// Throws [CopiesNotDeleted] when any is left; then a refused row stays as
+  /// well.
   Future<(int, int, int)> _deleteCopies(
     int reelId,
-    String folder,
+    EditSession session,
     List<EditCopy> copies, {
     bool dropRefused = false,
   }) async {
@@ -1065,7 +1281,7 @@ class EditSessionService {
     final DeleteReport report;
     try {
       report = await _editors.deleteCopies([
-        for (final c in copies) _ref(c, folder),
+        for (final c in copies) _ref(c, session.root, session.folderName),
       ]);
     } on Object catch (e) {
       _log.warning(
@@ -1112,9 +1328,9 @@ class EditSessionService {
   Future<void> _verify(int reelId) async {
     final state = await _sessions.editState(reelId);
     if (state == null || state.copies.isEmpty) return;
-    final folder = state.session.folderName;
+    final session = state.session;
     final existing = await _editors.existingCopies([
-      for (final c in state.copies) _ref(c, folder),
+      for (final c in state.copies) _ref(c, session.root, session.folderName),
     ]);
     final gone = {
       for (final c in state.copies)
@@ -1140,7 +1356,7 @@ class EditSessionService {
         ];
         final (count, _, _) = await _deleteCopies(
           reelId,
-          state.session.folderName,
+          state.session,
           copies,
           dropRefused: true,
         );
@@ -1163,20 +1379,19 @@ class EditSessionService {
     }
     final state = await _sessions.editState(reelId);
     if (state == null) return;
-    await _deleteCopies(
-      reelId,
-      state.session.folderName,
-      state.copies,
-      dropRefused: true,
-    );
+    await _deleteCopies(reelId, state.session, state.copies, dropRefused: true);
     await _sessions.endSession(reelId);
     _log.info('Reel $reelId: session ended before its delete');
   });
 
-  /// Every session, and the files in the copy folders that no session
-  /// records, grouped by folder (by name). The folder of a running job or a
-  /// saved plan is never listed (its copies may not be recorded yet). When
-  /// the folders cannot be read: the sessions, no orphans (logged).
+  /// Every session, and the files in the copy folders of both roots that no
+  /// session records, grouped by folder (by root and name), sorted by name
+  /// (ignoring case), Movies before Pictures (D-204). The folder of a saved
+  /// plan, under its root, is never listed (its copies may not be recorded
+  /// yet); nor is the engine's job's folder: under the plan's root when the
+  /// plan is that job's, else under either root (the engine's job does not
+  /// say its root). When the folders cannot be read:
+  /// the sessions, no orphans (logged).
   Future<StorageOverview> storage() => _serial(() async {
     final summaries = await _sessions.summaries();
     final List<CopyFolderFile> files;
@@ -1190,35 +1405,49 @@ class EditSessionService {
       for (final s in summaries)
         for (final c in await _sessions.copiesOf(s.reelId)) c.copyMediaStoreId,
     };
-    final busy = <String>{};
+    final busy = <(CopyRoot, String)>{};
     final plan = await _phone.copyJobPlan();
-    if (plan != null) busy.add(plan.folderName.toLowerCase());
+    if (plan != null) busy.add((plan.root, plan.folderName.toLowerCase()));
     try {
       final current = await _copy.current();
-      if (current != null) busy.add(current.folderName.toLowerCase());
+      if (current != null) {
+        // The engine's job says no root: the plan's when it is that job's,
+        // else the folder name under either root.
+        final roots = plan != null && plan.jobId == current.jobId
+            ? [plan.root]
+            : CopyRoot.values;
+        for (final root in roots) {
+          busy.add((root, current.folderName.toLowerCase()));
+        }
+      }
     } on Object catch (e) {
       _log.warning('Reading the copy job failed: ${e.runtimeType}');
     }
-    final byFolder = <String, List<CopyFolderFile>>{};
+    final byFolder = <(CopyRoot, String), List<CopyFolderFile>>{};
     for (final f in files) {
       if (recorded.contains(f.mediaStoreId)) continue;
-      if (busy.contains(f.folderName.toLowerCase())) continue;
-      byFolder.putIfAbsent(f.folderName, () => []).add(f);
+      if (busy.contains((f.root, f.folderName.toLowerCase()))) continue;
+      byFolder.putIfAbsent((f.root, f.folderName), () => []).add(f);
     }
-    final names = byFolder.keys.toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final folders = byFolder.keys.toList()
+      ..sort((a, b) {
+        final byName = a.$2.toLowerCase().compareTo(b.$2.toLowerCase());
+        return byName != 0 ? byName : a.$1.index.compareTo(b.$1.index);
+      });
     final orphans = [
-      for (final name in names)
+      for (final key in folders)
         OrphanFolder(
-          folderName: name,
-          fileCount: byFolder[name]!.length,
-          bytes: byFolder[name]!.fold(0, (sum, f) => sum + f.sizeBytes),
+          folderName: key.$2,
+          root: key.$1,
+          fileCount: byFolder[key]!.length,
+          bytes: byFolder[key]!.fold(0, (sum, f) => sum + f.sizeBytes),
           files: [
-            for (final f in byFolder[name]!)
+            for (final f in byFolder[key]!)
               CopyFileRef(
                 mediaStoreId: f.mediaStoreId,
                 folderName: f.folderName,
                 fileName: f.fileName,
+                root: f.root,
               ),
           ],
         ),
@@ -1230,8 +1459,9 @@ class EditSessionService {
     return StorageOverview(sessions: summaries, orphans: orphans);
   });
 
-  /// Asks Android to delete [folder]'s files (its consent dialog, R7). The
-  /// answer says whether the user allowed it and, apart from that, the bytes
+  /// Asks Android to delete [folder]'s files (its consent dialog, R7), each
+  /// under the folder's root (D-204). The answer says whether the user
+  /// allowed it and, apart from that, the bytes
   /// freed, so an allowed delete of files that report no size is still
   /// allowed (D-130).
   Future<OrphanDeleteResult> deleteOrphans(OrphanFolder folder) async {
@@ -1302,9 +1532,9 @@ class EditSessionService {
   }
 
   Future<CopyJob?> _recover(CopyJobPlan plan) async {
-    final swept = await _copy.deletePendingIn(plan.folderName);
+    final swept = await _copy.deletePendingIn(plan.root, plan.folderName);
     final rows = {
-      for (final r in await _copy.ownRowsIn(plan.folderName))
+      for (final r in await _copy.ownRowsIn(plan.root, plan.folderName))
         if (!r.pending) r.fileName: r,
     };
     final at = _clock.storedNow();
@@ -1320,7 +1550,7 @@ class EditSessionService {
           ),
     ];
     if (await _sessions.sessionOf(plan.reelId) == null) {
-      final left = await _deleteStray(plan.folderName, found);
+      final left = await _deleteStray(plan.root, plan.folderName, found);
       await _phone.removeCopyJobPlan(plan.jobId);
       _log.warning(
         'Copy job ${plan.jobId} had no session: ${found.length - left.length} '
@@ -1328,7 +1558,7 @@ class EditSessionService {
       );
       return null;
     }
-    await _keep(plan.reelId, plan.folderName, found);
+    await _keep(plan.reelId, plan.root, plan.folderName, found);
     final recorded = await _recordedJob(plan, CopyState.interrupted);
     // Every item has its copy: the job did finish, only the finish never
     // reached Dart (M-4). It is shown as finished, so the normal finish runs.
@@ -1390,6 +1620,13 @@ class EditSessionService {
     return true;
   }
 
+  /// How many of [clipIds] name a photo: the copy-added snack counts the
+  /// photos a job copied (D-205). An id that names no clip counts for none.
+  Future<int> photoCountOf(Iterable<int> clipIds) async => [
+    for (final c in await _clips.clipsByIds(clipIds))
+      if (c.isPhoto) c,
+  ].length;
+
   /// The saved plan's editor and whether it started its session, while job
   /// [jobId]'s plan is saved (also after a restart); null otherwise.
   Future<({EditorApp editor, bool startedSession})?> jobContext(
@@ -1411,6 +1648,18 @@ class EditSessionService {
     return inShootingOrder(clips);
   }
 
+  /// [clips] without [except] (the clips with a copy), and without the
+  /// photos when [root] takes none (`CopyRoot.acceptsPhotos`, R13-15): a
+  /// session made before Phase 13 copies its videos only.
+  static List<Clip> _copyable(
+    List<Clip> clips,
+    CopyRoot root, {
+    required Set<int> except,
+  }) => [
+    for (final c in clips)
+      if (!except.contains(c.id) && (root.acceptsPhotos || !c.isPhoto)) c,
+  ];
+
   Future<Set<int>> _copiedClipIds(int reelId) async => {
     for (final c in await _sessions.copiesOf(reelId)) c.clipId,
   };
@@ -1428,11 +1677,13 @@ class EditSessionService {
         ...await _editors.copyFolderNames(),
       });
 
-  static CopyFileRef _ref(EditCopy c, String folder) => CopyFileRef(
-    mediaStoreId: c.copyMediaStoreId,
-    folderName: folder,
-    fileName: c.fileName,
-  );
+  static CopyFileRef _ref(EditCopy c, CopyRoot root, String folder) =>
+      CopyFileRef(
+        mediaStoreId: c.copyMediaStoreId,
+        folderName: folder,
+        fileName: c.fileName,
+        root: root,
+      );
 
   static CopiedFile _file(EditCopy c) => CopiedFile(
     clipId: c.clipId,

@@ -18,12 +18,14 @@ import android.provider.MediaStore.MediaColumns
 import org.robolectric.Robolectric
 
 /**
- * Android's video table, small, in a real SQLite database, for the copy
+ * Android's media table, small, in a real SQLite database, for the copy
  * folder tests. Queries and deletes run through a strict query builder set up
  * as MediaProvider sets one up for other apps (strict, strict columns, strict
  * grammar), so SQL Android would refuse fails here too. Like the real
  * provider it leaves out pending and trashed rows unless the call asks for
- * them, and answers only for the volume in the URI.
+ * them, and answers only for the volume and the collection in the URI
+ * (`video` or `images`): one table, so an id is never in both collections,
+ * as on the phone.
  *
  * It records every query and delete (with whether it ran on the main
  * thread), and answers `MediaStore.createDeleteRequest` (the provider's
@@ -52,7 +54,7 @@ class CopyFolderProvider : ContentProvider() {
         queryFailure?.let { throw it }
         if (noCursor) return null
         val args = queryArgs ?: Bundle()
-        val qb = builder(uri.pathSegments.first(), args)
+        val qb = builder(uri, args)
         return qb.query(
             db,
             projection?.let { arrayOf(*it) },
@@ -73,7 +75,7 @@ class CopyFolderProvider : ContentProvider() {
         beforeDelete?.invoke(id)
         deleteFailure[id]?.let { throw it }
         val args = extras ?: Bundle()
-        val qb = builder(uri.pathSegments.first(), args)
+        val qb = builder(uri, args)
         qb.appendWhere(" AND ${MediaColumns._ID} = $id")
         return qb.delete(
             db,
@@ -124,7 +126,7 @@ class CopyFolderProvider : ContentProvider() {
     private fun onMain() = Looper.getMainLooper().isCurrentThread
 
     private fun builder(
-        volume: String,
+        uri: Uri,
         args: Bundle,
     ) = SQLiteQueryBuilder().apply {
         tables = TABLE
@@ -133,7 +135,9 @@ class CopyFolderProvider : ContentProvider() {
         isStrictGrammar = true
         projectionMap = COLUMNS.associateWith { it }
         appendWhere("volume = ")
-        appendWhereEscapeString(volume)
+        appendWhereEscapeString(uri.pathSegments[0])
+        appendWhere(" AND collection = ")
+        appendWhereEscapeString(uri.pathSegments[1])
         when (args.getInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)) {
             MediaStore.MATCH_EXCLUDE -> appendWhere(" AND ${MediaColumns.IS_PENDING} = 0")
             MediaStore.MATCH_ONLY -> appendWhere(" AND ${MediaColumns.IS_PENDING} = 1")
@@ -152,7 +156,11 @@ class CopyFolderProvider : ContentProvider() {
     )
 
     companion object {
-        private const val TABLE = "video"
+        private const val TABLE = "files"
+
+        /** The collection names in a media URI (`content://media/<volume>/<collection>/media`). */
+        const val VIDEO = "video"
+        const val IMAGES = "images"
         private val COLUMNS =
             listOf(
                 MediaColumns._ID,
@@ -163,6 +171,7 @@ class CopyFolderProvider : ContentProvider() {
                 MediaColumns.IS_PENDING,
                 MediaColumns.IS_TRASHED,
                 "volume",
+                "collection",
             )
 
         private lateinit var db: SQLiteDatabase
@@ -185,7 +194,7 @@ class CopyFolderProvider : ContentProvider() {
             db.execSQL(
                 "CREATE TABLE $TABLE (${MediaColumns._ID} INTEGER PRIMARY KEY, ${MediaColumns.RELATIVE_PATH} TEXT, " +
                     "${MediaColumns.DISPLAY_NAME} TEXT, ${MediaColumns.OWNER_PACKAGE_NAME} TEXT, ${MediaColumns.SIZE} INTEGER, " +
-                    "${MediaColumns.IS_PENDING} INTEGER, ${MediaColumns.IS_TRASHED} INTEGER, volume TEXT)",
+                    "${MediaColumns.IS_PENDING} INTEGER, ${MediaColumns.IS_TRASHED} INTEGER, volume TEXT, collection TEXT)",
             )
             queries.clear()
             deletes.clear()
@@ -198,7 +207,10 @@ class CopyFolderProvider : ContentProvider() {
             Robolectric.setupContentProvider(CopyFolderProvider::class.java, MediaStore.AUTHORITY)
         }
 
-        /** Adds one row; the defaults make a finished copy of [owner] on the primary volume. */
+        /**
+         * Adds one row; the defaults make a finished video copy of [owner] on
+         * the primary volume. [collection] is `video` or `images`.
+         */
         fun add(
             id: Long,
             path: String?,
@@ -208,10 +220,11 @@ class CopyFolderProvider : ContentProvider() {
             pending: Boolean = false,
             trashed: Boolean = false,
             volume: String = MediaStore.VOLUME_EXTERNAL_PRIMARY,
+            collection: String = VIDEO,
         ) {
             db.execSQL(
-                "INSERT INTO $TABLE VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                arrayOf<Any?>(id, path, name, owner, size, if (pending) 1 else 0, if (trashed) 1 else 0, volume),
+                "INSERT INTO $TABLE VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(id, path, name, owner, size, if (pending) 1 else 0, if (trashed) 1 else 0, volume, collection),
             )
         }
 

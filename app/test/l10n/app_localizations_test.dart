@@ -310,6 +310,20 @@ void main() {
       l10n.editorSentSnack(5, 'Instagram Edits'),
       'Sent 5 clips to Instagram Edits',
     );
+    // CapCut's photos as copies (D-207).
+    expect(
+      l10n.editorSentPhotosAsCopies(
+        '8 clips',
+        'CapCut',
+        '2 photos',
+        'Pictures',
+      ),
+      'Sent 8 clips to CapCut. Add the 2 photos from Pictures › TakeTray',
+    );
+    expect(
+      l10n.editorPhotosNotCopied,
+      "Couldn't copy the photos. Add them from the reel later.",
+    );
     expect(l10n.editorOpenFailed('CapCut'), "Couldn't open CapCut. Try again.");
     expect(l10n.editorMissingTitle('CapCut'), "CapCut isn't installed");
     expect(

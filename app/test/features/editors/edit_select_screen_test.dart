@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/editors/views/edit_select_screen.dart';
@@ -237,6 +238,44 @@ void main() {
       expect(tester.widget<TtButton>(selectAllButton()).label, 'Clear');
     });
 
+    testApp('add mode: a photo tile has the photo symbol and its label '
+        '(D-200)', (tester) async {
+      final (goa, ids) = await editing(tester);
+      final [photo] = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(30, shot: DateTime.utc(2026, 10, 28, 9, 41)),
+        ]),
+      );
+
+      await open(tester, goa.id);
+
+      final byId = {
+        for (final t in tiles(tester)) (t.key! as ValueKey<int>).value: t,
+      };
+      final tile = byId[photo]!;
+      expect(tile.photo, isTrue);
+      expect(tile.durationText, isNull);
+      expect(
+        tile.semanticLabel.replaceAll(RegExp('[\u202f\u00a0]'), ' '),
+        'Clip, 9:41 AM, Photo',
+      );
+      // A new photo starts ticked, which hides the symbol like a length;
+      // un-ticked it shows.
+      final symbol = find.descendant(
+        of: find.byKey(ValueKey<int>(photo)),
+        matching: find.byIcon(Symbols.image_rounded),
+      );
+      expect(tile.selected, isTrue);
+      expect(symbol, findsNothing);
+      await tester.tap(find.byKey(ValueKey<int>(photo)));
+      await tester.pumpAndSettle();
+      expect(symbol, findsOneWidget);
+      // The videos keep their length.
+      expect(byId[ids[2]]!.photo, isFalse);
+      expect(byId[ids[2]]!.durationText, isNotNull);
+    });
+
     testApp('a reel with no session goes back to its page', (tester) async {
       final (goa, _) = await threeClips(tester);
 
@@ -266,8 +305,9 @@ void main() {
     /// (and sent), the second sent only, the third fresh.
     Future<(Reel, List<int>)> editing(
       WidgetTester tester,
-      EditorApp editor,
-    ) async {
+      EditorApp editor, {
+      CopyRoot root = CopyRoot.movies,
+    }) async {
       final (goa, ids) = await threeClips(tester);
       await real(
         tester,
@@ -277,6 +317,7 @@ void main() {
           editor,
           copied: [ids[0]],
           sent: [ids[0], ids[1]],
+          root: root,
         ),
       );
       return (goa, ids);
@@ -314,6 +355,21 @@ void main() {
           '300 MB · into Movies/TakeTray/Goa',
         );
         expect(continueButton(tester).label, 'Copy');
+      });
+    }
+
+    // The add bar names Pictures/TakeTray/Goa for a new edit and
+    // Movies/TakeTray/Goa for an old one (the session's root, D-204). One
+    // session per test: a write while the screen is open would wait (D-127).
+    for (final root in [CopyRoot.pictures, CopyRoot.movies]) {
+      testApp('the add bar of a session in ${root.dir} names '
+          '${root.dir}/TakeTray/Goa', (tester) async {
+        final (goa, _) = await editing(tester, EditorApp.capcut, root: root);
+        await open(tester, goa.id);
+        expect(
+          bar(tester).subtitle.replaceAll('\u00a0', ' '),
+          '300 MB · into ${root.dir}/TakeTray/Goa',
+        );
       });
     }
 
@@ -620,6 +676,35 @@ void main() {
             (d.title.replaceAll(RegExp('[\u202f\u00a0]'), ' '), d.trailing),
         ],
         [('Day 1 · Sun, Oct 25', '2 clips'), ('Day 4 · Wed, Oct 28', '1 clip')],
+      );
+    });
+
+    testApp('a day with photos counts "{v} clips · {p} photos", photos only '
+        '"{p} photos" (R13-1)', (tester) async {
+      final (goa, _) = await editing(tester);
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(30, shot: DateTime.utc(2026, 10, 25, 11)),
+          reelPhoto(31, shot: DateTime.utc(2026, 10, 27, 9)),
+          reelPhoto(32, shot: DateTime.utc(2026, 10, 27, 10)),
+        ]),
+      );
+
+      await open(tester, goa.id);
+
+      expect(
+        [
+          for (final d in tester.widgetList<TtDayHeader>(
+            find.byType(TtDayHeader),
+          ))
+            (d.title.replaceAll(RegExp('[\u202f\u00a0]'), ' '), d.trailing),
+        ],
+        [
+          ('Day 1 · Sun, Oct 25', '2 clips · 1 photo'),
+          ('Day 3 · Tue, Oct 27', '2 photos'),
+          ('Day 4 · Wed, Oct 28', '1 clip'),
+        ],
       );
     });
 

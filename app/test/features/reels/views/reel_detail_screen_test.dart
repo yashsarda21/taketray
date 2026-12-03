@@ -1128,6 +1128,140 @@ void main() {
     });
   });
 
+  group('Add photos (Phase 13, D-199)', () {
+    Finder iconButton(String label) => find.byWidgetPredicate(
+      (w) => w is TtIconButton && w.semanticLabel == label,
+    );
+
+    final addPhotos = iconButton('Add photos');
+
+    /// A photo the picker hands over, [n] being unique to it.
+    PickedVideo photo(int n) => PickedVideo(
+      uri: 'content://media/picker/0/x/media/photo-$n',
+      sizeBytes: 3000 + n,
+      displayName: 'IMG-$n.jpg',
+      persisted: true,
+      dateTakenMs: DateTime.utc(2026, 10, 28, 9, n).millisecondsSinceEpoch,
+      width: 4000,
+      height: 3000,
+      mimeType: 'image/jpeg',
+    );
+
+    testApp('Add photos sits after Add videos, read "Add photos", 48 dp', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final goa = await newReel(tester, 'Goa');
+      await open(tester, goa.id);
+
+      expect(addPhotos, findsOneWidget);
+      final button = tester.widget<TtIconButton>(addPhotos);
+      expect(button.icon, Symbols.add_photo_alternate_rounded);
+      expect(button.style, TtIconButtonStyle.circle);
+      final videos = tester.getCenter(iconButton('Add videos'));
+      final photos = tester.getCenter(addPhotos);
+      final more = tester.getCenter(iconButton('More options'));
+      expect(videos.dy, photos.dy);
+      expect(videos.dx, lessThan(photos.dx));
+      expect(photos.dx, lessThan(more.dx));
+      final size = tester.getSize(addPhotos);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+      expect(find.bySemanticsLabel('Add photos'), findsOneWidget);
+      // R13-11: the top bar is the one way in, never the empty state, and
+      // the button has no words on screen.
+      expect(find.byType(TtEmptyState), findsOneWidget);
+      expect(find.text('Add photos'), findsNothing);
+      semantics.dispose();
+    });
+
+    testApp('Add photos opens one picker however fast the taps', (
+      tester,
+    ) async {
+      final goa = await newReel(tester, 'Goa');
+      await open(tester, goa.id);
+      h.bridge.pickedPhotos = [photo(1)];
+      final gate = h.bridge.gate('pickPhotos');
+
+      await tester.tap(addPhotos);
+      await tester.tap(addPhotos);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(addPhotos);
+      await tester.pump();
+      gate.complete();
+      await settleApp(tester);
+
+      expect(h.bridge.pickPhotosCalls, 1);
+      expect(h.bridge.calls, isNot(contains('pickVideos')));
+      expect(find.text('1 photo added to Goa'), findsOneWidget);
+      final inReel = await real(
+        tester,
+        () => clips.watchReelClips(goa.id).first,
+      );
+      expect([for (final c in inReel) c.clip.pickerUri], [photo(1).uri]);
+      expect(inReel.single.clip.isPhoto, isTrue);
+
+      // Once that pick is over, the next tap opens the picker again.
+      h.bridge.pickedPhotos = [];
+      await tester.tap(addPhotos);
+      await settleApp(tester);
+      expect(h.bridge.pickPhotosCalls, 2);
+    });
+
+    testApp('no Add photos while choosing, or before the reel is read', (
+      tester,
+    ) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(tester, () => putInReel(h, goa.id, [reelVideo(1)]));
+
+      await open(tester, goa.id, settle: false);
+      expect(find.byType(TtReelHeader<ReelStatus>), findsNothing);
+      expect(addPhotos, findsNothing);
+      expect(iconButton('Add videos'), findsNothing);
+
+      await settleApp(tester);
+      expect(addPhotos, findsOneWidget);
+
+      await tester.longPress(find.byType(TtClipTile).first);
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(addPhotos, findsNothing);
+      expect(iconButton('Add videos'), findsNothing);
+    });
+
+    testApp('2x text at 360: the top bar has Back, Add videos, Add photos and '
+        '⋮, no overflow', (tester) async {
+      final goa = await newReel(tester, 'Summer road trip with family');
+      await open(tester, goa.id, textScale: 2);
+
+      expect(tester.takeException(), isNull);
+      final order = [
+        for (final label in [
+          'Back',
+          'Add videos',
+          'Add photos',
+          'More options',
+        ])
+          tester.getRect(iconButton(label)),
+      ];
+      for (final rect in order) {
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(360));
+        expect(rect.width, greaterThanOrEqualTo(48));
+        expect(rect.height, greaterThanOrEqualTo(48));
+      }
+      for (var i = 1; i < order.length; i++) {
+        expect(
+          order[i].left,
+          greaterThanOrEqualTo(order[i - 1].right),
+          reason: 'button $i overlaps the one before it',
+        );
+      }
+      await expectTtAccessible(tester);
+    });
+  });
+
   group('2x text at 360 dp', () {
     for (final brightness in Brightness.values) {
       testApp('2x text at 360 dp, ${brightness.name}', (tester) async {
@@ -1469,6 +1603,210 @@ void main() {
       await open(tester, goa.id, textScale: 2, brightness: Brightness.dark);
 
       expect(fab(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await expectTtAccessible(tester);
+    });
+  });
+
+  group('photos (Phase 13, D-200)', () {
+    TtReelHeader<ReelStatus> header(WidgetTester tester) =>
+        tester.widget<TtReelHeader<ReelStatus>>(
+          find.byType(TtReelHeader<ReelStatus>),
+        );
+
+    String sheetTitle(WidgetTester tester) =>
+        tester.widget<TtSheet>(find.byType(TtSheet)).title!;
+
+    /// [n] videos whose lengths add up to [totalMs].
+    List<MediaVideo> videos(int n, {int totalMs = 130000, int from = 1}) => [
+      for (var i = 0; i < n; i++) reelVideo(from + i, durationMs: totalMs ~/ n),
+    ];
+
+    testApp('a photo tile: the photo symbol, no length, read "Clip, 9:41 AM, '
+        'Photo"', (tester) async {
+      final goa = await newReel(tester, 'Goa');
+      final london = await newReel(tester, 'London');
+      await real(tester, () => putInReel(h, goa.id, [reelVideo(1)]));
+      final [photo, wide] = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(41),
+          reelPhoto(42, horizontal: true),
+        ]),
+      );
+      // The wide one is in two reels too.
+      await real(tester, () => clips.addClipsToReel(london.id, [wide]));
+
+      await open(tester, goa.id);
+
+      final byKey = {
+        for (final t in tiles(tester)) (t.key! as ValueKey<int>).value: t,
+      };
+      final tile = byKey[photo]!;
+      expect(tile.photo, isTrue);
+      expect(tile.durationText, isNull);
+      expect(tile.horizontal, isFalse);
+      expect(
+        tile.semanticLabel.replaceAll(_spaces, ' '),
+        'Clip, 9:41 AM, Photo',
+      );
+      expect(
+        byKey[wide]!.semanticLabel.replaceAll(_spaces, ' '),
+        'Clip, 9:42 AM, Photo, in 2 reels',
+      );
+      expect(byKey[wide]!.horizontal, isTrue);
+      // A video tile keeps its length and its label.
+      final video = tiles(tester).firstWhere((t) => !t.photo);
+      expect(video.durationText, '0:04');
+      expect(
+        video.semanticLabel.replaceAll(_spaces, ' '),
+        'Clip, 9:01 AM, 0:04',
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(photo)),
+          matching: find.byIcon(Symbols.image_rounded),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testApp('header: "8 videos · 2 photos · 2:10"; no photos: "8 clips · '
+        '2:10" as today', (tester) async {
+      final goa = await newReel(tester, 'Goa');
+      final paris = await newReel(tester, 'Paris');
+      await real(tester, () => putInReel(h, goa.id, videos(8)));
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(1), reelPhoto(2)]),
+      );
+      await real(tester, () => putInReel(h, paris.id, videos(8, from: 21)));
+
+      await open(tester, goa.id);
+      expect(header(tester).metaText, '8 videos · 2 photos · 2:10');
+
+      await open(tester, paris.id);
+      expect(header(tester).metaText, '8 clips · 2:10');
+    });
+
+    testApp('day headers count like the page header: "{v} clips · {p} '
+        'photos", photos only "{p} photos", no photos unchanged (R13-1)', (
+      tester,
+    ) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(
+        tester,
+        () => putInReel(h, goa.id, [
+          reelVideo(1, shot: DateTime.utc(2026, 10, 25, 9)),
+          reelVideo(2, shot: DateTime.utc(2026, 10, 25, 10)),
+          reelVideo(3, shot: DateTime.utc(2026, 10, 27, 9)),
+        ]),
+      );
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(4, shot: DateTime.utc(2026, 10, 25, 11)),
+          reelPhoto(5, shot: DateTime.utc(2026, 10, 26, 9)),
+          reelPhoto(6, shot: DateTime.utc(2026, 10, 26, 10)),
+        ]),
+      );
+
+      await open(tester, goa.id);
+
+      expect(dayHeaders(tester), [
+        ('Day 1 · Sun, Oct 25', '2 clips · 1 photo'),
+        ('Day 2 · Mon, Oct 26', '2 photos'),
+        ('Day 3 · Tue, Oct 27', '1 clip'),
+      ]);
+    });
+
+    testApp('a missing photo still counts in the header; the missing note '
+        'says so', (tester) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(tester, () => putInReel(h, goa.id, videos(1, totalMs: 4000)));
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(1)], onPhone: false),
+      );
+
+      await open(tester, goa.id);
+
+      expect(header(tester).metaText, '1 video · 1 photo · 0:04');
+      expect(header(tester).missingText, '1 missing');
+    });
+
+    testApp('photos only: header "2 photos", the sheet "Edit 2 photos in…"', (
+      tester,
+    ) async {
+      h.editors.allow({'apps'});
+      final goa = await newReel(tester, 'Goa');
+      await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [reelPhoto(1), reelPhoto(2)]),
+      );
+      await open(tester, goa.id);
+
+      expect(header(tester).metaText, '2 photos');
+      // Edit video still shows for a reel of photos.
+      expect(find.byType(TtFab), findsOneWidget);
+
+      await tester.tap(find.byType(TtFab));
+      await settleApp(tester);
+
+      expect(sheetTitle(tester), 'Edit 2 photos in…');
+    });
+
+    testApp('an old photo makes its own earlier day at the top', (
+      tester,
+    ) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(
+        tester,
+        () => putInReel(h, goa.id, [
+          reelVideo(1, shot: DateTime.utc(2026, 10, 28, 9)),
+        ]),
+      );
+      final [old] = await real(
+        tester,
+        () => putPhotosInReel(h, goa.id, [
+          reelPhoto(1, shot: DateTime.utc(2026, 10, 20, 9)),
+        ]),
+      );
+
+      await open(tester, goa.id);
+
+      expect(dayHeaders(tester), [
+        ('Day 1 · Tue, Oct 20', '1 photo'),
+        ('Day 9 · Wed, Oct 28', '1 clip'),
+      ]);
+      expect((tiles(tester).first.key! as ValueKey<int>).value, old);
+      expect(tiles(tester).first.photo, isTrue);
+    });
+
+    testApp(
+      'Edit video passes photoCount: "Edit all 3 clips and 1 photo in…"',
+      (tester) async {
+        h.editors.allow({'apps'});
+        final goa = await newReel(tester, 'Goa');
+        await real(tester, () => putInReel(h, goa.id, videos(3)));
+        await real(tester, () => putPhotosInReel(h, goa.id, [reelPhoto(1)]));
+        await open(tester, goa.id);
+
+        await tester.tap(find.byType(TtFab));
+        await settleApp(tester);
+
+        expect(sheetTitle(tester), 'Edit all 3 clips and 1 photo in…');
+      },
+    );
+
+    testApp('a reel of photos and videos at 2x text is accessible, dark too', (
+      tester,
+    ) async {
+      final goa = await newReel(tester, 'Goa');
+      await real(tester, () => putInReel(h, goa.id, videos(2)));
+      await real(tester, () => putPhotosInReel(h, goa.id, [reelPhoto(1)]));
+      await open(tester, goa.id, textScale: 2, brightness: Brightness.dark);
+
       expect(tester.takeException(), isNull);
       await expectTtAccessible(tester);
     });

@@ -252,13 +252,13 @@ class CopyEngineTest {
     fun `folder calls refuse a bad folder name`() {
         for (folder in listOf("a/b", "..", "", "TakeTray/..")) {
             try {
-                h.timed { engine.ownRowsIn(folder) }
+                h.timed { engine.ownRowsIn(CopyRoot.MOVIES, folder) }
                 fail("expected a refusal")
             } catch (e: IllegalArgumentException) {
                 // expected
             }
             try {
-                h.timed { engine.deletePendingIn(folder) }
+                h.timed { engine.deletePendingIn(CopyRoot.MOVIES, folder) }
                 fail("expected a refusal")
             } catch (e: IllegalArgumentException) {
                 // expected
@@ -273,7 +273,7 @@ class CopyEngineTest {
         engine.start(h.request(held(1, entered, release)))
         assertTrue(entered.await(5, TimeUnit.SECONDS))
         try {
-            h.timed { engine.deletePendingIn(FOLDER) }
+            h.timed { engine.deletePendingIn(CopyRoot.MOVIES, FOLDER) }
             fail("expected busy")
         } catch (e: CopyBusyException) {
             // expected
@@ -288,7 +288,7 @@ class CopyEngineTest {
         store.deletePendingGate = gate
         try {
             h.timed {
-                val sweep = async(Dispatchers.Default) { engine.deletePendingIn(FOLDER) }
+                val sweep = async(Dispatchers.Default) { engine.deletePendingIn(CopyRoot.MOVIES, FOLDER) }
                 assertTrue(store.deletePendingEntered.await(5, TimeUnit.SECONDS))
                 try {
                     busy { engine.start(h.request(h.item(2), jobId = "job-2")) }
@@ -308,8 +308,8 @@ class CopyEngineTest {
     fun `ownRowsIn and deletePendingIn reach the store`() {
         store.addRow(FOLDER, "left.mp4", pending = true)
         val kept = store.addRow(FOLDER, "done.mp4", pending = false)
-        assertEquals(2, h.timed { engine.ownRowsIn(FOLDER) }.size)
-        assertEquals(1, h.timed { engine.deletePendingIn(FOLDER) })
+        assertEquals(2, h.timed { engine.ownRowsIn(CopyRoot.MOVIES, FOLDER) }.size)
+        assertEquals(1, h.timed { engine.deletePendingIn(CopyRoot.MOVIES, FOLDER) })
         assertEquals(listOf(kept.id), store.rows.keys.toList())
     }
 
@@ -412,7 +412,7 @@ class CopyEngineTest {
         val gate = latch()
         store.deletePendingGate = gate
         h.timed {
-            val sweep = async(Dispatchers.Default) { engine.deletePendingIn(FOLDER) }
+            val sweep = async(Dispatchers.Default) { engine.deletePendingIn(CopyRoot.MOVIES, FOLDER) }
             assertTrue(store.deletePendingEntered.await(5, TimeUnit.SECONDS))
             try {
                 busy { engine.resume("job-1") }

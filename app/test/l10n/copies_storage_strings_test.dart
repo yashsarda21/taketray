@@ -79,9 +79,17 @@ void main() {
     );
     expect(l10n.copiesStorageOrphanRow(2, '240 MB'), '2 files · 240 MB');
     expect(l10n.copiesStorageOrphanRow(1, '250 MB'), '1 file · 250 MB');
+    // Each folder's root (D-204).
+    expect(l10n.copiesStorageOrphanWhere('Movies'), 'In Movies › TakeTray');
+    expect(l10n.copiesStorageOrphanWhere('Pictures'), 'In Pictures › TakeTray');
     expect(
       l10n.copiesStorageOrphanDeleteSemantics('Old trip'),
       'Delete the files in Old trip',
+    );
+    // Two folders of one name in both roots: the label names the root.
+    expect(
+      l10n.copiesStorageOrphanDeleteSemanticsIn('Old trip', 'Pictures'),
+      'Delete the files in Old trip, in Pictures › TakeTray',
     );
     expect(
       l10n.copiesStorageNeedsAccess,

@@ -378,12 +378,14 @@ class UndoWriter {
               editor: Value(session.editor),
               folderName: session.folderName,
               createdAt: session.createdAt,
+              copyRoot: Value(session.root),
             ),
           );
       for (final copy in record.editCopies) {
         // Every copy row comes back (D-54): it is the app's only record of a
-        // file in `Movies/TakeTray/` and may outlive its clip. A swept clip
-        // that came back under another id takes that id; one that could not
+        // file in the session's `<root>/TakeTray/` and may outlive its clip.
+        // A swept clip that came back under another id takes that id; one
+        // that could not
         // come back keeps its old id, which no clip will ever hold again
         // (ids are AUTOINCREMENT, never reused).
         final clipId = ids[copy.clipId] ?? copy.clipId;
@@ -779,6 +781,7 @@ EditSession editSessionFromRow(EditSessionRow row) => EditSession(
   editor: row.editor,
   folderName: row.folderName,
   createdAt: row.createdAt,
+  root: row.copyRoot,
 );
 
 /// An editing copy row as the domain model.

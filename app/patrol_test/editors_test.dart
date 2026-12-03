@@ -12,6 +12,7 @@ import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/data/repositories/settings_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/rules/media_clip.dart';
@@ -55,9 +56,12 @@ import 'support/waiting.dart';
 ///   as installed (`setInstalledOverride`) whatever the phone has. Both are
 ///   put back at the end of every flow, also a failed one.
 /// - **The copies** are made by the real copy engine, from the test videos
-///   into `Movies/TakeTray/<test reel>/`, which only TakeTray Dev writes
-///   to. `CopyBridge.ownRowsIn(folder)` lists only TakeTray-owned rows of that
-///   one folder (a test reel's), so no other folder, file or app is listed.
+///   into `Pictures/TakeTray/<test reel>/` (every new session copies under
+///   Pictures, D-204; `photos_test.dart` proves the old Movies root is left
+///   alone), which only TakeTray Dev writes to.
+///   `CopyBridge.ownRowsIn(root, folder)` lists only TakeTray-owned rows
+///   of that one folder (a test reel's), so no other folder, file or app is
+///   listed.
 ///   A flow that cancels slows the engine down (`setCopyThrottleMs`) so the
 ///   copy is still running when Cancel is tapped.
 /// - **Tear-down.** Each flow's last step is Done editing on every test reel
@@ -479,6 +483,11 @@ Future<void> _vnCopy(PatrolIntegrationTester $, _Env env) async {
   expect(rows.every((r) => r.sizeBytes > 0), isTrue, reason: 'none empty');
   final state = await env.editState(reel.id);
   expect(state!.session.editor, EditorApp.vn);
+  expect(
+    state.session.root,
+    CopyRoot.pictures,
+    reason: 'a new session copies under Pictures (D-204)',
+  );
   expect(state.copies.length, 3, reason: 'the session records 3 copies');
 
   // Open VN: recorded, not started (the app stays in front).
@@ -494,7 +503,12 @@ Future<void> _vnCopy(PatrolIntegrationTester $, _Env env) async {
     $,
     () =>
         _count(_banner) == 1 &&
-        _count(_inBanner(_l10n.reelEditingCopies(3, folder))) == 1,
+        _count(
+              _inBanner(
+                _l10n.reelEditingCopies(3, CopyRoot.pictures.dir, folder),
+              ),
+            ) ==
+            1,
     what: 'the VN banner with 3 copies',
   );
 
@@ -680,7 +694,11 @@ Future<void> _addLater(PatrolIntegrationTester $, _Env env) async {
   expect((await env.editState(reel.id))!.copies.length, 4);
   await waitFor(
     $,
-    () => _count(_inBanner(_l10n.reelEditingCopies(4, folder))) == 1,
+    () =>
+        _count(
+          _inBanner(_l10n.reelEditingCopies(4, CopyRoot.pictures.dir, folder)),
+        ) ==
+        1,
     what: 'the banner saying 4 copies',
   );
 }
@@ -937,7 +955,8 @@ class _Env {
   }
 
   /// The TakeTray-owned rows of exactly this copy folder.
-  Future<List<FolderRow>> rowsIn(String folder) => copyBridge.ownRowsIn(folder);
+  Future<List<FolderRow>> rowsIn(String folder) =>
+      copyBridge.ownRowsIn(CopyRoot.pictures, folder);
 
   /// A new reel named `TakeTray Test <timestamp>` holding [count] new test
   /// clips, in the order they were made.

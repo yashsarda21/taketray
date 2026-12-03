@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.database.MatrixCursor
+import android.graphics.Bitmap
 import android.graphics.Point
 import android.net.Uri
 import android.os.Build
@@ -12,6 +13,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import android.provider.Settings
+import android.util.Size
 import java.io.FileNotFoundException
 import java.util.TimeZone
 import kotlinx.coroutines.CoroutineScope
@@ -744,6 +746,52 @@ class MediaHostApiImplTest {
             }
         }
 
+    // ---- The viewer's still of a photo (D-201) ----
+
+    @Test
+    fun `photoStill runs off the main thread and answers null for a file address`() =
+        timed {
+            val threads = mutableListOf<Boolean>()
+            val asked = mutableListOf<Pair<Uri, Size>>()
+            impl =
+                MediaHostApiImpl(activity, noVolumes, stillDecoderOf = { _ ->
+                    { uri, sizeFor ->
+                        threads += Looper.myLooper() == Looper.getMainLooper()
+                        val size = sizeFor(Size(4000, 3000))
+                        asked += uri to size
+                        Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                    }
+                })
+            val photo = "content://media/picker/0/com.android.providers.media.photopicker/media/1000000077"
+            assertEquals(Looper.getMainLooper(), Looper.myLooper())
+
+            val bytes = impl.photoStill(photo, 2400)
+            assertTrue(bytes != null && bytes.isNotEmpty())
+            assertEquals(listOf(false), threads)
+            assertEquals(listOf(Uri.parse(photo) to Size(2400, 1800)), asked)
+
+            // A file address is never decoded.
+            assertNull(impl.photoStill("file:///storage/emulated/0/DCIM/Camera/a.jpg", 2400))
+            assertEquals(1, asked.size)
+
+            // A size of 0 is an error that names no address.
+            try {
+                impl.photoStill(photo, 0)
+                fail("expected an error")
+            } catch (e: FlutterError) {
+                assertEquals("native-error", e.code)
+                assertFalse(e.toString().contains("content://"))
+            }
+        }
+
+    @Test
+    fun `photoStill is null for a gone photo, through the real decoder`() =
+        timed {
+            // The provider cannot open the photo, as for one that was deleted.
+            FakeMediaProvider.install(FileNotFoundException("gone"))
+            assertNull(impl.photoStill(videoUri(4821), 2400))
+        }
+
     // ---- The photo picker ----
 
     private fun pickerImpl(
@@ -875,5 +923,134 @@ class MediaHostApiImplTest {
             impl.onActivityResult(PickedVideos.REQUEST_CODE, Activity.RESULT_OK, Intent().setData(uri))
             assertEquals(listOf(videoUri(7)), pick.await().map { it.uri })
             assertTrue(threads.isNotEmpty() && threads.none { it })
+        }
+
+    // ---- The photo picker for photos (Phase 13, D-199) ----
+
+    private suspend fun expectBusy(call: suspend () -> List<PickedVideoMsg>) {
+        try {
+            call()
+            fail("expected busy")
+        } catch (e: FlutterError) {
+            assertEquals("busy", e.code)
+        }
+    }
+
+    @Test
+    fun `pickPhotos starts the picker for images on the same request code and reads photo facts`() =
+        timed {
+            impl = pickerImpl(extension = 2)
+            FakeMediaProvider.install(answer = {
+                MatrixCursor(
+                    arrayOf(MediaColumns.DISPLAY_NAME, MediaColumns.SIZE, MediaColumns.WIDTH, MediaColumns.HEIGHT, MediaColumns.ORIENTATION, MediaColumns.DATE_MODIFIED),
+                ).apply { addRow(arrayOf<Any?>("a.jpg", 77L, 4000L, 3000L, 90L, 1_780_000_000L)) }
+            })
+            val photo = async(start = CoroutineStart.UNDISPATCHED) { impl.pickPhotos() }
+            val started = shadowOf(activity).nextStartedActivityForResult
+            assertEquals(PickedVideos.REQUEST_CODE, started.requestCode)
+            assertEquals(PickedVideos.intent(sdk, 2, { 100 }, PickedVideos.PHOTO_TYPE).action, started.intent.action)
+            assertEquals("image/*", started.intent.type)
+            assertTrue(impl.onActivityResult(PickedVideos.REQUEST_CODE, Activity.RESULT_OK, Intent().setData(pickedUri(1))))
+            val picked = photo.await().single()
+            assertEquals(pickedUri(1).toString(), picked.uri)
+            assertEquals(3000L to 4000L, picked.width to picked.height)
+            assertEquals(1_780_000_000_000L, picked.dateModifiedMs)
+
+            // The same provider row picked as a video: no modified date, no swap.
+            val video = async(start = CoroutineStart.UNDISPATCHED) { impl.pickVideos() }
+            assertEquals("video/*", shadowOf(activity).nextStartedActivityForResult.intent.type)
+            impl.onActivityResult(PickedVideos.REQUEST_CODE, Activity.RESULT_OK, Intent().setData(pickedUri(1)))
+            val asVideo = video.await().single()
+            assertNull(asVideo.dateModifiedMs)
+            assertEquals(4000L to 3000L, asVideo.width to asVideo.height)
+        }
+
+    @Test
+    fun `pickPhotos while a video pick is open is busy, and the other way round`() =
+        timed {
+            impl = pickerImpl()
+            val video = async(start = CoroutineStart.UNDISPATCHED) { impl.pickVideos() }
+            expectBusy { impl.pickPhotos() }
+            expectBusy { impl.pickVideos() }
+            assertFalse(video.isCompleted)
+            // Only the video picker was started.
+            assertEquals("video/*", shadowOf(activity).nextStartedActivityForResult.intent.type)
+            assertNull(shadowOf(activity).nextStartedActivityForResult)
+            impl.onActivityResult(PickedVideos.REQUEST_CODE, Activity.RESULT_CANCELED, null)
+            assertEquals(emptyList<PickedVideoMsg>(), video.await())
+
+            val photo = async(start = CoroutineStart.UNDISPATCHED) { impl.pickPhotos() }
+            expectBusy { impl.pickVideos() }
+            expectBusy { impl.pickPhotos() }
+            assertFalse(photo.isCompleted)
+            assertEquals("image/*", shadowOf(activity).nextStartedActivityForResult.intent.type)
+            assertNull(shadowOf(activity).nextStartedActivityForResult)
+            impl.onActivityResult(PickedVideos.REQUEST_CODE, Activity.RESULT_CANCELED, null)
+            assertEquals(emptyList<PickedVideoMsg>(), photo.await())
+
+            // Once answered, either may start again.
+            val again = async(start = CoroutineStart.UNDISPATCHED) { impl.pickVideos() }
+            impl.onActivityResult(PickedVideos.REQUEST_CODE, Activity.RESULT_CANCELED, null)
+            assertEquals(emptyList<PickedVideoMsg>(), again.await())
+        }
+
+    @Test
+    fun `pickPhotos cancelled answers an empty list`() =
+        timed {
+            impl = pickerImpl()
+            val asked = mutableListOf<Uri>()
+            FakeMediaProvider.install(answer = {
+                asked += it.uri
+                null
+            })
+            for ((code, data) in listOf<Pair<Int, Intent?>>(
+                Activity.RESULT_CANCELED to null,
+                Activity.RESULT_CANCELED to Intent().setData(pickedUri(1)),
+                Activity.RESULT_OK to null,
+                Activity.RESULT_OK to Intent(),
+            )) {
+                val photo = async(start = CoroutineStart.UNDISPATCHED) { impl.pickPhotos() }
+                assertTrue(impl.onActivityResult(PickedVideos.REQUEST_CODE, code, data))
+                assertEquals(emptyList<PickedVideoMsg>(), photo.await())
+            }
+            // Nothing was read, and no grant was taken.
+            assertTrue(asked.isEmpty())
+            assertTrue(activity.contentResolver.persistedUriPermissions.isEmpty())
+        }
+
+    @Test
+    fun `the host going away fails a waiting photo pick, and then there is no activity`() =
+        timed {
+            impl = pickerImpl()
+            val photo = async(start = CoroutineStart.UNDISPATCHED) { impl.pickPhotos() }
+            impl.onHostGone()
+            try {
+                photo.await()
+                fail("expected host-gone")
+            } catch (e: FlutterError) {
+                assertEquals("host-gone", e.code)
+            }
+            try {
+                impl.pickPhotos()
+                fail("expected no-activity")
+            } catch (e: FlutterError) {
+                assertEquals("no-activity", e.code)
+            }
+        }
+
+    @Test
+    fun `a photo picker that cannot start fails with no-picker and frees the slot`() =
+        timed {
+            impl = pickerImpl()
+            shadowOf(activity.application).checkActivities(true)
+            repeat(2) {
+                try {
+                    impl.pickPhotos()
+                    fail("expected an error")
+                } catch (e: FlutterError) {
+                    assertEquals("no-picker", e.code)
+                    assertFalse(e.toString().contains("content://"))
+                }
+            }
         }
 }

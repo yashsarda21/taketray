@@ -35,6 +35,11 @@ void main() {
       'VN needs all the clips in one folder. TakeTray copies them to '
       'Movies/TakeTray/Goa. Your original clips stay where they are.',
     );
+    expect(
+      l10n.vnCopyWhyBody('Pictures/TakeTray/Goa'),
+      'VN needs all the clips in one folder. TakeTray copies them to '
+      'Pictures/TakeTray/Goa. Your original clips stay where they are.',
+    );
     expect(l10n.copyTemporaryTitle, 'Copies are temporary');
     expect(
       l10n.vnCopyTemporaryBody,
@@ -61,9 +66,14 @@ void main() {
     // Copying, and the Stop dialog.
     expect(l10n.copyProgressTitle('VN'), 'Copying clips for VN');
     expect(l10n.copyProgressCount(7, 12), '7 of 12 clips');
+    // The old words for a Movies session, the new ones for Pictures (D-204).
     expect(
-      l10n.copyProgressBytes('600 MB', '900 MB', 'Goa'),
+      l10n.copyProgressBytes('600 MB', '900 MB', 'Movies', 'Goa'),
       '600 MB of 900 MB · into Movies/TakeTray/Goa',
+    );
+    expect(
+      l10n.copyProgressBytes('600 MB', '900 MB', 'Pictures', 'Goa'),
+      '600 MB of 900 MB · into Pictures/TakeTray/Goa',
     );
     expect(
       l10n.copyKeepOpen,
@@ -130,7 +140,8 @@ void main() {
     expect(l10n.vnStep1Title, 'Open VN, tap New project');
     expect(l10n.vnStep1Body, "It's the big + button.");
     expect(l10n.vnStep2Title('Goa'), 'Open the Goa folder');
-    expect(l10n.vnStep2Body, 'Inside Movies › TakeTray.');
+    expect(l10n.vnStep2Body('Movies'), 'Inside Movies › TakeTray.');
+    expect(l10n.vnStep2Body('Pictures'), 'Inside Pictures › TakeTray.');
     expect(l10n.vnStep3Title, 'Select all the clips');
     expect(l10n.vnStep3Body, "They're already in shooting order.");
     expect(l10n.copyOpenEditor('VN'), 'Open VN');

@@ -8,6 +8,7 @@ import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/data/database/converters.dart';
 import 'package:taketray/data/repositories/undo_writer.dart'
     show editCopyFromRow, editSessionFromRow;
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -34,18 +35,23 @@ class EditSessionsRepository {
   final Clock _clock;
 
   /// Starts reel [reelId]'s editing session in [editor], in a folder named
-  /// after [baseFolderName], and returns it.
+  /// after [baseFolderName] under [root], and returns it.
+  ///
+  /// [root] is Movies when not given, as for every session before Phase 13;
+  /// `EditSessionService` gives every new session `newCopyRoot` (D-204).
   ///
   /// The name is trimmed, and made unique with `uniqueFolderName` against the
-  /// folders of every other session (whatever its editor) and [alsoTaken]
-  /// (the folders already in `Movies/TakeTray/`): "Goa", then "Goa (2)",
-  /// ignoring case. A blank [baseFolderName] throws [ArgumentError]. Throws
-  /// [StateError], saving nothing, when there is no reel [reelId] or it
+  /// folders of every other session (whatever its editor and root) and
+  /// [alsoTaken] (the folders already in `Movies/TakeTray/` and
+  /// `Pictures/TakeTray/`, R13-6): "Goa", then "Goa (2)", ignoring case. A
+  /// blank [baseFolderName] throws [ArgumentError]. Throws [StateError],
+  /// saving nothing, when there is no reel [reelId] or it
   /// already has a session.
   Future<EditSession> startSession(
     int reelId,
     EditorApp editor,
     String baseFolderName, {
+    CopyRoot root = CopyRoot.movies,
     Iterable<String> alsoTaken = const [],
   }) async {
     final base = normalizeName(baseFolderName);
@@ -76,11 +82,14 @@ class EditSessionsRepository {
               editor: Value(editor),
               folderName: uniqueFolderName(base, taken),
               createdAt: _clock.storedNow(),
+              copyRoot: Value(root),
             ),
           );
       return editSessionFromRow(row);
     });
-    _log.info('Started the ${editor.name} session of reel $reelId');
+    _log.info(
+      'Started the ${editor.name} session of reel $reelId in ${root.name}',
+    );
     return session;
   }
 
@@ -298,6 +307,32 @@ class EditSessionsRepository {
     return [for (final row in rows) editCopyFromRow(row)];
   }
 
+  /// The pairs of [nameAndSize] (a file name and its size in bytes) that are a
+  /// copy recorded in any reel's session: the same name and the same size.
+  /// Add photos uses it to refuse a copy of its own that Android's picker
+  /// shows (Phase 13 final review I-1, D-210).
+  ///
+  /// The names are compared exactly (copy names are plain
+  /// `yyyy-MM-dd_HH-mm-ss[_n].ext` ones, which MediaStore keeps as written).
+  /// A copy forgotten by Done editing, or by a reel's delete, no longer
+  /// matches. Nothing is logged, because the pairs are file names (D-10).
+  Future<Set<(String, int)>> copiesMatching(
+    Iterable<(String, int)> nameAndSize,
+  ) async {
+    final wanted = nameAndSize.toSet();
+    if (wanted.isEmpty) return const {};
+    final rows =
+        await (_db.select(_db.editCopies)..where(
+              (c) => c.fileName.isIn({for (final (name, _) in wanted) name}),
+            ))
+            .get();
+    return {
+      for (final row in rows)
+        if (wanted.contains((row.fileName, row.sizeBytes)))
+          (row.fileName, row.sizeBytes),
+    };
+  }
+
   /// Ends reel [reelId]'s session ("Done editing"): deletes the session and,
   /// with it (`ON DELETE CASCADE`), its copy and sent rows. An unknown reel
   /// or a reel with no session does nothing.
@@ -337,6 +372,7 @@ class EditSessionsRepository {
       lastCopiedAt: last == null
           ? null
           : const UtcMillisConverter().fromSql(last),
+      root: session.copyRoot,
     );
   }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/platform/copy_bridge.dart';
 
 /// A [CopyBridge] with no phone, for tests. It keeps the native engine's
@@ -21,9 +22,10 @@ import 'package:taketray/platform/copy_bridge.dart';
 ///   sends it on [changes]; anything else changes and sends nothing.
 ///   `clear` forgets a job that is not running and sends nothing. Other ids
 ///   change nothing.
-/// - [folders] holds each folder's rows for `ownRowsIn`; `deletePendingIn`
-///   removes the pending ones and returns how many ([CopyBusy] while a job
-///   runs).
+/// - [foldersIn] holds each root's folders and their rows for `ownRowsIn`
+///   ([folders] is the Movies root's); `deletePendingIn` removes the pending
+///   ones of that root's folder and returns how many ([CopyBusy] while a job
+///   runs). [rootsAsked] is the root of each of those calls, in order.
 /// - [screenOn] is the last `keepScreenOn` value (null before any), and
 ///   [screenOnCalls] every value asked, in order (the copy screens must
 ///   leave it off whenever they are gone).
@@ -39,7 +41,18 @@ class FakeCopyBridge implements CopyBridge {
 
   final List<CopyRequest> starts = [];
 
-  final Map<String, List<FolderRow>> folders = {};
+  final Map<CopyRoot, Map<String, List<FolderRow>>> _roots = {
+    for (final root in CopyRoot.values) root: {},
+  };
+
+  /// [root]'s folders: each folder name's rows.
+  Map<String, List<FolderRow>> foldersIn(CopyRoot root) => _roots[root]!;
+
+  /// The Movies root's folders, where every session copied before Phase 13.
+  Map<String, List<FolderRow>> get folders => foldersIn(CopyRoot.movies);
+
+  /// The root of each `ownRowsIn` and `deletePendingIn`, in order.
+  final List<CopyRoot> rootsAsked = [];
 
   /// Clip ids whose copies "cannot be deleted" on the next cancel.
   Set<int> cancelUndeleted = {};
@@ -167,18 +180,26 @@ class FakeCopyBridge implements CopyBridge {
   });
 
   @override
-  Future<List<FolderRow>> ownRowsIn(String folderName) =>
-      _call('ownRowsIn', () => List.of(folders[folderName] ?? const []));
+  Future<List<FolderRow>> ownRowsIn(CopyRoot root, String folderName) {
+    rootsAsked.add(root);
+    return _call(
+      'ownRowsIn',
+      () => List.of(foldersIn(root)[folderName] ?? const []),
+    );
+  }
 
   @override
-  Future<int> deletePendingIn(String folderName) =>
-      _call('deletePendingIn', () {
-        if (job?.state == CopyState.running) throw const CopyBusy();
-        final rows = folders[folderName] ?? const <FolderRow>[];
-        final gone = rows.where((r) => r.pending).length;
-        folders[folderName] = rows.where((r) => !r.pending).toList();
-        return gone;
-      });
+  Future<int> deletePendingIn(CopyRoot root, String folderName) {
+    rootsAsked.add(root);
+    return _call('deletePendingIn', () {
+      if (job?.state == CopyState.running) throw const CopyBusy();
+      final folders = foldersIn(root);
+      final rows = folders[folderName] ?? const <FolderRow>[];
+      final gone = rows.where((r) => r.pending).length;
+      folders[folderName] = rows.where((r) => !r.pending).toList();
+      return gone;
+    });
+  }
 
   @override
   Future<void> keepScreenOn(bool on) => _call('keepScreenOn', () {

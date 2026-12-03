@@ -7,6 +7,7 @@ import 'package:taketray/data/media/media_scanner.dart';
 import 'package:taketray/data/media/media_work_queue.dart';
 import 'package:taketray/data/media/zone_sync.dart';
 import 'package:taketray/data/repositories/clips_repository.dart';
+import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/zone_repository.dart';
 import 'package:taketray/domain/models/clip.dart';
@@ -15,6 +16,7 @@ import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/models/zone_entry.dart';
 import 'package:taketray/domain/rules/fingerprint_match.dart';
 import 'package:taketray/domain/rules/media_clip.dart';
+import 'package:taketray/domain/rules/photo_clip.dart';
 import 'package:taketray/domain/rules/zone_lookup.dart';
 import 'package:taketray/platform/media_bridge.dart';
 
@@ -90,13 +92,23 @@ AddMark? addMarkFor(ClipPlace place, AddTarget target) {
 /// already (nothing changed), and [notKept] could not be added: a picked
 /// video whose read grant Android would not keep, or a folder video that is
 /// unfinished, has no length or size, or whose volume is gone.
+///
+/// [ownCopies] counts picked photos refused because they are TakeTray's own
+/// copies (Add photos only, D-210); they are in none of the three counts.
 @immutable
 class AddResult {
-  const AddResult._(this.added, this.alreadyThere, this.notKept, this._undo);
+  const AddResult._(
+    this.added,
+    this.alreadyThere,
+    this.notKept,
+    this._undo, {
+    this.ownCopies = 0,
+  });
 
   final int added;
   final int alreadyThere;
   final int notKept;
+  final int ownCopies;
   final HandAddUndo? _undo;
 
   @override
@@ -117,6 +129,7 @@ class AddVideosService {
   new(
     this._bridge,
     this._clips,
+    this._sessions,
     this._phone,
     this._zones,
     this._zoneSync,
@@ -126,6 +139,7 @@ class AddVideosService {
 
   final MediaBridge _bridge;
   final ClipsRepository _clips;
+  final EditSessionsRepository _sessions;
   final PhoneStateRepository _phone;
   final ZoneRepository _zones;
   final ZoneSync _zoneSync;
@@ -249,6 +263,73 @@ class AddVideosService {
         );
       });
 
+  /// Adds picked photos straight to reel [reelId] (never To tag). Not
+  /// persisted → notKept; a size that is not above 0 (the provider gave
+  /// none) → notKept too, because a copy of the photo could not be counted in
+  /// the space check; a photo with the name and size of a copy TakeTray
+  /// recorded (its own copy, which Android's picker shows) → ownCopies,
+  /// refused and in no other count (D-210); a known address in that reel →
+  /// alreadyThere; the same
+  /// address in another reel → linked (one clip, two reels). StateError when
+  /// the reel is gone, writing nothing, except that when no photo is kept the
+  /// answer is the "none added" result without looking at the reel (as
+  /// [addPicked]). It logs the shared `Add (photos) to reel N` line, counts
+  /// only.
+  ///
+  /// Add photos (Phase 13, D-199), one job on the queue like [addPicked]. It
+  /// takes a reel id, not an [AddTarget]: a photo is never put in To tag, so
+  /// the type cannot ask for it. Each photo becomes `newClipFromPickedPhoto`
+  /// (an image type, no length, the taken date, then the modified date, then
+  /// now, R13-3), with the zone where the phone was at that date. Undo is
+  /// [undo], as for videos.
+  Future<AddResult> addPhotos(List<PickedVideo> photos, int reelId) =>
+      _queue.run(() async {
+        final target = AddToReel(reelId);
+        final kept = [
+          for (final p in photos)
+            if (p.persisted && p.sizeBytes > 0) p,
+        ];
+        final notKept = photos.length - kept.length;
+        if (kept.isEmpty) return _nothing('photos', target, notKept);
+        // TakeTray's own copies (Pictures/TakeTray/<folder>/) show in
+        // Android's photo picker beside the originals, and the picker gives
+        // no folder or owner to tell them by (its columns are the name, the
+        // size, the type and the dates), so a copy is known by the name and
+        // the size of a recorded copy (D-210). Fail closed: a failed read
+        // fails the whole add.
+        final twins = await _sessions.copiesMatching([
+          for (final p in kept) (p.displayName, p.sizeBytes),
+        ]);
+        final fresh = [
+          for (final p in kept)
+            if (!twins.contains((p.displayName, p.sizeBytes))) p,
+        ];
+        final ownCopies = kept.length - fresh.length;
+        if (fresh.isEmpty) {
+          return _nothing('photos', target, notKept, ownCopies: ownCopies);
+        }
+        final now = _clock.now();
+        final (timeline, zone) = await _zonesNow();
+        return await _add(
+          'photos',
+          [
+            for (final p in fresh)
+              newClipFromPickedPhoto(
+                p,
+                now: now,
+                zoneId:
+                    zoneAt(timeline, pickedPhotoShotAt(p, now: now)) ?? zone,
+              ),
+          ],
+          target,
+          notKept,
+          ownCopies: ownCopies,
+          // Never called: a picked clip's address is its identity (D-57), as
+          // in [addPicked].
+          sameVideo: (_, _) => true,
+        );
+      });
+
   /// Takes back what the add [result] did (`ClipsRepository.undoHandAdd`):
   /// only what it created, never a clip the user tagged, skipped or put in
   /// another reel since. A second Undo changes nothing. One job on the queue;
@@ -265,6 +346,7 @@ class AddVideosService {
     AddTarget target,
     int notKept, {
     required bool Function(Clip stored, NewClip incoming) sameVideo,
+    int ownCopies = 0,
   }) async {
     final reelId = switch (target) {
       AddToToTag() => null,
@@ -277,16 +359,36 @@ class AddVideosService {
     );
     _log.info(
       'Add ($route) to $target: ${add.added} added, '
-      '${add.alreadyThere} already there, $notKept not kept',
+      '${add.alreadyThere} already there, $notKept not kept'
+      '${_ownCopiesText(ownCopies)}',
     );
-    return AddResult._(add.added, add.alreadyThere, notKept, add.undo);
+    return AddResult._(
+      add.added,
+      add.alreadyThere,
+      notKept,
+      add.undo,
+      ownCopies: ownCopies,
+    );
   }
 
   /// An add with nothing left to save: nothing more is read or written.
-  AddResult _nothing(String route, AddTarget target, int notKept) {
-    _log.info('Add ($route) to $target: nothing to add, $notKept not kept');
-    return AddResult._(0, 0, notKept, null);
+  AddResult _nothing(
+    String route,
+    AddTarget target,
+    int notKept, {
+    int ownCopies = 0,
+  }) {
+    _log.info(
+      'Add ($route) to $target: nothing to add, $notKept not kept'
+      '${_ownCopiesText(ownCopies)}',
+    );
+    return AddResult._(0, 0, notKept, null, ownCopies: ownCopies);
   }
+
+  /// The log's tail for refused own copies; nothing when there are none, so
+  /// every video line stays as it was.
+  static String _ownCopiesText(int ownCopies) =>
+      ownCopies > 0 ? ', $ownCopies own copies' : '';
 
   /// The zone timeline and the phone's zone now, with the phone's pending
   /// zone changes brought in first (as a scan does). A failed sync is logged
@@ -309,6 +411,7 @@ class AddVideosService {
 AddVideosService addVideosService(Ref ref) => AddVideosService(
   ref.watch(mediaBridgeProvider),
   ref.watch(clipsRepositoryProvider),
+  ref.watch(editSessionsRepositoryProvider),
   ref.watch(phoneStateRepositoryProvider),
   ref.watch(zoneRepositoryProvider),
   ref.watch(zoneSyncProvider),

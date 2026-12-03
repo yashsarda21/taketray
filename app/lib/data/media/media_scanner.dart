@@ -16,6 +16,7 @@ import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/models/zone_entry.dart';
 import 'package:taketray/domain/rules/baseline.dart';
+import 'package:taketray/domain/rules/chat_folders.dart';
 import 'package:taketray/domain/rules/clip_date.dart';
 import 'package:taketray/domain/rules/earlier_window.dart';
 import 'package:taketray/domain/rules/fingerprint_match.dart';
@@ -369,7 +370,7 @@ class MediaScanner {
       await _syncZones();
       final context = _ScanContext(
         session: session,
-        folders: (await _settings.load()).watchedFolders,
+        folders: scannableFolders((await _settings.load()).watchedFolders),
         timeline: await _zones.all(),
         currentZone: await _bridge.currentZoneId(),
         now: _clock.now(),
@@ -835,7 +836,7 @@ class MediaScanner {
     EarlierBounds bounds,
     DateTime now,
   ) async {
-    final folders = (await _settings.load()).watchedFolders;
+    final folders = scannableFolders((await _settings.load()).watchedFolders);
     final recorded = await _phone.volumeVersions();
     final candidates = <MediaVideo>[];
     for (final volume in await _bridge.volumes()) {

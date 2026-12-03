@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail_image.dart';
@@ -166,7 +167,7 @@ void main() {
       expect(find.text('Copying clips for VN'), findsOneWidget);
       expect(find.text('2 of 4 clips'), findsOneWidget);
       expect(
-        find.text('200 MB of 400 MB · into Movies/TakeTray/Goa'),
+        find.text('200 MB of 400 MB · into Pictures/TakeTray/Goa'),
         findsOneWidget,
       );
       expect(
@@ -281,7 +282,7 @@ void main() {
       await emit(tester, job.report(copied: [0], bytesDone: 150 * _mb));
       expect(find.text('1 of 4 clips'), findsOneWidget);
       expect(
-        find.text('150 MB of 400 MB · into Movies/TakeTray/Goa'),
+        find.text('150 MB of 400 MB · into Pictures/TakeTray/Goa'),
         findsOneWidget,
       );
       expect(
@@ -302,6 +303,29 @@ void main() {
 
       expect(find.textContaining('into Movies/TakeTray/Goa'), findsOneWidget);
       expect(find.textContaining('Goa 2'), findsNothing);
+    });
+
+    // F6: the line reads the session's root. One job per test: a second
+    // job would need a write while the screen's streams are open (D-127).
+    testApp('the progress line names Pictures/TakeTray/Goa for a new edit', (
+      tester,
+    ) async {
+      final fresh = await firstJob(tester);
+      await open(tester, fresh.jobId);
+      expect(
+        find.text('0 MB of 400 MB · into Pictures/TakeTray/Goa'),
+        findsOneWidget,
+      );
+    });
+
+    testApp('the progress line names Movies/TakeTray/Goa for an edit started '
+        'before the update', (tester) async {
+      final old = await addJob(tester);
+      await open(tester, old.jobId);
+      expect(
+        find.text('0 MB of 300 MB · into Movies/TakeTray/Goa'),
+        findsOneWidget,
+      );
     });
 
     testApp('accessible and no overflow at text 1x, 2x and in dark', (
@@ -992,7 +1016,7 @@ void main() {
       final job = await firstJob(tester);
       // The process died: the engine holds nothing, two files are finished.
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         for (final i in [0, 1])
           FolderRow(
             mediaStoreId: 700 + i,
@@ -1040,7 +1064,7 @@ void main() {
         'recorded and ends the session', (tester) async {
       final job = await firstJob(tester);
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         FolderRow(
           mediaStoreId: 700,
           fileName: job.request.items[0].fileName,
@@ -1377,6 +1401,98 @@ void main() {
       expect(find.text('1 clip added to the VN folder'), findsOneWidget);
     });
 
+    /// An add job on a session that takes photos: the reel's first video
+    /// has a copy already; [videos] more videos and [photos] photos follow,
+    /// in shooting order (videos first).
+    Future<VnJob> addJobWithPhotos(
+      WidgetTester tester, {
+      required int videos,
+      required int photos,
+    }) async {
+      final (reel, ids) = await reelWithClips(tester, h, count: videos + 1);
+      final photoIds = await real(
+        tester,
+        () => putPhotosInReel(h, reel.id, [
+          for (var i = 0; i < photos; i++)
+            reelPhoto(30 + i, shot: DateTime.utc(2026, 10, 28, 20 + i)),
+        ]),
+      );
+      await real(tester, () async {
+        final sessions = h.container.read(editSessionsRepositoryProvider);
+        await sessions.startSession(
+          reel.id,
+          EditorApp.vn,
+          'Goa',
+          root: CopyRoot.pictures,
+        );
+        await sessions.recordCopies([
+          EditCopy(
+            reelId: reel.id,
+            clipId: ids.first,
+            copyMediaStoreId: 500,
+            fileName: 'old.mp4',
+            sizeBytes: 100 * _mb,
+            copiedAt: DateTime.utc(2026, 10, 29),
+          ),
+        ]);
+      });
+      h.editors.existing = {500};
+      return await startVnJob(tester, h, reel, [...ids, ...photoIds]);
+    }
+
+    testApp('add mode copied snack: "1 clip and 1 photo added to the VN '
+        'folder"', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 1, photos: 1);
+      expect(job.request.items, hasLength(2));
+      await open(tester, job.jobId);
+
+      await emit(tester, job.report(state: CopyState.finished, copied: [0, 1]));
+
+      expect(find.text(reelRouteMarker(job.reel.id)), findsOneWidget);
+      expect(
+        find.text('1 clip and 1 photo added to the VN folder'),
+        findsOneWidget,
+      );
+    });
+
+    testApp('add mode copied snack counts only what was copied: 2 clips and '
+        '1 of 2 photos', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 2, photos: 2);
+      await open(tester, job.jobId);
+
+      await emit(
+        tester,
+        job.report(state: CopyState.finished, copied: [0, 1, 2], failed: [3]),
+      );
+      // Continue says "clips" for every item (F9): a photo is a clip row.
+      await tapButton(tester, 'Continue with 3 clips');
+
+      expect(
+        find.text('2 clips and 1 photo added to the VN folder'),
+        findsOneWidget,
+      );
+    });
+
+    testApp('add mode copied snack with photos only: "2 photos added to the '
+        'VN folder"', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 0, photos: 2);
+      await open(tester, job.jobId);
+
+      await emit(tester, job.report(state: CopyState.finished, copied: [0, 1]));
+
+      expect(find.text('2 photos added to the VN folder'), findsOneWidget);
+    });
+
+    testApp('with photos in the plan the progress line still counts items as '
+        'clips (F9, characterization)', (tester) async {
+      final job = await addJobWithPhotos(tester, videos: 1, photos: 1);
+      await open(tester, job.jobId);
+
+      await emit(tester, job.report(copied: [0]));
+
+      expect(find.text('1 of 2 clips'), findsOneWidget);
+    });
+
     testApp('a result seen twice finishes once (the engine repeats a '
         'snapshot)', (tester) async {
       final job = await firstJob(tester);
@@ -1425,7 +1541,7 @@ void main() {
         'finishes straight to the ready screen (M-4)', (tester) async {
       final job = await firstJob(tester, count: 2);
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         for (var i = 0; i < 2; i++)
           FolderRow(
             mediaStoreId: 700 + i,
@@ -1460,7 +1576,7 @@ void main() {
     ) async {
       final job = await addJob(tester, count: 3);
       h.copy.job = null;
-      h.copy.folders[job.folder] = [
+      h.copy.foldersIn(job.request.root)[job.folder] = [
         for (var i = 0; i < job.request.items.length; i++)
           FolderRow(
             mediaStoreId: 700 + i,

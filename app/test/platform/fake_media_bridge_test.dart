@@ -452,6 +452,36 @@ void main() {
       expect(await fake.pickVideos(), hasLength(1));
     });
 
+    test('pickPhotos answers pickedPhotos (a copy), counts its calls and '
+        'persists the kept ones; pickVideos still answers picked', () async {
+      expect(await fake.pickPhotos(), isEmpty);
+      fake
+        ..picked = [picked(1)]
+        ..pickedPhotos = [picked(7), picked(8, persisted: false)];
+      final answer = await fake.pickPhotos();
+      expect(answer, fake.pickedPhotos);
+      answer.clear();
+      expect(fake.pickedPhotos, hasLength(2));
+      expect(fake.pickPhotosCalls, 2);
+      expect(await fake.persistedUris(), ['content://picker/7']);
+      expect(await fake.pickVideos(), [picked(1)]);
+      expect(fake.pickPhotosCalls, 2);
+    });
+
+    test('a busy picker makes pickPhotos throw busy too, and the call is '
+        'logged', () async {
+      fake
+        ..pickedPhotos = [picked(1)]
+        ..pickerBusy = true;
+      await expectLater(
+        fake.pickPhotos(),
+        throwsA(isA<PlatformException>().having((e) => e.code, 'code', 'busy')),
+      );
+      expect(fake.calls, ['pickPhotos']);
+      expect(fake.pickPhotosCalls, 1);
+      expect(await fake.persistedUris(), isEmpty);
+    });
+
     test('readableUris is the subset of the settable set, in order', () async {
       fake.readable = {'a', 'c'};
       expect(await fake.readableUris(['c', 'b', 'a']), ['c', 'a']);
@@ -476,6 +506,23 @@ void main() {
       fake.uriThumbnails['content://x/1'] = Uint8List.fromList([1, 2]);
       expect(await fake.thumbnailOfUri('content://x/1', 10, 10), [1, 2]);
       expect(await fake.thumbnailOfUri('content://x/2', 10, 10), isNull);
+    });
+
+    test('photoStill answers from the settable map and logs every request, '
+        'a failed one too', () async {
+      fake.stills['content://x/1'] = Uint8List.fromList([3, 4]);
+      expect(await fake.photoStill('content://x/1', 2400), [3, 4]);
+      expect(await fake.photoStill('content://x/2', 800), isNull);
+      fake.failNext('photoStill');
+      await expectLater(
+        fake.photoStill('content://x/1', 1),
+        throwsA(isA<PlatformException>()),
+      );
+      expect(fake.stillRequests, [
+        ('content://x/1', 2400),
+        ('content://x/2', 800),
+        ('content://x/1', 1),
+      ]);
     });
   });
 }

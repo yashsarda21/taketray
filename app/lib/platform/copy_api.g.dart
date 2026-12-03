@@ -111,6 +111,10 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
+/// Where a copy folder is: `Movies/TakeTray/` (every session before Phase
+/// 13) or `Pictures/TakeTray/` (D-203). Dart's and Kotlin's `CopyRoot`.
+enum CopyRootMsg { movies, pictures }
+
 enum CopyStateMsg { running, finished, spaceFull, interrupted, cancelled }
 
 class CopyApiConfig {
@@ -269,13 +273,16 @@ class CopyItemMsg {
   }
 }
 
-/// A copy job: [items] in shooting order, into `Movies/TakeTray/<folderName>/`.
+/// A copy job: [items] in shooting order, into
+/// `<root>/TakeTray/<folderName>/`. A photo (an `image/` type) goes into
+/// the Images collection, anything else into the Video collection.
 class CopyRequestMsg {
   CopyRequestMsg({
     required this.jobId,
     required this.reelId,
     required this.folderName,
     required this.items,
+    required this.root,
   });
 
   String jobId;
@@ -286,8 +293,10 @@ class CopyRequestMsg {
 
   List<CopyItemMsg> items;
 
+  CopyRootMsg root;
+
   List<Object?> _toList() {
-    return <Object?>[jobId, reelId, folderName, items];
+    return <Object?>[jobId, reelId, folderName, items, root];
   }
 
   Object encode() {
@@ -301,6 +310,7 @@ class CopyRequestMsg {
       reelId: result[1]! as int,
       folderName: result[2]! as String,
       items: (result[3]! as List<Object?>).cast<CopyItemMsg>(),
+      root: result[4]! as CopyRootMsg,
     );
   }
 
@@ -316,7 +326,8 @@ class CopyRequestMsg {
     return _deepEquals(jobId, other.jobId) &&
         _deepEquals(reelId, other.reelId) &&
         _deepEquals(folderName, other.folderName) &&
-        _deepEquals(items, other.items);
+        _deepEquals(items, other.items) &&
+        _deepEquals(root, other.root);
   }
 
   @override
@@ -325,7 +336,7 @@ class CopyRequestMsg {
 
   @override
   String toString() {
-    return 'CopyRequestMsg(jobId: $jobId, reelId: $reelId, folderName: $folderName, items: $items)';
+    return 'CopyRequestMsg(jobId: $jobId, reelId: $reelId, folderName: $folderName, items: $items, root: $root)';
   }
 }
 
@@ -571,29 +582,32 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    } else if (value is CopyStateMsg) {
+    } else if (value is CopyRootMsg) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    } else if (value is CopyApiConfig) {
+    } else if (value is CopyStateMsg) {
       buffer.putUint8(130);
-      writeValue(buffer, value.encode());
-    } else if (value is CopySourceMsg) {
+      writeValue(buffer, value.index);
+    } else if (value is CopyApiConfig) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    } else if (value is CopyItemMsg) {
+    } else if (value is CopySourceMsg) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is CopyRequestMsg) {
+    } else if (value is CopyItemMsg) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is CopiedFileMsg) {
+    } else if (value is CopyRequestMsg) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is CopyJobMsg) {
+    } else if (value is CopiedFileMsg) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is FolderRowMsg) {
+    } else if (value is CopyJobMsg) {
       buffer.putUint8(136);
+      writeValue(buffer, value.encode());
+    } else if (value is FolderRowMsg) {
+      buffer.putUint8(137);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -605,20 +619,23 @@ class _PigeonCodec extends StandardMessageCodec {
     switch (type) {
       case 129:
         final value = readValue(buffer) as int?;
-        return value == null ? null : CopyStateMsg.values[value];
+        return value == null ? null : CopyRootMsg.values[value];
       case 130:
-        return CopyApiConfig.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : CopyStateMsg.values[value];
       case 131:
-        return CopySourceMsg.decode(readValue(buffer)!);
+        return CopyApiConfig.decode(readValue(buffer)!);
       case 132:
-        return CopyItemMsg.decode(readValue(buffer)!);
+        return CopySourceMsg.decode(readValue(buffer)!);
       case 133:
-        return CopyRequestMsg.decode(readValue(buffer)!);
+        return CopyItemMsg.decode(readValue(buffer)!);
       case 134:
-        return CopiedFileMsg.decode(readValue(buffer)!);
+        return CopyRequestMsg.decode(readValue(buffer)!);
       case 135:
-        return CopyJobMsg.decode(readValue(buffer)!);
+        return CopiedFileMsg.decode(readValue(buffer)!);
       case 136:
+        return CopyJobMsg.decode(readValue(buffer)!);
+      case 137:
         return FolderRowMsg.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -753,9 +770,12 @@ class CopyHostApi {
     );
   }
 
-  /// TakeTray-owned rows in exactly `Movies/TakeTray/<folderName>/`, pending
-  /// ones included.
-  Future<List<FolderRowMsg>> ownRowsIn(String folderName) async {
+  /// TakeTray-owned rows in exactly `<root>/TakeTray/<folderName>/`, of
+  /// the Video and the Images collections, pending ones included.
+  Future<List<FolderRowMsg>> ownRowsIn(
+    CopyRootMsg root,
+    String folderName,
+  ) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.taketray.CopyHostApi.ownRowsIn$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -764,7 +784,7 @@ class CopyHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[folderName],
+      <Object?>[root, folderName],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
@@ -777,9 +797,9 @@ class CopyHostApi {
   }
 
   /// Deletes only TakeTray-owned IS_PENDING rows in exactly
-  /// `Movies/TakeTray/<folderName>/`; returns how many. Fails with `busy`
+  /// `<root>/TakeTray/<folderName>/`; returns how many. Fails with `busy`
   /// while a job runs.
-  Future<int> deletePendingIn(String folderName) async {
+  Future<int> deletePendingIn(CopyRootMsg root, String folderName) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.taketray.CopyHostApi.deletePendingIn$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -788,7 +808,7 @@ class CopyHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[folderName],
+      <Object?>[root, folderName],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 

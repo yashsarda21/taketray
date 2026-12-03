@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
@@ -92,6 +93,49 @@ void main() {
       );
       expect(await repo.sessionOf(reel.id), session);
     });
+
+    test(
+      'startSession stores the root; sessionOf and summaries read it',
+      () async {
+        final old = await reels.create('Old');
+        final fresh = await reels.create('Fresh');
+
+        final oldSession = await repo.startSession(old.id, EditorApp.vn, 'Old');
+        final freshSession = await repo.startSession(
+          fresh.id,
+          EditorApp.capcut,
+          'Fresh',
+          root: CopyRoot.pictures,
+        );
+
+        // Not given, the root is Movies: where every session copied before.
+        expect(oldSession.root, CopyRoot.movies);
+        expect(freshSession.root, CopyRoot.pictures);
+        expect((await repo.sessionOf(old.id))!.root, CopyRoot.movies);
+        expect((await repo.sessionOf(fresh.id))!.root, CopyRoot.pictures);
+        expect(
+          (await repo.editState(fresh.id))!.session.root,
+          CopyRoot.pictures,
+        );
+        final raw = await db
+            .customSelect('SELECT reel_id, copy_root FROM vn_sessions')
+            .get();
+        expect(
+          {
+            for (final r in raw)
+              r.read<int>('reel_id'): r.read<String>('copy_root'),
+          },
+          {old.id: 'movies', fresh.id: 'pictures'},
+        );
+        final byReel = {
+          for (final s in await repo.summaries()) s.reelId: s.root,
+        };
+        expect(byReel, {old.id: CopyRoot.movies, fresh.id: CopyRoot.pictures});
+        expect({
+          for (final s in await repo.watchSummaries().first) s.reelId: s.root,
+        }, byReel);
+      },
+    );
 
     test('stores every editor by its name', () async {
       for (final editor in EditorApp.values) {
@@ -472,6 +516,65 @@ void main() {
       expect(states.last!.sentIds, {1});
       expect(states.last!.copies, [_copy(reel.id, 1)]);
       expect(await repo.sessionOf(reel.id), isNotNull);
+    });
+  });
+
+  group('copiesMatching (Phase 13 final review I-1, D-210)', () {
+    test('a name and size equal to a recorded copy of any reel are '
+        'returned; a name or a size that differs is not', () async {
+      final goa = await reels.create('Goa');
+      final paris = await reels.create('Paris');
+      await repo.startSession(goa.id, EditorApp.vn, 'Goa');
+      await repo.startSession(paris.id, EditorApp.capcut, 'Paris');
+      await repo.recordCopies([
+        _copy(goa.id, 1, fileName: '2026-10-26_08-00-00.jpg', sizeBytes: 500),
+        _copy(paris.id, 2, fileName: '2026-10-26_09-00-00.jpg', sizeBytes: 700),
+      ]);
+
+      final found = await repo.copiesMatching([
+        ('2026-10-26_08-00-00.jpg', 500),
+        ('2026-10-26_09-00-00.jpg', 700),
+        ('2026-10-26_08-00-00.jpg', 501),
+        ('2026-10-26_09-00-00.jpg', 500),
+        ('IMG_1.jpg', 500),
+        ('', 500),
+      ]);
+
+      expect(found, {
+        ('2026-10-26_08-00-00.jpg', 500),
+        ('2026-10-26_09-00-00.jpg', 700),
+      });
+    });
+
+    test(
+      'a name that is recorded with another size alone is not a match',
+      () async {
+        final goa = await reels.create('Goa');
+        await repo.startSession(goa.id, EditorApp.vn, 'Goa');
+        await repo.recordCopies([
+          _copy(goa.id, 1, fileName: 'a.jpg', sizeBytes: 500),
+        ]);
+
+        expect(await repo.copiesMatching([('a.jpg', 501)]), isEmpty);
+      },
+    );
+
+    test('nothing recorded, or nothing asked, gives an empty set', () async {
+      expect(await repo.copiesMatching([('a.jpg', 1)]), isEmpty);
+      expect(await repo.copiesMatching(const []), isEmpty);
+    });
+
+    test('a copy forgotten by Done editing no longer matches', () async {
+      final goa = await reels.create('Goa');
+      await repo.startSession(goa.id, EditorApp.vn, 'Goa');
+      await repo.recordCopies([
+        _copy(goa.id, 1, fileName: 'a.jpg', sizeBytes: 5),
+      ]);
+      expect(await repo.copiesMatching([('a.jpg', 5)]), {('a.jpg', 5)});
+
+      await repo.endSession(goa.id);
+
+      expect(await repo.copiesMatching([('a.jpg', 5)]), isEmpty);
     });
   });
 

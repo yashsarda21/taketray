@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/rules/space_check.dart';
+import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/copy_space_controller.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
@@ -165,7 +167,11 @@ class _CopySpaceScreenState extends ConsumerState<CopySpaceScreen> {
     } else if (state.nothingToCopy) {
       body = _Message(
         title: l10n.copyNothingTitle,
-        body: l10n.copyNothingBody,
+        // Only photos were asked for, in an edit from before the update
+        // (R13-15): the way to include them, not "already copied".
+        body: state.plan.leftOutPhotos > 0
+            ? l10n.copyPhotosOnlyLeftOutBody(state.plan.leftOutPhotos)
+            : l10n.copyNothingBody,
         actions: [
           TtButton(
             label: l10n.copyBack,
@@ -257,12 +263,21 @@ class _Check extends StatelessWidget {
     final scheme = context.scheme;
     final plan = state.plan;
     final count = plan.clipIds.length;
+    // "3 clips and 2 photos" with photos among the copies, today's words
+    // without (D-205, R13-1: "clips" counts the videos).
+    final withPhotos = plan.photoCount > 0;
+    final counts = clipsAndPhotosText(
+      l10n,
+      videos: count - plan.photoCount,
+      photos: plan.photoCount,
+    );
     String size(int bytes) => byteSizeText(l10n, bytes);
     final enough = state.enough;
     final free = size(plan.freeBytes);
     final need = size(plan.needBytes);
     final vn = editor == EditorApp.vn;
-    final folder = 'Movies/TakeTray/${plan.folderName}';
+    // The session's root, or Pictures for the session the copy starts (D-204).
+    final folder = copyFolderPath(plan.root, plan.folderName);
 
     final bar = enough
         ? TtStorageBar.enough(
@@ -289,7 +304,11 @@ class _Check extends StatelessWidget {
 
     final children = <Widget>[
       Text(
-        enough ? l10n.copySpaceNeed(count, need) : l10n.copyShortTitle,
+        enough
+            ? withPhotos
+                  ? l10n.copySpaceNeedWith(counts, count, need)
+                  : l10n.copySpaceNeed(count, need)
+            : l10n.copyShortTitle,
         style: tt.text.material.headlineSmall!.copyWith(
           color: scheme.onSurface,
         ),
@@ -297,6 +316,8 @@ class _Check extends StatelessWidget {
       Text(
         enough
             ? l10n.copySpaceFree(free)
+            : withPhotos
+            ? l10n.copyShortBodyWith(counts, count, need, free)
             : l10n.copyShortBody(count, need, free),
         style: bodyStyle,
       ),
@@ -329,6 +350,15 @@ class _Check extends StatelessWidget {
           icon: Symbols.info_rounded,
           title: l10n.copyShortHelpTitle,
           body: l10n.copyShortHelpBody,
+          warning: true,
+        ),
+      // An edit from before the update cannot take photos (R13-15): the
+      // videos copy, and the note says how to include the photos.
+      if (plan.leftOutPhotos > 0)
+        TtCallout(
+          icon: Symbols.info_rounded,
+          title: l10n.copyPhotosLeftOutTitle,
+          body: l10n.copyPhotosLeftOutBody(plan.leftOutPhotos),
           warning: true,
         ),
       if (failed)
@@ -373,7 +403,9 @@ class _Check extends StatelessWidget {
               children: enough
                   ? [
                       TtButton(
-                        label: l10n.copyStart(count),
+                        label: withPhotos
+                            ? l10n.copyStartWith(counts)
+                            : l10n.copyStart(count),
                         icon: Symbols.content_copy_rounded,
                         size: TtButtonSize.large,
                         expand: true,

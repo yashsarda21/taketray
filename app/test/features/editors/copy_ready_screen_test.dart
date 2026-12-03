@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/reel.dart';
@@ -37,6 +38,7 @@ void main() {
     String folder = 'Goa',
     bool copies = true,
     EditorApp editor = EditorApp.vn,
+    CopyRoot root = CopyRoot.movies,
   }) async {
     final (reel, ids) = await reelWithClips(
       tester,
@@ -46,7 +48,7 @@ void main() {
     );
     await real(tester, () async {
       final sessions = h.container.read(editSessionsRepositoryProvider);
-      await sessions.startSession(reel.id, editor, folder);
+      await sessions.startSession(reel.id, editor, folder, root: root);
       if (editor.takesShares) await sessions.recordSent(reel.id, ids);
       if (copies) {
         await sessions.recordCopies([
@@ -217,6 +219,46 @@ void main() {
       expect(find.byType(TtIllustratedSteps), findsOneWidget);
       expect(find.text('Open VN'), findsOneWidget);
     });
+
+    for (final (editor, newWords, oldWords) in [
+      (
+        EditorApp.vn,
+        'Inside Pictures › TakeTray.',
+        'Inside Movies › TakeTray.',
+      ),
+      (
+        EditorApp.capcut,
+        "It's in Pictures › TakeTray.",
+        "It's in Movies › TakeTray.",
+      ),
+    ]) {
+      testApp('${editor.name}: the ready steps name Pictures for a new edit '
+          "and Movies for an old one: the session's root (D-204)", (
+        tester,
+      ) async {
+        final (fresh, _) = await readyReel(
+          tester,
+          editor: editor,
+          root: CopyRoot.pictures,
+        );
+        final (old, _) = await readyReel(
+          tester,
+          name: 'Old',
+          folder: 'Old',
+          editor: editor,
+        );
+        String step2(WidgetTester tester) => tester
+            .widget<TtIllustratedSteps>(find.byType(TtIllustratedSteps))
+            .steps[1]
+            .body;
+
+        await open(tester, fresh.id);
+        expect(step2(tester), newWords);
+
+        await open(tester, old.id);
+        expect(step2(tester), oldWords);
+      });
+    }
 
     testApp("the session's folder, also after the reel was renamed", (
       tester,

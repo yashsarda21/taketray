@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/domain/models/clip_ref.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/platform/editors_api.g.dart';
 import 'package:taketray/platform/editors_bridge.dart';
 
@@ -142,6 +143,8 @@ void main() {
     expect(clips[1].volumeName, isNull);
     expect(clips[1].mediaStoreId, isNull);
     expect(clips[1].pickerUri, 'content://media/picker/0/x/media/42');
+    expect(clips[0].mimeType, 'video/mp4');
+    expect(clips[1].mimeType, 'video/quicktime');
   }
 
   void expectRefs(Object? sent) {
@@ -149,6 +152,7 @@ void main() {
     expect(refs.single.mediaStoreId, 7);
     expect(refs.single.folderName, 'Goa');
     expect(refs.single.fileName, '2026-10-12_14-32-05.mp4');
+    expect(refs.single.root, EditorsRootMsg.movies);
   }
 
   test('apps passes the names and size and maps each answer', () async {
@@ -182,6 +186,29 @@ void main() {
       expectClips(api.args[1]);
     }
   });
+
+  test(
+    'a photo goes with its picker address and its image type (D-206)',
+    () async {
+      const photo = ClipRef(
+        pickerUri: 'content://media/picker/0/x/media/photo-1',
+        mimeType: 'image/heic',
+      );
+
+      await bridge.sendTo('com.x', [_detected, photo]);
+      final sent = api.args[1]! as List<ShareClipMsg>;
+      expect(sent[1].mimeType, 'image/heic');
+      expect(sent[1].pickerUri, 'content://media/picker/0/x/media/photo-1');
+      expect(sent[1].volumeName, isNull);
+      expect(sent[1].mediaStoreId, isNull);
+
+      await bridge.shareWithChooser([photo], 'Share');
+      expect(
+        (api.args[0]! as List<ShareClipMsg>).single.mimeType,
+        'image/heic',
+      );
+    },
+  );
 
   test('shareWithChooser, openApp and openStoreListing pass through', () async {
     expect(await bridge.shareWithChooser([_detected, _picked], 'Share'), true);
@@ -232,6 +259,7 @@ void main() {
         fileName: 'a.mp4',
         sizeBytes: 5,
         ownedByTakeTray: false,
+        root: EditorsRootMsg.movies,
       ),
     ];
     expect(await bridge.filesInCopyFolders(), const [
@@ -243,6 +271,49 @@ void main() {
         ownedByTakeTray: false,
       ),
     ]);
+  });
+
+  test('root is mapped both ways on every message and call', () async {
+    expect(_ref.root, CopyRoot.movies);
+    for (final (root, msg) in [
+      (CopyRoot.movies, EditorsRootMsg.movies),
+      (CopyRoot.pictures, EditorsRootMsg.pictures),
+    ]) {
+      final ref = CopyFileRef(
+        mediaStoreId: 7,
+        folderName: 'Goa',
+        fileName: 'a.jpg',
+        root: root,
+      );
+      for (final call in <Future<Object?> Function()>[
+        () => bridge.existingCopies([ref]),
+        () => bridge.deleteCopies([ref]),
+        () => bridge.requestDelete([ref]),
+      ]) {
+        await call();
+        expect((api.args[0]! as List<CopyFileRefMsg>).single.root, msg);
+      }
+      api.files = [
+        CopyFolderFileMsg(
+          mediaStoreId: 9,
+          folderName: 'Goa',
+          fileName: 'a.jpg',
+          sizeBytes: 5,
+          ownedByTakeTray: true,
+          root: msg,
+        ),
+      ];
+      expect(await bridge.filesInCopyFolders(), [
+        CopyFolderFile(
+          mediaStoreId: 9,
+          folderName: 'Goa',
+          fileName: 'a.jpg',
+          sizeBytes: 5,
+          ownedByTakeTray: true,
+          root: root,
+        ),
+      ]);
+    }
   });
 
   test('requestDelete sends the refs', () async {
@@ -308,6 +379,32 @@ void main() {
         const CopyFileRef(mediaStoreId: 7, folderName: 'Goa', fileName: 'b'),
       ),
     );
+    const inPictures = CopyFileRef(
+      mediaStoreId: 7,
+      folderName: 'Goa',
+      fileName: '2026-10-12_14-32-05.mp4',
+      root: CopyRoot.pictures,
+    );
+    expect(_ref, isNot(inPictures));
+    expect(_ref.hashCode, isNot(inPictures.hashCode));
+    const file = CopyFolderFile(
+      mediaStoreId: 9,
+      folderName: 'Goa',
+      fileName: 'a.mp4',
+      sizeBytes: 5,
+      ownedByTakeTray: true,
+    );
+    expect(file.root, CopyRoot.movies);
+    const filePictures = CopyFolderFile(
+      mediaStoreId: 9,
+      folderName: 'Goa',
+      fileName: 'a.mp4',
+      sizeBytes: 5,
+      ownedByTakeTray: true,
+      root: CopyRoot.pictures,
+    );
+    expect(file, isNot(filePictures));
+    expect(file.hashCode, isNot(filePictures.hashCode));
     expect(
       InstalledApp(
         packageName: 'a',

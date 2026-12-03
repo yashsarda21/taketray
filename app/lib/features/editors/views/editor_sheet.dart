@@ -7,8 +7,10 @@ import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
+import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/editor_choices.dart';
 import 'package:taketray/features/editors/views/editor_missing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
@@ -42,12 +44,13 @@ sealed class _Chosen {
   EditorPick? get pick;
 }
 
-/// The originals went to [editor]: [count] clips.
+/// The originals went to [editor], as [outcome] tells (how many, the
+/// photos among them, and what became of photos sent as copies).
 class _Sent extends _Chosen {
-  const _Sent(this.editor, this.count);
+  const _Sent(this.editor, this.outcome);
 
   final EditorApp editor;
-  final int count;
+  final SendOutcome outcome;
 
   @override
   EditorPick get pick => editorPickOf(editor);
@@ -123,9 +126,19 @@ extension EditorSheetOutcomePicked on EditorSheetOutcome {
 /// sits under the subtitle; it closes the sheet and returns
 /// [EditorSheetOutcome.chooseInstead] with nothing sent or stored.
 ///
+/// [photoCount] is how many of [clipIds] are photos (D-200, R13-1). With
+/// none the title is as above. With videos and photos it counts them apart,
+/// "clips" being the videos: "Edit 8 clips and 2 photos in…", or "Edit all
+/// 8 clips and 2 photos in…" for every clip. With photos only it is "Edit 2
+/// photos in…", never "all".
+///
 /// - **CapCut and Instagram Edits** get the originals in one share
 ///   (`EditSessionService.sendOriginals`: the session and the sent clips are
-///   written first and taken back if the share fails). **Sent**: the sheet
+///   written first and taken back if the share fails). CapCut with videos
+///   and photos together gets the videos by that share and the photos as
+///   copies in the session's folder, in the same tap (D-207): "Sent 8 clips
+///   to CapCut. Add the 2 photos from Pictures › TakeTray", or "Couldn't
+///   copy the photos…" when the copy cannot start. **Sent**: the sheet
 ///   closes, the reel's page shows "Sent {n} clips to {editor}", and 1.3 s
 ///   later "Mark {name} as Ready to edit?" is offered, only when the reel is
 ///   still Collecting. No route is popped: the page that opened the sheet
@@ -153,7 +166,12 @@ Future<EditorSheetOutcome> showEditorSheet(
   required int reelId,
   required List<int> clipIds,
   bool allClips = false,
+  int photoCount = 0,
 }) async {
+  assert(
+    photoCount >= 0 && photoCount <= clipIds.length,
+    'photoCount counts photos among clipIds',
+  );
   // Everything the end needs is looked up now: the page under the sheet may
   // be gone when a send ends well.
   final l10n = AppLocalizations.of(context);
@@ -173,6 +191,7 @@ Future<EditorSheetOutcome> showEditorSheet(
       reelId: reelId,
       clipIds: clipIds,
       allClips: allClips,
+      photoCount: photoCount,
       lastEditor: last,
     ),
   );
@@ -192,16 +211,68 @@ Future<EditorSheetOutcome> showEditorSheet(
         l10n,
         container.read(editSessionServiceProvider),
         clipIds,
+        photoCount: photoCount,
       );
       return EditorSheetOutcome.shared;
-    case _Sent(:final editor, :final count):
+    case _Sent(:final editor, :final outcome):
+      // A photo copy that did not start, or photos an old edit cannot take,
+      // are words to read, not a Sent: no icon.
+      final sentAll = switch (outcome.photoCopies) {
+        PhotoCopies.none || PhotoCopies.asCopies => true,
+        PhotoCopies.notCopied || PhotoCopies.leftOut => false,
+      };
       snacks.show(
-        l10n.editorSentSnack(count, editorName(l10n, editor)),
+        _sentText(l10n, editor, outcome),
+        done: sentAll,
         icon: Symbols.open_in_new_rounded,
+        // The two long notes (about 170 characters) come as TakeTray returns
+        // from the editor, beside the copy screens and the Ready question:
+        // they stay as long as a snack with an action (final review M-8).
+        duration: sentAll
+            ? null
+            : Duration(
+                milliseconds: TtMetrics.snackDurationWithActionMillis.round(),
+              ),
       );
       unawaited(_offerReady(navigator, container, reelId));
       return EditorSheetOutcome.sent;
   }
+}
+
+/// The Sent snack's words for [outcome] (D-206, D-207): "Sent 2 clips to
+/// CapCut", "Sent 2 clips and 1 photo to Instagram Edits", or for CapCut's
+/// photos as copies "Sent 8 clips to CapCut. Add the 2 photos from Pictures ›
+/// TakeTray"; a photo copy that did not start, or an edit from before the
+/// update whose photos cannot join it (R13-15), keeps "Sent 8 clips to
+/// CapCut." and adds its own sentence.
+String _sentText(AppLocalizations l10n, EditorApp editor, SendOutcome outcome) {
+  final name = editorName(l10n, editor);
+  final count = outcome.sentCount;
+  final photos = outcome.sentPhotos;
+  return switch (outcome.photoCopies) {
+    PhotoCopies.asCopies => l10n.editorSentPhotosAsCopies(
+      l10n.reelCardClips(count),
+      name,
+      l10n.photoCount(outcome.photoCopyCount),
+      // The service always names the root of copies it made or found.
+      outcome.photoCopyRoot!.dir,
+    ),
+    PhotoCopies.notCopied => l10n.editorSentThenNote(
+      l10n.reelCardClips(count),
+      name,
+      l10n.editorPhotosNotCopied,
+    ),
+    PhotoCopies.leftOut => l10n.editorSentThenNote(
+      l10n.reelCardClips(count),
+      name,
+      l10n.copyPhotosOnlyLeftOutBody(outcome.photoCopyCount),
+    ),
+    PhotoCopies.none when photos == 0 => l10n.editorSentSnack(count, name),
+    PhotoCopies.none => l10n.editorSentSnackWith(
+      clipsAndPhotosText(l10n, videos: count - photos, photos: photos),
+      name,
+    ),
+  };
 }
 
 /// The editor used last, or null when none was or it cannot be read (logged
@@ -257,11 +328,15 @@ class _EditorSheet extends ConsumerStatefulWidget {
     required this.reelId,
     required this.clipIds,
     required this.allClips,
+    required this.photoCount,
     required this.lastEditor,
   });
 
   final int reelId;
   final List<int> clipIds;
+
+  /// How many of [clipIds] are photos (see [showEditorSheet]).
+  final int photoCount;
 
   /// The row used last, read before the sheet opened; null for none.
   final EditorPick? lastEditor;
@@ -350,7 +425,7 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
     if (!mounted) return;
     switch (outcome.result) {
       case SendResult.sent:
-        navigator.pop(_Sent(editor, outcome.sentCount));
+        navigator.pop(_Sent(editor, outcome));
       case SendResult.notInstalled:
         await showEditorMissingDialog(context, editor);
         if (!mounted) return;
@@ -373,6 +448,24 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
     final asked = widget.clipIds.toSet();
     final clips = ref.read(reelClipsProvider(widget.reelId)).value ?? const [];
     return clips.any((c) => asked.contains(c.clip.id) && !c.clip.missing);
+  }
+
+  /// "Edit {n} clips in…" (or "Edit all {n} clips in…"); with photos the
+  /// videos and photos apart, and photos alone never "all" (D-200).
+  String _title(AppLocalizations l10n) {
+    final count = widget.clipIds.length;
+    final photos = widget.photoCount;
+    if (photos == 0) {
+      return widget.everyClip
+          ? l10n.editorSheetTitleAll(count)
+          : l10n.editorSheetTitle(count);
+    }
+    final videos = count - photos;
+    if (videos == 0) return l10n.editorSheetTitleWith(l10n.photoCount(photos));
+    final counts = clipsAndPhotosText(l10n, videos: videos, photos: photos);
+    return widget.everyClip
+        ? l10n.editorSheetTitleAllWith(counts)
+        : l10n.editorSheetTitleWith(counts);
   }
 
   @override
@@ -442,9 +535,7 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
       // A send is running: the sheet stays until it has an answer.
       canPop: !_busy,
       child: TtSheet(
-        title: widget.everyClip
-            ? l10n.editorSheetTitleAll(widget.clipIds.length)
-            : l10n.editorSheetTitle(widget.clipIds.length),
+        title: _title(l10n),
         footer: failed == null
             ? null
             : SheetFailure(
