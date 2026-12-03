@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/domain/models/plan.dart';
+import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/reels/views/reels_screen.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
@@ -16,6 +17,7 @@ import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../support/fake_billing_bridge.dart';
 import '../../support/fixed_entitlement.dart';
+import '../../support/fixed_onboarding.dart';
 import '../../support/pump_screen.dart';
 import '../../support/test_app.dart';
 import '../../support/vm_harness.dart';
@@ -241,6 +243,242 @@ void main() {
     for (final leak in ['₹', '129', '149', 'Oct', 'taketray_', 'token']) {
       expect(text, isNot(contains(leak)), reason: leak);
     }
+  });
+
+  group('the moments wait for onboarding (D-136, D-237)', () {
+    // Not onboarded; the practice guide's start card (a popup of its own)
+    // is answered, so it does not hold the sheet back after setup.
+    MomentsApp fresh(WidgetTester tester) => MomentsApp(
+      tester,
+      onboarding: () =>
+          FixedOnboarding(done: false, introPlayed: true, homeTipSeen: true),
+    );
+
+    Future<void> finishOnboarding(MomentsApp app) async {
+      await app.real(
+        () =>
+            app.container.read(onboardingControllerProvider.notifier).finish(),
+      );
+      await app.frames();
+    }
+
+    testApp('the sheet never shows during onboarding, and shows once '
+        'onboarding is done', (tester) async {
+      final app = fresh(tester);
+      await app.pump();
+      expect(app.path, isNot(Routes.reels), reason: 'the welcome flow');
+      // A session that tagged ended, somehow, before onboarding is done.
+      app.container.read(freeWeekMomentsProvider.notifier).sessionEnded(2);
+      await app.frames();
+      expect(app.sheet, findsNothing);
+      expect(await app.real(app.phone.freeWeekSheetShown), isFalse);
+
+      await finishOnboarding(app);
+
+      expect(app.path, Routes.reels);
+      expect(app.sheet, findsOneWidget);
+    });
+
+    testApp('Plans once never opens during onboarding, and opens at the '
+        'first look after onboarding is done', (tester) async {
+      final app = fresh(tester);
+      await app.weekStartedAgo(const Duration(days: 8));
+      await app.pump();
+      await app.pass(const Duration(seconds: 5));
+      expect(app.plans, findsNothing);
+      expect(
+        await app.real(app.phone.plansAtEndShown),
+        isFalse,
+        reason: 'the flag is kept for later',
+      );
+      app.resume();
+      await app.frames();
+      expect(app.plans, findsNothing, reason: 'a resume is no exception');
+
+      await finishOnboarding(app);
+
+      expect(app.plansFrom, PlansFrom.ended);
+      expect(await app.real(app.phone.plansAtEndShown), isTrue);
+    });
+  });
+
+  group('the host waits for the right screen', () {
+    testApp('a due sheet waits while another page is in front, and shows '
+        'when Reels is back', (tester) async {
+      final app = MomentsApp(tester);
+      await app.newReel('Goa');
+      await app.waiting(3);
+      await app.pump();
+      await app.openPlayer();
+      await app.tagInto('Goa');
+
+      // The session ends on Settings, not on a tab that shows the sheet.
+      app.router.go(Routes.settings);
+      await app.frames();
+      expect(app.path, Routes.settings);
+      expect(app.sheet, findsNothing, reason: 'Settings is in front');
+
+      app.router.go(Routes.toTag);
+      await app.frames();
+      expect(app.sheet, findsOneWidget);
+    });
+
+    testApp('a due sheet waits while Plans is pushed over Reels', (
+      tester,
+    ) async {
+      final app = MomentsApp(tester);
+      await app.newReel('Goa');
+      await app.waiting(3);
+      await app.pump();
+      await app.openPlayer();
+      await app.tagInto('Goa');
+      app.router.go(Routes.reels);
+      unawaited(app.router.push<void>(Routes.plansFrom(PlansFrom.settings)));
+      await app.frames();
+      expect(app.plans, findsOneWidget);
+      expect(app.sheet, findsNothing);
+
+      app.router.pop();
+      await app.frames();
+
+      expect(app.sheet, findsOneWidget);
+    });
+
+    testApp('Plans-once skips while Plans is already open, and marks '
+        'nothing', (tester) async {
+      final app = MomentsApp(tester);
+      // Play is away at the start, so nothing opens by itself.
+      app.h.billing.purchasesStatus = BillingStatus.unavailable;
+      await app.weekStartedAgo(const Duration(days: 8));
+      await app.pump();
+      await tester.pump(firstCheckLimit + const Duration(seconds: 1));
+      await app.frames();
+      expect(app.plans, findsNothing);
+      // The person opens Plans themselves, and Play is back at a resume.
+      unawaited(app.router.push<void>(Routes.plansFrom(PlansFrom.settings)));
+      await app.frames();
+      expect(app.plansFrom, PlansFrom.settings);
+      app.h.billing.purchasesStatus = BillingStatus.ok;
+
+      app.resume();
+      await app.frames();
+
+      expect(app.entitlement.state, PlanState.ended);
+      expect(app.entitlement.confirmed, isTrue);
+      expect(app.plansFrom, PlansFrom.settings, reason: 'no second Plans');
+      expect(await app.real(app.phone.plansAtEndShown), isFalse);
+      app.router.pop();
+      await app.frames();
+      expect(app.plans, findsNothing, reason: 'only one Plans was open');
+    });
+  });
+
+  group('a pending payment that completes, and what is on top', () {
+    Future<MomentsApp> pendingApp(WidgetTester tester) async {
+      final app = MomentsApp(tester);
+      app.h.billing.owned = [_bought(pending: true)];
+      await app.weekStartedAgo(const Duration(days: 8));
+      await app.pump();
+      return app;
+    }
+
+    Future<void> complete(MomentsApp app) async {
+      app.h.billing.owned = [_bought()];
+      app.h.billing.emit(
+        PlayPurchases(status: BillingStatus.ok, purchases: [_bought()]),
+      );
+      await app.frames();
+      await app.tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testApp('another page on top stays: the snack shows, nothing is popped', (
+      tester,
+    ) async {
+      final app = await pendingApp(tester);
+      unawaited(app.router.push<void>(Routes.backup));
+      await app.frames();
+      expect(app.path, Routes.backup);
+
+      await complete(app);
+
+      expect(find.text('Your subscription is active'), findsOneWidget);
+      expect(app.path, Routes.backup, reason: 'not Plans: left alone');
+    });
+
+    testApp('Plans with nothing under it goes to Reels', (tester) async {
+      final app = await pendingApp(tester);
+      app.router.go(Routes.plansFrom(PlansFrom.settings));
+      await app.frames();
+      expect(app.plans, findsOneWidget);
+      expect(app.router.canPop(), isFalse);
+
+      await complete(app);
+
+      expect(find.text('Your subscription is active'), findsOneWidget);
+      expect(app.plans, findsNothing);
+      expect(app.path, Routes.reels);
+    });
+  });
+
+  group('the read-only banners wait for Google Play (R15-27)', () {
+    // The same anti-goal as F17: a paying person never sees a lock, before
+    // Google Play has answered included.
+    for (final (name, lastKnown) in [
+      ('last known active', true),
+      ('never seen by this phone', false),
+    ]) {
+      testApp('Play held, $name, week over: no Read-only banner; a payer '
+          'never sees one', (tester) async {
+        final app = MomentsApp(tester);
+        app.h.billing
+          ..owned = [_bought()]
+          ..hold();
+        if (lastKnown) {
+          await app.real(
+            () => app.phone.recordPlanCheck(
+              LastKnownPlan(
+                state: PlanState.active,
+                product: PlanProduct.monthly,
+                checkedAt: momentsT0.subtract(const Duration(days: 20)),
+              ),
+            ),
+          );
+        }
+        await app.real(app.phone.markPlansAtEndShown);
+        await app.weekStartedAgo(const Duration(days: 8));
+        await app.pump();
+        expect(app.entitlement.confirmed, isFalse);
+        expect(find.text('Read-only'), findsNothing);
+
+        app.h.billing.release();
+        await app.frames();
+
+        expect(app.entitlement.state, PlanState.active);
+        expect(find.text('Read-only'), findsNothing);
+      });
+    }
+
+    testApp('a read-only person sees the banner once Play has answered', (
+      tester,
+    ) async {
+      final app = MomentsApp(tester);
+      app.h.billing.hold();
+      await app.real(app.phone.markPlansAtEndShown);
+      await app.weekStartedAgo(const Duration(days: 8));
+      await app.pump();
+      expect(app.entitlement.state, PlanState.ended);
+      expect(find.text('Read-only'), findsNothing, reason: 'Play is silent');
+
+      app.h.billing.release();
+      await app.frames();
+
+      expect(app.entitlement.confirmed, isTrue);
+      expect(find.text('Read-only'), findsOneWidget);
+      expect(
+        find.text('Your free week has ended. Subscribe to keep tagging.'),
+        findsOneWidget,
+      );
+    });
   });
 
   group('the sheet', () {

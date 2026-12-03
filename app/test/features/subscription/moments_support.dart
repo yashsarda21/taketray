@@ -10,6 +10,7 @@ import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/models/reel.dart';
+import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
 import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
 import 'package:taketray/features/subscription/views/free_week_sheet.dart';
@@ -33,9 +34,16 @@ final DateTime momentsT0 = DateTime.utc(2026, 10, 9, 10);
 /// Everything is in real time for the database (`settle`) and in test time
 /// for the frames, as the tag player's own whole-app tests do.
 class MomentsApp {
-  MomentsApp(this.tester, {DateTime? now})
-    : h = VmHarness(now: now ?? momentsT0, moments: FreeWeekMoments.new),
-      holds = FakeHolds() {
+  MomentsApp(
+    this.tester, {
+    DateTime? now,
+    OnboardingController Function()? onboarding,
+  }) : h = VmHarness(
+         now: now ?? momentsT0,
+         moments: FreeWeekMoments.new,
+         onboarding: onboarding,
+       ),
+       holds = FakeHolds() {
     platform = FakeVideoPlayerPlatform.install();
   }
 
@@ -166,6 +174,10 @@ class MomentsApp {
     await tester.pump(time);
     await frames(5);
   }
+
+  /// The app's own container.
+  ProviderContainer get container =>
+      ProviderScope.containerOf(tester.element(find.byType(TakeTrayApp)));
 
   /// What the app's entitlement is now.
   Entitlement get entitlement =>

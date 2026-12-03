@@ -295,6 +295,26 @@ void main() {
     });
   });
 
+  group('no read-only banner before Google Play has answered (R15-27)', () {
+    testApp('Reels and To tag: an unconfirmed read-only entitlement shows '
+        'none; a confirmed one shows it', (tester) async {
+      Future<void> pump(Entitlement entitlement) => pumpScreen(
+        tester,
+        const _Page(Column(children: [ReelsPlanBanner(), ToTagPlanBanner()])),
+        overrides: [toTagControllerProvider.overrideWith(() => _Waiting(3))],
+        entitlement: entitlement,
+      );
+
+      await pump(fixedEntitlement(PlanState.ended, confirmed: false));
+      expect(_anyBanner, findsNothing);
+      await pump(fixedEntitlement(PlanState.lapsed, confirmed: false));
+      expect(_anyBanner, findsNothing);
+
+      await pump(fixedEntitlement(PlanState.ended));
+      expect(_anyBanner, findsNWidgets(2));
+    });
+  });
+
   group('a person who can tag sees no banner at all', () {
     final unlocked = <String, Entitlement>{
       'day 1': fixedEntitlement(PlanState.trial),

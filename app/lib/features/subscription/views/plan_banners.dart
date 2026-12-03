@@ -20,7 +20,8 @@ import 'package:taketray_ui/taketray_ui.dart';
 ///   one button): from the local midnight before the end day until the week
 ///   ends, "Your free week ends tomorrow" (on the end day, "today") with
 ///   Monthly's price from Play. Its tap opens Plans (from `banner`);
-/// - **read-only** (an `info` banner, `lock`, in a region read "Read-only"):
+/// - **read-only** (an `info` banner, `lock`, in a region read "Read-only"),
+///   only once Google Play has answered (R15-27):
 ///   "Read-only" after the free week or a plan, "Payment pending" while Play
 ///   confirms a payment, with the text for the state and a tonal **See
 ///   plans** (none while pending);
@@ -37,6 +38,9 @@ class ReelsPlanBanner extends ConsumerWidget {
     if (entitlement == null) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     if (!entitlement.unlocks) {
+      // R15-27: a payer is never shown a lock, before Google Play has
+      // answered included (the phone may not know their plan yet).
+      if (!entitlement.confirmed) return const SizedBox.shrink();
       return _ReadOnlyBanner(
         title: entitlement.state == PlanState.pending
             ? l10n.readOnlyPendingTitle
@@ -85,7 +89,8 @@ class ToTagPlanBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entitlement = ref.watch(entitlementControllerProvider).value;
-    if (entitlement == null || entitlement.unlocks) {
+    // Read-only and confirmed by Google Play (R15-27, as on Reels).
+    if (entitlement == null || entitlement.unlocks || !entitlement.confirmed) {
       return const SizedBox.shrink();
     }
     final waiting = ref.watch(toTagControllerProvider).value?.length ?? 0;

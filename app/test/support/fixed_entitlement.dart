@@ -12,12 +12,14 @@ final DateTime fixedEntitlementAt = DateTime.utc(2026, 10, 9, 10);
 /// default [fixedEntitlementAt]), with a free week that started [day] - 1
 /// days before [at]: day 1 by default, so a trial unlocks. A state after the
 /// week (`ended`, `lapsed`) gets a week that ended a day before [at]; a plan
-/// state gets [product] (monthly by default).
+/// state gets [product] (monthly by default). It is [confirmed] by Play unless
+/// told otherwise (Play has not answered yet).
 Entitlement fixedEntitlement(
   PlanState state, {
   DateTime? at,
   int day = 1,
   PlanProduct? product,
+  bool confirmed = true,
 }) {
   final now = at ?? fixedEntitlementAt;
   final over = state == PlanState.ended || state == PlanState.lapsed;
@@ -33,7 +35,7 @@ Entitlement fixedEntitlement(
     product: hasPlan ? (product ?? PlanProduct.monthly) : null,
     freeWeek: FreeWeek(start.toUtc()),
     seenAt: now.toUtc(),
-    confirmed: true,
+    confirmed: confirmed,
   );
 }
 

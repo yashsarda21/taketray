@@ -139,7 +139,12 @@ class _SubscriptionMomentsHostState
 
   // The free-week sheet --------------------------------------------------
 
-  void _check() {
+  /// Looks at whether the sheet may show now. A sheet that may show waits one
+  /// frame first and is looked at again ([settled]): the router may be in the
+  /// middle of changing its pages (onboarding has just ended), and a sheet
+  /// pushed then would be taken away with the page under it, closing at once
+  /// and spending the flag.
+  void _check({bool settled = false}) {
     if (!mounted || _showing || !_ready) return;
     if (!ref.read(freeWeekMomentsProvider.notifier).sheetDue) return;
     if (_popups.isOpen) {
@@ -162,6 +167,15 @@ class _SubscriptionMomentsHostState
       return;
     }
     _showing = true;
+    if (!settled) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          _showing = false;
+          _check(settled: true);
+        })
+        ..ensureVisualUpdate();
+      return;
+    }
     unawaited(_showSheet(overlay.context));
   }
 
