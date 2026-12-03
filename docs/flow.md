@@ -2177,7 +2177,7 @@ Runs inside `tool/check` (step "test widgetbook") and with `(cd widgetbook && ..
 
 ### The free week and the subscription (`lib/features/subscription/`, Phase 15)
 
-Built task by task; this section grows with each (Task 2 is the rule and the clock, D-227; Task 3 is what is stored, D-228; Task 5 is the provider, D-230; Task 6 is TakeTray Dev's fake Google Play, D-231; Task 8 is Terms and Privacy, D-233; Task 9 is Plans, D-234; Task 10 is the read-only gate, D-235; Task 11 is Settings › Subscription, D-236; Task 12 is the free-week moments, D-237).
+Built task by task; this section grows with each (Task 2 is the rule and the clock, D-227; Task 3 is what is stored, D-228; Task 5 is the provider, D-230; Task 6 is TakeTray Dev's fake Google Play, D-231; Task 8 is Terms and Privacy, D-233; Task 9 is Plans, D-234; Task 10 is the read-only gate, D-235; Task 11 is Settings › Subscription, D-236; Task 12 is the free-week moments, D-237; Task 13 is the day-before reminder, D-238, which has its own section, "The free week reminder"; Task 14 is release signing, D-239; Task 15 is the Patrol flows, D-240). The learning guide is `docs/learn/phase-15-subscription.md`.
 
 #### The rule (`lib/domain/rules/entitlement.dart`, `lib/domain/rules/free_week.dart`, `lib/domain/models/plan.dart`, Phase 15 Task 2, D-227)
 

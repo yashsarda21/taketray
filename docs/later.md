@@ -4,22 +4,6 @@ Items that reviews found and parked for a later phase. When a phase is planned, 
 
 Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26), the Phase 2 task reviews and its final whole-branch review (2026-10-27), and the Phase 3 learning guide (2026-10-29).
 
-## Next: free week and subscription (owner, 2026-11-22)
-
-- **Build D-170.**
-  - **Spec:** `design/handoff/subscription.md`.
-  - **Reference:** hub screens 41–45 and the prototype flow "Free week and subscription".
-  - **Includes:**
-    - Play Console products;
-    - the `in_app_purchase` setup;
-    - the entitlement state machine, with the clock and offline rules;
-    - the read-only gate on the listed actions;
-    - the five screens;
-    - the reminder notification;
-    - the Settings group;
-    - the merged-manifest INTERNET check;
-    - wording updates (README, Play listing, website, privacy policy).
-
 ## Phase 4
 
 - The reel page (D-87) verifies its clips when it opens, not when the app returns to the front while it stays open (To tag does both, D-75). Add the resume check to `ReelDetailController` if the owner wants it.
@@ -103,6 +87,12 @@ Sources: the Phase 1 task reviews and its final whole-branch review (2026-10-26)
 ## Phase 15 (free week and subscription)
 
 - **The share screen's New reel stays open after the free week** (R15-13, D-235). "Save to TakeTray" from another app's share menu runs in its own Flutter engine (`save_reference_sheet.dart`), which has no billing bridge and no entitlement, so its **New reel** does not ask `requirePlan`; a person whose week has ended can still make a new reel there (only to save a reference into it). The gate is not put into `showReelForm`, which the share screen shares. If the owner wants it locked too: hand the share engine the last known entitlement through its launch arguments (it cannot ask Play itself), gate its New reel on that, and show the locked sheet's `reel` words there with **See plans** opening TakeTray at Plans.
+- **A clock wrongly moved forward ends a free week early** (D-227, point 6). Every clock decision uses `max(now, latestSeenAt)`, so a person who sets the phone's date forward, opens TakeTray, and sets it back finds the free week ended, and nothing short of a reinstall restarts it (a reinstall restarts it by design, R15-6). It is the cost of defending the cheap cheat (moving the clock back) with no server; a test pins it on purpose. If users meet it (a travel or time-zone mix-up that sets a wrong date for a moment), the options are to ignore a forward jump larger than a day or two when no purchase was seen, or to let Settings › Subscription offer "restart my free week" once. Neither is built.
+- **A plan bought outside the app while it is closed can still let the day-before reminder post once** (R15-28, D-238). The reminder's alarm and receiver are Kotlin and cannot ask Google Play. If a person buys a plan on another device, or in Play's own page, while TakeTray is closed, the alarm can still post "Your free week ends tomorrow" once. The app fixes the mirror on its next start. Fix idea, only if a person reports it: a Kotlin-side read of Play's purchases in the receiver before it posts (it is the one place Kotlin would need billing), or accepting it.
+
+### Parked Minors of the Phase 15 reviews
+
+The Minors of the Phase 15 task reviews that the Minors batch before the whole-phase review does not fix are listed here, with the review they came from; each is deleted when it is done.
 
 ## Phase 14 (practice guide)
 
@@ -149,6 +139,13 @@ Each Minor a Phase 14 step review parked and the Minors batch did not fix is lis
 - **A picked clip and its folder twin** (D-115, D-57). After full access comes back, a video added through the photo picker and the same video added from its folder are two clips (the address and the MediaStore number are different identities; the fingerprint is not one). The scan can make a twin too, with no second action by the user: Shooting mode on, access drops to limited, a camera video is picked into To tag, full access returns, and the next scan adds the same video past the baseline as a MediaStore clip (final review M-3). Both are undoable and removable. If it bites, offer to merge the two when a folder add finds a picked clip with the same fingerprint, asking the user first; never merge silently.
 
 ## Phase 11 (polish and release)
+
+- **The wording that ships with the release must change from "free / no in-app purchases" (D-170, built by D-226 to D-240).** Every place that says the app is free, or has no purchases, is wrong from the day the subscription ships. Phase 11 changes each one, and checks by search (`free`, `no in-app`, `in-app purchase`, `no payments`) that none is left:
+  - **README** (done in Phase 15, Task 16): "v1 is free" is now "Free for a week, then a monthly or yearly subscription through Google Play; without one, everything you made stays readable.", and the "Fully offline and private" line ends "Payments are handled by Google Play; TakeTray never sees your payment details."
+  - **The Play listing:** "free" and "no in-app purchases" go. Describe the free week (7 days, no card needed) and the monthly and yearly subscription through Google Play, say that without a plan the app is read-only and everything made stays readable, and make the listing's purchase disclosures say that the app sells subscriptions. The app itself shows no price of its own (Google Play's own are shown), so a price in the listing text is the owner's choice and must match Play Console.
+  - **The website design's FAQ and hero tags** (the design is outside this repository): the hero tag that says free, or no purchases, and the FAQ answer about cost, are reworded the same way. Any FAQ line about the internet or privacy stays true as it is: TakeTray has no internet permission, and Google Play (not TakeTray) handles payments.
+  - **The privacy policy:** add the payments sentence, word for word from `privacyPaymentsBody` in `app/lib/l10n/app_en.arb`: "Payments are handled by Google Play under Google's privacy policy; TakeTray never sees your payment details. Google Play tells TakeTray on this phone only whether you have a plan, which one, and whether it renews."
+  - **Reuse the in-app text.** The Terms and Privacy pages inside the app (D-233: `terms…` and `privacy…` in `app_en.arb`, shown by `TermsScreen` and `PrivacyScreen`) are plain, carry no price, and have a test that pins every claim to the code. They now name every way something leaves the phone because the person started it (clips sent to an editor or shared, a backup file, an error log, a reference link opened in the browser, R15-26). Copy them into the Play listing's long description, the website and the policy instead of writing new sentences, and keep them equal: a claim that changes in the app changes `legal_claims_test` first, and the web text with it.
 
 - **Move Play Billing Library to 9.x** (D-226). The build pins `billing-ktx:8.3.0`, the newest 8.x, which meets Play's 31 Aug 2026 date; 9.0.0 (May 2026) and 9.1.0 exist. Move to 9.x before Play deprecates 8 (two years after its release), and re-read the manifest merger report then (D-226 lists what 8.3.0 merges).
 
@@ -217,3 +214,8 @@ Each Minor a Phase 14 step review parked and the Minors batch did not fix is lis
 - **The first-run practice guide** (D-211) was built by D-214 to D-224: the sample clips, the coach note, glow and overlay, the beats, the hand-off and done pages, the practice container and router, the lit controls, the coach layer, the start card and Settings › Replay the guide, the isolation proof and the Patrol flows. Its learning guide is `docs/learn/phase-14-practice-guide.md`.
 - **Fix: "Mark as Ready to edit?" steals a tap** (D-212) was built by D-213: the question is asked on the person's return from the editor, held on the send's own copy screens and dropped if the person moved on or the editor never came to the front. The same guard covers the "Mark as Published?" offer.
 - The phone check of both is Task 14 (`docs/dev-setup.md`, "Phase 14 check"). What it leaves open is in the "Phase 14" section above.
+
+## Built in Phase 15
+
+- **The free week and the subscription** (D-170, first named "Next: free week and subscription" by the owner on 2026-11-22) was built by D-226 to D-240: Play Billing Library 8 and its one permission, the entitlement rule and the free week's clock, what is stored, the Kotlin and Dart billing bridges, TakeTray Dev's fake Google Play, the plan card and day bar, Terms and Privacy, Plans, the read-only gate and the locked sheet, Settings › Subscription, the free-week sheet, banners and Plans once, the day-before reminder, release signing and the licence key guard, and the Patrol flows. Its learning guide is `docs/learn/phase-15-subscription.md`.
+- What is still to do for it: the Play hand-off (Task 17: the upload key, the first upload, the two products and the licence key) and the phone check (Task 18: `docs/dev-setup.md`, "Phase 15 check"). The wording that must change at release is the first item under "Phase 11" above.

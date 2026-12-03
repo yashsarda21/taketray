@@ -20,9 +20,9 @@ TakeTray is an Android app for Instagram reel creators who film a lot and lose t
 
 Your original videos are never changed, moved or deleted. TakeTray only remembers which clip belongs to which reel.
 
-**Fully offline and private:** no account, no analytics, no ads, and the release app has no internet permission. Everything stays on your phone.
+**Fully offline and private:** no account, no analytics, no ads, and the release app has no internet permission. Everything stays on your phone. Payments are handled by Google Play; TakeTray never sees your payment details.
 
-Built with Flutter, for Android 11 and newer. v1 is free.
+Built with Flutter, for Android 11 and newer. Free for a week, then a monthly or yearly subscription through Google Play; without one, everything you made stays readable.
 
 ## Progress
 
@@ -43,7 +43,8 @@ The app is built in phases. Each phase is planned, built in small tested steps, 
 | 9 | Reference reels: 9A references in the app, 9B Sharing in | 9A merged (#9; S24 tests 4/4, hand checks passed; release install with 9B); 9B done on the S24 (hand checks passed; release share proven after the entry-point fix) |
 | 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | 12 done on the S24 (Patrol 13/13 files; hand checks 24/24); 12B built, phone check pending |
 | 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Built, phone check pending |
-| 14 | First-run practice guide, and Ready to edit asked on the return | Built, phone check pending. **Next: Phase 11** |
+| 14 | First-run practice guide, and Ready to edit asked on the return | Built, phone check pending |
+| 15 | The free week and the subscription | Built, Play hand-off and phone check pending. **Next: Phase 11** |
 | 11 | Release prep for the Play Store | Planned |
 
 ### Phase 0: Foundation
@@ -309,6 +310,28 @@ Phase 14 adds a two-minute practice run for a first-time user, on the app's own 
 - **Task 13, the documents:** the learning guide, the later list and the phone check.
 - **Phone tests**: pending (Task 14): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 14 check). The phone checks of 12B and 13 are still pending too.
 - **Learning guide**: [docs/learn/phase-14-practice-guide.md](docs/learn/phase-14-practice-guide.md) explains the whole phase in plain English, with the real code.
+
+### Phase 15: Free week and subscription (built, Play hand-off and phone check pending)
+Phase 15 builds the owner's design D-170: a new person gets a free week with no card, then a monthly or yearly subscription through Google Play. Without a plan the app is read-only: reels and clips stay visible, Shooting mode keeps collecting, and a backup can still be exported. TakeTray still has no server and no internet permission, and every price comes from Google Play. What each task added:
+- **Task 1, Google's billing library** (D-226): the build gains Play Billing Library 8 and one permission, `com.android.vending.BILLING`; the release check still forbids `INTERNET` and everything else.
+- **Task 2, the rule** (D-227): one pure function says what the person has (free week, plan, plan that won't renew, payment pending, week ended, plan ended), with the clock's rules in local calendar days.
+- **Task 3, what is stored** (D-228): the free week's dates, the last known plan and the once-only flags are phone state, so a backup never holds them and an import keeps them.
+- **Task 4, the Kotlin bridge** (D-229): buying, restoring and asking Google Play, with every purchase's signature checked and acknowledged; tokens, order IDs and signatures never leave Kotlin.
+- **Task 5, the Dart bridge and one provider** (D-230): every screen reads one answer that is right before Google Play replies and offline, and the lock arrives at the end of the week without a restart.
+- **Task 6, a fake Google Play for TakeTray Dev** (D-231): switches in Settings and a debug channel, with a release check that proves none of it is in the real app.
+- **Task 7, the design-system pieces** (D-232): the plan card, the day bar, the tag pill and a busy button, with goldens.
+- **Task 8, Terms and Privacy** (D-233): two pages in the app, each claim pinned by a test, and the Privacy page names every way something leaves the phone because the person started it.
+- **Task 9, Plans** (D-234): the two plans with the launch offer, buying and Restore purchase, with prices only from Google Play.
+- **Task 10, read-only** (D-235): one gate and one locked sheet in front of every action that makes new work; nothing is hidden or deleted and exports always work.
+- **Task 11, Settings › Subscription** (D-236): the group and the page for each state, and Manage in Google Play.
+- **Task 12, the moments** (D-237): the free-week sheet once, the Reels banner on the last two days, Plans once after the week, and the Read-only banners that wait for Google Play.
+- **Task 13, the reminder** (D-238): "Your free week ends tomorrow" the day before, on the Reminders channel, with See plans.
+- **Task 14, signing for Play** (D-239): release signing from the owner's upload key, a version code rule, an app bundle script, and a guard against a placeholder licence key or a debug-signed bundle.
+- **Task 15, phone tests written** (D-240): the Patrol flows for the free week, read-only and buying on the fake Google Play. Written without a phone.
+- **Task 16, the documents:** the learning guide, the later list and the phone check.
+- **Task 17, the Play hand-off:** pending (the upload key, the first upload, the products and the licence key).
+- **Phone tests**: pending (Task 18): the Patrol flows run on the S24, then the hand checks and the real purchases in [docs/dev-setup.md](docs/dev-setup.md) (Phase 15 check). The phone checks of 12B, 13 and 14 are still pending too.
+- **Learning guide**: [docs/learn/phase-15-subscription.md](docs/learn/phase-15-subscription.md) explains the whole phase in plain English, with the real code.
 
 ## Running the checks
 
