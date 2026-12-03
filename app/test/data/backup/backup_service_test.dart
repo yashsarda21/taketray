@@ -1304,6 +1304,7 @@ void main() {
       PhoneStateRepository.onboardingDoneKey: 'true',
       PhoneStateRepository.introPlayedKey: 'true',
       PhoneStateRepository.homeTipSeenKey: 'true',
+      PhoneStateRepository.practiceGuideOfferedKey: 'true',
       PhoneStateRepository.lastExportKey: '"2026-11-01T09:00:00.000Z"',
       PhoneStateRepository.lastEditorKey: '"edits"',
       PhoneStateRepository.notificationsAskedKey: 'true',

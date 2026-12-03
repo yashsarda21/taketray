@@ -24,6 +24,8 @@ import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/domain/models/undo_record.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail_image.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
 import 'package:taketray/features/reels/views/reels_screen.dart';
 import 'package:taketray/features/tagging/view_models/tag_session_controller.dart';
@@ -34,6 +36,8 @@ import 'package:taketray_ui/taketray_ui.dart';
 import 'package:video_player/video_player.dart' show VideoPlayer;
 
 import '../../../support/accessibility.dart';
+import '../../../support/characterizations.dart';
+import '../../../support/coach_targets.dart';
 import '../../../support/fake_hold.dart';
 import '../../../support/fake_video_player.dart';
 import '../../../support/glass_pixels.dart';
@@ -167,6 +171,7 @@ void main() {
     bool spinning = false,
     double statusBar = 24,
     double gestureBar = 0,
+    TtCoachTargets? targets,
   }) async {
     // A phone's status bar (the player runs under it, D-181) and, when
     // given, its gesture bar.
@@ -175,9 +180,10 @@ void main() {
       top: statusBar,
       bottom: gestureBar,
     );
+    final screen = TagPlayerScreen(startClipId: from);
     await pumpScreen(
       tester,
-      TagPlayerScreen(startClipId: from),
+      targets == null ? screen : coachScope(targets, screen),
       overrides: [
         ...h.appOverrides,
         holdTimerProvider.overrideWithValue(holds.call),
@@ -3996,6 +4002,177 @@ void main() {
       await frames(tester);
       expect(await reelsOf(tester, ids[0]), isEmpty);
       expect(await pendingIds(tester), ids.toSet());
+    });
+  });
+
+  group('the lit controls (D-220)', () {
+    late TtCoachTargets targets;
+    setUp(() => targets = TtCoachTargets());
+    tearDown(() => targets.dispose());
+
+    Finder cardOfChip(String name) => inDock(chip(name));
+
+    testApp('tag player: guide.reelChip.<id> per reel chip and guide.skip; '
+        'three reels in the dock build', (tester) async {
+      final goa = await newReel(tester, 'Goa');
+      final london = await newReel(tester, 'London');
+      final paris = await newReel(tester, 'Paris');
+      await waiting(tester, 2);
+      await open(tester, targets: targets);
+
+      expect(tester.takeException(), isNull);
+      final rects = <Rect>{};
+      for (final (reel, name) in [
+        (goa, 'Goa'),
+        (london, 'London'),
+        (paris, 'Paris'),
+      ]) {
+        final lit = litOf(tester, targets, PracticeTargets.reelChip(reel.id));
+        // Each target is its own chip, in the dock the person sees (not the
+        // measuring copy).
+        expect(lit.rect, tester.getRect(cardOfChip(name)), reason: name);
+        expect(lit.radius, TtMetrics.reelChipRadius);
+        expect(lit.proxy?.label, contains(name));
+        expect(lit.proxy?.toggled, isNull);
+        rects.add(lit.rect);
+      }
+      expect(rects, hasLength(3));
+      expect(litTarget(tester, targets, PracticeTargets.reelChip(99)), isNull);
+
+      final skipTarget = litOf(tester, targets, PracticeTargets.skip);
+      expect(skipTarget.rect, tester.getRect(skip));
+      expect(skipTarget.radius, TtMetrics.railButtonRadius);
+      expect(skipTarget.proxy?.label, 'Skip this clip');
+      // Same is not a target.
+      expect(
+        targets.find(
+          'guide.same',
+          tester.renderObject(find.byType(Overlay).first),
+        ),
+        isNull,
+      );
+    });
+
+    testApp('tag player: a chip proxy tags into its reel, and the Skip proxy '
+        'skips', (tester) async {
+      final goa = await newReel(tester, 'Goa');
+      await newReel(tester, 'London');
+      final ids = await waiting(tester, 3);
+      await open(tester, targets: targets);
+
+      litOf(
+        tester,
+        targets,
+        PracticeTargets.reelChip(goa.id),
+      ).proxy!.onActivate!();
+      await tester.pump();
+      holds.fireAll();
+      await settleApp(tester);
+      expect(await reelsOf(tester, ids[0]), {goa.id});
+
+      litOf(tester, targets, PracticeTargets.skip).proxy!.onActivate!();
+      await settleApp(tester);
+      // The skipped clip left To tag without joining a reel.
+      expect(await reelsOf(tester, ids[1]), isEmpty);
+      expect(await pendingIds(tester), {ids[2]});
+    });
+
+    testApp('tag player in practice mode: a long-press on a reel chip does '
+        'not start Pick several', (tester) async {
+      await newReel(tester, 'Goa');
+      await newReel(tester, 'London');
+      await waiting(tester, 2);
+      await open(
+        tester,
+        overrides: [practiceModeProvider.overrideWithValue(true)],
+      );
+
+      await tester.longPress(chip('Goa'));
+      await settleApp(tester);
+
+      expect(find.text('Pick reels'), findsNothing);
+      expect(chipState(tester, 'Goa'), isNot(TtReelChipState.picked));
+      expect(button('Add to 1 reel & next'), findsNothing);
+      expect(tester.widget<TtReelChip>(chip('Goa')).onLongPress, isNull);
+      // The Pick several button is the app's own, not this seam's.
+      expect(button('Pick several'), findsOneWidget);
+    });
+
+    testApp('tag player outside practice: the long-press still starts Pick '
+        'several (characterization)', (tester) async {
+      await newReel(tester, 'Goa');
+      await newReel(tester, 'London');
+      await waiting(tester, 2);
+      await open(tester);
+
+      expect(tester.widget<TtReelChip>(chip('Goa')).onLongPress, isNotNull);
+      await tester.longPress(chip('Goa'));
+      await settleApp(tester);
+
+      expect(find.text('Pick reels'), findsOneWidget);
+      expect(chipState(tester, 'Goa'), TtReelChipState.picked);
+      expect(button('Add to 1 reel & next'), findsOneWidget);
+    });
+
+    testApp('tag player outside the practice run: the chips and the rail '
+        'read and sit as they always did (characterization)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await newReel(tester, 'Goa');
+      await newReel(tester, 'London');
+      await newReel(tester, 'Paris');
+      await waiting(tester, 2);
+      await open(tester);
+
+      expectCharacter('chips', [
+        for (final name in ['Goa', 'London', 'Paris'])
+          ...characterOf(tester, cardOfChip(name)),
+      ], tagPlayerChipsBefore);
+      expectCharacter('Skip', characterOf(tester, skip), tagPlayerSkipBefore);
+      semantics.dispose();
+    });
+
+    testApp('tag done: seeReels registers the See your reels button', (
+      tester,
+    ) async {
+      await waiting(tester, 1);
+      await open(tester, targets: targets);
+      await tester.tap(skip);
+      await settleApp(tester);
+      expect(find.text('All done!'), findsOneWidget);
+
+      final lit = litOf(tester, targets, PracticeTargets.seeReels);
+      final button = find.ancestor(
+        of: find.text('See your reels'),
+        matching: find.byType(TtButton),
+      );
+      expect(lit.rect, tester.getRect(button));
+      expect(lit.proxy?.label, 'See your reels');
+      // The player's own targets are gone with the player.
+      expect(litTarget(tester, targets, PracticeTargets.skip), isNull);
+
+      lit.proxy!.onActivate!();
+      await settleApp(tester);
+      expect(find.text(reelsRouteMarker), findsOneWidget);
+    });
+
+    testApp('tag done outside the practice run reads and sits as it always '
+        'did (characterization)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await waiting(tester, 1);
+      await open(tester);
+      await tester.tap(skip);
+      await settleApp(tester);
+
+      final seeReels = find.ancestor(
+        of: find.text('See your reels'),
+        matching: find.byType(TtButton),
+      );
+      expectCharacter(
+        'See your reels',
+        characterOf(tester, seeReels),
+        seeReelsBefore,
+      );
+      semantics.dispose();
     });
   });
 }

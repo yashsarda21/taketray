@@ -191,6 +191,24 @@ abstract final class Routes {
     return ids;
   }
 
+  /// The practice guide's hand-off page (Phase 14, D-218): what happens next
+  /// in real use, after the person picks an editor in the practice. Nothing
+  /// is sent from it. It lives in the practice router only.
+  static const practiceSend = '/practice/send';
+
+  /// The name of the editor (an [EditorPick] name) in the hand-off page's
+  /// location.
+  static const practiceEditorParameter = 'editor';
+
+  /// The hand-off page for [pick] (`/practice/send?editor=capcut`).
+  static String practiceSendOf(EditorPick pick) => Uri(
+    path: practiceSend,
+    queryParameters: {practiceEditorParameter: pick.name},
+  ).toString();
+
+  /// The practice guide's last page (step 7), where Finish ends the run.
+  static const practiceDone = '/practice/done';
+
   /// The VN space check (Task 10 registers the screen), above the picking
   /// screen.
   static const copySpace = '/edit/space';

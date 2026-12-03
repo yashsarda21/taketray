@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/core/clock.dart';
+import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
@@ -44,6 +45,8 @@ export '../data/media/media_harness.dart';
 /// onboarding existed (D-136); [onboarding] makes a different controller for
 /// a test of first launch.
 ///
+/// `database` replaces the fresh in-memory database (a logged one, say).
+///
 /// The container is disposed when the test ends.
 class VmHarness {
   VmHarness({
@@ -51,7 +54,13 @@ class VmHarness {
     RecordingBridge? bridge,
     FakeBackgroundBridge? background,
     OnboardingController Function()? onboarding,
-  }) : media = MediaHarness(now: now, bridge: bridge, background: background),
+    AppDatabase? database,
+  }) : media = MediaHarness(
+         now: now,
+         bridge: bridge,
+         background: background,
+         database: database,
+       ),
        onboarding = onboarding ?? FixedOnboarding.onboarded {
     container = ProviderContainer.test(overrides: overrides);
     editors.allowOnly(const {});

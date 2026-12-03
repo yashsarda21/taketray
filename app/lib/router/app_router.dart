@@ -89,137 +89,7 @@ GoRouter appRouter(Ref ref) {
       router.go(Routes.reels);
     },
     routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) =>
-            AppShell(navigationShell: navigationShell),
-        branches: [
-          StatefulShellBranch(
-            observers: [popups.observerForNavigator()],
-            routes: [
-              GoRoute(
-                path: Routes.reels,
-                builder: (context, state) => const ReelsScreen(),
-                routes: [
-                  GoRoute(
-                    path: ':${Routes.reelIdParameter}',
-                    // A reel's id is a positive whole number; anything else
-                    // is as unknown as a location no route matches.
-                    redirect: (context, state) {
-                      if (_reelId(state) != null) return null;
-                      _log.warning('Unknown location; showing Reels');
-                      return Routes.reels;
-                    },
-                    // `?done=1` (the copies reminder) asks Done editing once;
-                    // `?refs=1` (the Home badge) shows the References section.
-                    builder: (context, state) => ReelDetailScreen(
-                      reelId: _reelId(state)!,
-                      askDoneEditing:
-                          state.uri.queryParameters[Routes.reelDoneParameter] ==
-                          '1',
-                      focusReferences:
-                          state.uri.queryParameters[Routes
-                              .reelReferencesParameter] ==
-                          '1',
-                    ),
-                    routes: [
-                      GoRoute(
-                        path: 'clip/:${Routes.clipIdParameter}',
-                        // Full screen, above the shell and its nav pill (D-89).
-                        // The reel's page stays under it in the tab, so Back
-                        // returns to it.
-                        parentNavigatorKey: rootNavigatorKey,
-                        // Like a reel's id, a clip's is a positive whole
-                        // number; anything else is unknown.
-                        redirect: (context, state) {
-                          if (_id(state, Routes.clipIdParameter) != null) {
-                            return null;
-                          }
-                          _log.warning('Unknown location; showing Reels');
-                          return Routes.reels;
-                        },
-                        builder: (context, state) => ClipViewerScreen(
-                          reelId: _reelId(state)!,
-                          clipId: _id(state, Routes.clipIdParameter)!,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            observers: [popups.observerForNavigator()],
-            routes: [
-              GoRoute(
-                path: Routes.toTag,
-                builder: (context, state) => const ToTagScreen(),
-                routes: [
-                  GoRoute(
-                    path: 'skipped',
-                    builder: (context, state) => const SkippedScreen(),
-                  ),
-                  GoRoute(
-                    path: 'play',
-                    // Full screen, above the shell and its nav pill, like
-                    // the clip viewer (D-89, D-97). To tag stays under it in
-                    // the tab, so Back returns to it.
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (context, state) => TagPlayerScreen(
-                      // A start that is not a positive whole number is as
-                      // good as none: the first waiting clip.
-                      startClipId: _positive(
-                        state.uri.queryParameters[Routes.tagFromParameter],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            observers: [popups.observerForNavigator()],
-            routes: [
-              GoRoute(
-                path: Routes.settings,
-                builder: (context, state) => const SettingsScreen(),
-                routes: [
-                  GoRoute(
-                    path: 'notifications-help',
-                    // Full screen, above the shell and its nav pill, like the
-                    // tag player (D-107); Settings stays under it in the tab,
-                    // so Back returns to it.
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (context, state) =>
-                        const NotificationsHelpScreen(),
-                  ),
-                  GoRoute(
-                    path: 'vn-copies',
-                    // Full screen above the shell, like the help screen
-                    // (D-130); Back returns to Settings.
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (context, state) => const CopiesStorageScreen(),
-                  ),
-                  GoRoute(
-                    path: 'watched-folders',
-                    // Full screen above the shell, like the help screen
-                    // (D-148); Back returns to Settings.
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (context, state) => const WatchedFoldersScreen(),
-                  ),
-                  GoRoute(
-                    path: 'backup',
-                    // Full screen above the shell, like the help screen
-                    // (D-148); Back returns to Settings.
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (context, state) => const BackupScreen(),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
+      tabShellRoute(rootNavigatorKey: rootNavigatorKey, popups: popups),
       ...onboardingRoutes(),
       addVideosRoute(),
       editSelectRoute(),
@@ -229,6 +99,150 @@ GoRouter appRouter(Ref ref) {
   ref.onDispose(router.dispose);
   return router;
 }
+
+/// The tab shell: the nav pill's three tabs (Reels, To tag, Settings), each
+/// with its own navigation stack, and the full-screen routes above them that
+/// name [rootNavigatorKey] (the clip viewer, the tag player and Settings'
+/// pages). Every branch's navigator gets an observer of [popups].
+///
+/// The real router and the practice router (Phase 14, D-219) both use it.
+/// [wrapShell], when given, wraps the shell page's widget: the practice
+/// router puts its `PopScope(canPop: false)` there, so Android hands every
+/// Back to Flutter (R14-10). The real router passes none.
+StatefulShellRoute tabShellRoute({
+  required GlobalKey<NavigatorState> rootNavigatorKey,
+  required PopupRouteTracker popups,
+  Widget Function(Widget shell)? wrapShell,
+}) => StatefulShellRoute.indexedStack(
+  builder: (context, state, navigationShell) {
+    final shell = AppShell(navigationShell: navigationShell);
+    return wrapShell == null ? shell : wrapShell(shell);
+  },
+  branches: [
+    StatefulShellBranch(
+      observers: [popups.observerForNavigator()],
+      routes: [
+        GoRoute(
+          path: Routes.reels,
+          builder: (context, state) => const ReelsScreen(),
+          routes: [
+            GoRoute(
+              path: ':${Routes.reelIdParameter}',
+              // A reel's id is a positive whole number; anything else
+              // is as unknown as a location no route matches.
+              redirect: (context, state) {
+                if (_reelId(state) != null) return null;
+                _log.warning('Unknown location; showing Reels');
+                return Routes.reels;
+              },
+              // `?done=1` (the copies reminder) asks Done editing once;
+              // `?refs=1` (the Home badge) shows the References section.
+              builder: (context, state) => ReelDetailScreen(
+                reelId: _reelId(state)!,
+                askDoneEditing:
+                    state.uri.queryParameters[Routes.reelDoneParameter] == '1',
+                focusReferences:
+                    state.uri.queryParameters[Routes.reelReferencesParameter] ==
+                    '1',
+              ),
+              routes: [
+                GoRoute(
+                  path: 'clip/:${Routes.clipIdParameter}',
+                  // Full screen, above the shell and its nav pill (D-89).
+                  // The reel's page stays under it in the tab, so Back
+                  // returns to it.
+                  parentNavigatorKey: rootNavigatorKey,
+                  // Like a reel's id, a clip's is a positive whole
+                  // number; anything else is unknown.
+                  redirect: (context, state) {
+                    if (_id(state, Routes.clipIdParameter) != null) {
+                      return null;
+                    }
+                    _log.warning('Unknown location; showing Reels');
+                    return Routes.reels;
+                  },
+                  builder: (context, state) => ClipViewerScreen(
+                    reelId: _reelId(state)!,
+                    clipId: _id(state, Routes.clipIdParameter)!,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    StatefulShellBranch(
+      observers: [popups.observerForNavigator()],
+      routes: [
+        GoRoute(
+          path: Routes.toTag,
+          builder: (context, state) => const ToTagScreen(),
+          routes: [
+            GoRoute(
+              path: 'skipped',
+              builder: (context, state) => const SkippedScreen(),
+            ),
+            GoRoute(
+              path: 'play',
+              // Full screen, above the shell and its nav pill, like
+              // the clip viewer (D-89, D-97). To tag stays under it in
+              // the tab, so Back returns to it.
+              parentNavigatorKey: rootNavigatorKey,
+              builder: (context, state) => TagPlayerScreen(
+                // A start that is not a positive whole number is as
+                // good as none: the first waiting clip.
+                startClipId: _positive(
+                  state.uri.queryParameters[Routes.tagFromParameter],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+    StatefulShellBranch(
+      observers: [popups.observerForNavigator()],
+      routes: [
+        GoRoute(
+          path: Routes.settings,
+          builder: (context, state) => const SettingsScreen(),
+          routes: [
+            GoRoute(
+              path: 'notifications-help',
+              // Full screen, above the shell and its nav pill, like the
+              // tag player (D-107); Settings stays under it in the tab,
+              // so Back returns to it.
+              parentNavigatorKey: rootNavigatorKey,
+              builder: (context, state) => const NotificationsHelpScreen(),
+            ),
+            GoRoute(
+              path: 'vn-copies',
+              // Full screen above the shell, like the help screen
+              // (D-130); Back returns to Settings.
+              parentNavigatorKey: rootNavigatorKey,
+              builder: (context, state) => const CopiesStorageScreen(),
+            ),
+            GoRoute(
+              path: 'watched-folders',
+              // Full screen above the shell, like the help screen
+              // (D-148); Back returns to Settings.
+              parentNavigatorKey: rootNavigatorKey,
+              builder: (context, state) => const WatchedFoldersScreen(),
+            ),
+            GoRoute(
+              path: 'backup',
+              // Full screen above the shell, like the help screen
+              // (D-148); Back returns to Settings.
+              parentNavigatorKey: rootNavigatorKey,
+              builder: (context, state) => const BackupScreen(),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+);
 
 /// Onboarding (Phase 10A, D-136): the welcome and its three steps, top-level
 /// routes on the root navigator, outside the tab shell, so no nav pill shows.

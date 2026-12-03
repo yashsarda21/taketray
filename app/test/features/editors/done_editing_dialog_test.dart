@@ -8,7 +8,9 @@ import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/reel.dart';
+import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/done_editing_dialog.dart';
+import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../support/accessibility.dart';
@@ -304,6 +306,95 @@ void main() {
       await flushOffer(tester);
 
       expect(find.textContaining('Copies deleted'), findsOneWidget);
+      expect(find.textContaining('Mark Goa'), findsNothing);
+    });
+
+    testApp('Done editing arms Published; suggestPublished false arms '
+        'nothing', (tester) async {
+      final (goa, ids) = await goaReel(tester);
+      final (kerala, keralaIds) = await goaReel(tester, name: 'Kerala');
+      for (final (reel, clipIds) in [(goa, ids), (kerala, keralaIds)]) {
+        await real(
+          tester,
+          () => startEditing(h, reel.id, EditorApp.capcut, sent: clipIds),
+        );
+      }
+      await pumpHost(tester, goa.id);
+      StatusOffers offers() => ProviderScope.containerOf(
+        tester.element(find.text('go')),
+        listen: false,
+      ).read(statusOffersProvider);
+
+      // Not yet: nothing is armed.
+      await ask(tester);
+      await tester.tap(find.text('Not yet'));
+      await settleApp(tester);
+      expect(offers().pending, isNull);
+
+      await ask(tester);
+      await confirm(tester, 'Done editing');
+      final pending = offers().pending;
+      expect(pending?.reelId, goa.id);
+      expect(pending?.status, ReelStatus.published);
+      // The location where Done editing ended (the host page at `/`).
+      expect(pending?.armedAt, Uri.parse('/'));
+      expect(pending?.copyJobId, isNull);
+      await flushOffer(tester);
+      expect(find.text('Mark Goa as Published?'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await settleApp(tester);
+
+      await pumpHost(tester, kerala.id, suggestPublished: false);
+      await ask(tester);
+      await confirm(tester, 'Done editing');
+      expect(find.text('Done editing Kerala'), findsOneWidget);
+      expect(offers().pending, isNull);
+      await flushOffer(tester);
+      expect(find.textContaining('Mark Kerala'), findsNothing);
+    });
+
+    testApp('with no router above the page the lookup never throws: Done '
+        'editing runs and no question is armed (T1-M4)', (tester) async {
+      final (goa, ids) = await goaReel(tester);
+      await real(
+        tester,
+        () => startEditing(h, goa.id, EditorApp.capcut, sent: ids),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          ...h.appOverrides,
+          editSessionServiceProvider.overrideWithValue(spy),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: TakeTrayTheme.light(),
+            home: Consumer(
+              builder: (context, ref, _) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showDoneEditingDialog(context, ref, goa.id),
+                  child: const Text('go'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await settleApp(tester);
+
+      await ask(tester);
+      await confirm(tester, 'Done editing');
+
+      expect(tester.takeException(), isNull);
+      expect(spy.calls, ['done ${goa.id}']);
+      expect(find.text('Done editing Goa'), findsOneWidget);
+      expect(container.read(statusOffersProvider).pending, isNull);
+      await flushOffer(tester);
       expect(find.textContaining('Mark Goa'), findsNothing);
     });
 

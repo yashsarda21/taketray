@@ -46,6 +46,7 @@ import 'package:taketray_ui/taketray_ui.dart';
 import '../features/reels/edit_session_support.dart' show startEditing;
 import '../support/fake_video_player.dart';
 import '../support/fixed_onboarding.dart';
+import '../support/lifecycle_steps.dart';
 import '../support/reel_videos.dart';
 import '../support/test_app.dart';
 import '../support/vm_harness.dart';
@@ -1033,8 +1034,10 @@ void main() {
       expect(find.text('Sent 2 clips to CapCut'), findsOneWidget);
       expect(h.editors.sent, hasLength(1));
       expect(find.byType(TtNavPill).hitTestable(), findsOneWidget);
-      // The offer of Ready to edit comes 1.3 s later.
-      await tester.pump(const Duration(milliseconds: 1500));
+      // The offer of Ready to edit comes on the return from CapCut (D-213;
+      // until then it came 1.3 s later by a timer).
+      expect(find.text('Mark Goa as Ready to edit?'), findsNothing);
+      await roundTripToEditor(tester);
       await _settle(tester);
       expect(find.text('Mark Goa as Ready to edit?'), findsOneWidget);
     });
@@ -1489,6 +1492,12 @@ void main() {
       expect(find.byType(ReelsStepScreen), findsNothing);
       expect(find.byType(WelcomeScreen), findsNothing);
       expect(find.byType(TtNavPill), findsOneWidget);
+      // Setup has just ended, so Home asks about the practice run (D-222);
+      // Skip closes the card.
+      expect(find.text('Take a 2-minute practice run?'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('Take a 2-minute practice run?'), findsNothing);
       // The onboarding pages are gone: Back is the app's own on Reels.
       expect(await tester.binding.handlePopRoute(), isFalse);
     });

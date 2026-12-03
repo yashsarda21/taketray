@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:taketray/domain/models/clip.dart';
 import 'package:taketray/domain/models/reel_clip.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/views/reel_choosing_dock.dart';
@@ -16,7 +17,9 @@ import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
+import '../../../support/characterizations.dart';
 import '../../../support/clips.dart';
+import '../../../support/coach_targets.dart';
 
 /// The reel whose page is choosing in these tests: its dock has no clips to
 /// show (its providers are fed by hand).
@@ -39,12 +42,14 @@ void main() {
 
   late GoRouter router;
 
-  Future<void> pumpShell(WidgetTester tester) async {
+  Future<void> pumpShell(WidgetTester tester, {TtCoachTargets? targets}) async {
     router = GoRouter(
       initialLocation: Routes.reels,
       routes: [
         StatefulShellRoute.indexedStack(
-          builder: (context, state, shell) => AppShell(navigationShell: shell),
+          builder: (context, state, shell) => targets == null
+              ? AppShell(navigationShell: shell)
+              : coachScope(targets, AppShell(navigationShell: shell)),
           branches: [
             for (final (path, marker) in [
               (Routes.reels, 'the Reels tab'),
@@ -119,6 +124,44 @@ void main() {
     final nodes = find.semantics.byLabel(RegExp('^To tag'));
     return nodes.evaluate().single.label;
   }
+
+  testWidgets('the nav pill outside the practice run reads and sits as it '
+      'always did (characterization)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpShell(tester);
+    await emit(tester, clips(7));
+
+    expectCharacter(
+      'nav pill',
+      characterOf(tester, find.byType(TtNavPill)),
+      navPillBefore,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('app shell: toTagTab registers; its proxy reads "To tag" and '
+      'the badge, and goes to To tag', (tester) async {
+    final targets = TtCoachTargets();
+    addTearDown(targets.dispose);
+    await pumpShell(tester, targets: targets);
+
+    final item = litOf(tester, targets, PracticeTargets.toTagTab);
+    expect(item.radius, TtMetrics.navItemRadius);
+    expect(item.proxy?.label, 'To tag');
+    expect(item.proxy?.toggled, isNull);
+    // Only the To tag tab is a target.
+    expect(litTarget(tester, targets, 'guide.reels'), isNull);
+
+    await emit(tester, clips(7));
+    final withBadge = litOf(tester, targets, PracticeTargets.toTagTab);
+    expect(withBadge.proxy?.label, 'To tag, 7 clips');
+    expect(withBadge.rect, item.rect);
+    expect(find.text('the Reels tab'), findsOneWidget);
+
+    withBadge.proxy!.onActivate!();
+    await tester.pumpAndSettle();
+    expect(find.text('the To tag tab'), findsOneWidget);
+  });
 
   testWidgets('no clips waiting: no badge, and the tab reads "To tag"', (
     tester,

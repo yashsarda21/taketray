@@ -9,8 +9,8 @@ part of 'onboarding_controller.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// The first-launch flags (`PhoneStateRepository.onboardingDone`,
-/// `introPlayed`, `homeTipSeen`), read once and kept alive: the router's
-/// redirect and the onboarding screens share the one state.
+/// `introPlayed`, `homeTipSeen`, `practiceGuideOffered`), read once and kept
+/// alive: the router's redirect and the onboarding screens share the one state.
 ///
 /// A read that fails is "not onboarded yet" (all false), logged by type: the
 /// welcome shows, never an error screen. Each mark sets the state **first**
@@ -22,8 +22,8 @@ part of 'onboarding_controller.dart';
 final onboardingControllerProvider = OnboardingControllerProvider._();
 
 /// The first-launch flags (`PhoneStateRepository.onboardingDone`,
-/// `introPlayed`, `homeTipSeen`), read once and kept alive: the router's
-/// redirect and the onboarding screens share the one state.
+/// `introPlayed`, `homeTipSeen`, `practiceGuideOffered`), read once and kept
+/// alive: the router's redirect and the onboarding screens share the one state.
 ///
 /// A read that fails is "not onboarded yet" (all false), logged by type: the
 /// welcome shows, never an error screen. Each mark sets the state **first**
@@ -33,8 +33,8 @@ final onboardingControllerProvider = OnboardingControllerProvider._();
 final class OnboardingControllerProvider
     extends $AsyncNotifierProvider<OnboardingController, OnboardingFlags> {
   /// The first-launch flags (`PhoneStateRepository.onboardingDone`,
-  /// `introPlayed`, `homeTipSeen`), read once and kept alive: the router's
-  /// redirect and the onboarding screens share the one state.
+  /// `introPlayed`, `homeTipSeen`, `practiceGuideOffered`), read once and kept
+  /// alive: the router's redirect and the onboarding screens share the one state.
   ///
   /// A read that fails is "not onboarded yet" (all false), logged by type: the
   /// welcome shows, never an error screen. Each mark sets the state **first**
@@ -61,11 +61,11 @@ final class OnboardingControllerProvider
 }
 
 String _$onboardingControllerHash() =>
-    r'2a30c97b23193b37e0d9653ab5c3f5de2451fdcf';
+    r'f30921a3f4c29a8130e96a73e436565395ec943f';
 
 /// The first-launch flags (`PhoneStateRepository.onboardingDone`,
-/// `introPlayed`, `homeTipSeen`), read once and kept alive: the router's
-/// redirect and the onboarding screens share the one state.
+/// `introPlayed`, `homeTipSeen`, `practiceGuideOffered`), read once and kept
+/// alive: the router's redirect and the onboarding screens share the one state.
 ///
 /// A read that fails is "not onboarded yet" (all false), logged by type: the
 /// welcome shows, never an error screen. Each mark sets the state **first**

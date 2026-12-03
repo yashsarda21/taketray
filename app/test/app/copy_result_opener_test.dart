@@ -33,6 +33,7 @@ const OnboardingFlags _doneFlags = OnboardingFlags(
   done: true,
   introPlayed: true,
   homeTipSeen: true,
+  practiceGuideOffered: true,
 );
 
 void main() {

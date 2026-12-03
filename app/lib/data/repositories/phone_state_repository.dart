@@ -20,17 +20,18 @@ final Logger _log = Logger('phoneState');
 /// where each volume stood when it was switched on, whether the app ever had
 /// full access to the videos, whether it ever asked for the notification
 /// permission, which rebuilt volumes have clips to match again, whether
-/// Add videos' folder tip was dismissed, and which row of the editor sheet
-/// was used last.
+/// Add videos' folder tip was dismissed, which row of the editor sheet
+/// was used last, and whether the practice guide was offered.
 ///
-/// It lives in the `settings` table under twelve keys, `shootingMode`,
+/// It lives in the `settings` table under thirteen keys, `shootingMode`,
 /// `mediaAccessWasFull`, `mediaVolumeVersions`, `notificationsAsked`,
 /// `mediaRematchWindows`, `folderTipSeen`, `copyJobPlan` (the running copy
 /// job's plan, D-123), the three first-launch flags `onboardingDone`,
 /// `introPlayed` and `homeTipSeen` (D-135), `lastExport` (when a backup
 /// file was last saved, D-145) and `lastEditor` (the editor sheet's last
-/// pick, D-189). None is in `SettingsRepository.exportedKeys`, so a backup
-/// never holds them. An import
+/// pick, D-189) and `practiceGuideOffered` (the start card was answered, or
+/// the guide was started, D-222). None is in
+/// `SettingsRepository.exportedKeys`, so a backup never holds them. An import
 /// keeps them, except `shootingMode` and `copyJobPlan` (D-146): after a
 /// restore Shooting mode is off (its baselines belong to the old clips,
 /// D-71), and no copy job is saved (an import is refused while one is).
@@ -56,6 +57,7 @@ class PhoneStateRepository {
   static const onboardingDoneKey = 'onboardingDone';
   static const introPlayedKey = 'introPlayed';
   static const homeTipSeenKey = 'homeTipSeen';
+  static const practiceGuideOfferedKey = 'practiceGuideOffered';
   static const copyJobPlanKey = 'copyJobPlan';
   static const lastExportKey = 'lastExport';
   static const lastEditorKey = 'lastEditor';
@@ -356,6 +358,18 @@ class PhoneStateRepository {
   Future<void> markHomeTipSeen() async {
     await _markFlag(homeTipSeenKey);
     _log.info('Marked the Home tip seen');
+  }
+
+  /// Whether the practice guide was offered on this phone (D-222): the start
+  /// card was answered (Start, Skip, a swipe, Back or a tap outside), or the
+  /// guide was started from Settings. Unreadable counts as no. Phone state: a
+  /// backup never holds it, and an import keeps it.
+  Future<bool> practiceGuideOffered() => _flag(practiceGuideOfferedKey);
+
+  /// Remembers that the practice guide was offered.
+  Future<void> markPracticeGuideOffered() async {
+    await _markFlag(practiceGuideOfferedKey);
+    _log.info('Marked the practice guide offered');
   }
 
   /// When the last backup file was saved on this phone (D-145), or null when

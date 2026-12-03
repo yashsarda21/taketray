@@ -13,12 +13,19 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/editors/view_models/editor_choices.dart';
+import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/editor_missing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_sheet.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/platform/editors_bridge.dart';
+import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../support/accessibility.dart';
+import '../../support/characterizations.dart';
+import '../../support/coach_targets.dart';
+import '../../support/lifecycle_steps.dart';
 import '../../support/pump_screen.dart';
 import '../../support/reel_videos.dart';
 import '../../support/test_app.dart';
@@ -82,8 +89,9 @@ void main() {
   setUp(() => outcomes = []);
 
   /// Opens the editor sheet for [ids] from a plain host page (a button that
-  /// calls `showEditorSheet`, as the reel page does). With [allClips] the
-  /// sheet is the whole reel's.
+  /// calls `showEditorSheet`, as the reel page does), at the reel's own
+  /// location (`/reels/<id>`), where the Ready question is asked (D-213).
+  /// With [allClips] the sheet is the whole reel's.
   Future<void> openSheet(
     WidgetTester tester,
     Reel reel,
@@ -94,6 +102,7 @@ void main() {
     Brightness brightness = Brightness.light,
     List<Override> extraOverrides = const [],
     bool settleOpening = true,
+    TtCoachTargets? targets,
   }) async {
     await pumpScreen(
       tester,
@@ -122,6 +131,8 @@ void main() {
       textScale: textScale,
       brightness: brightness,
       settle: false,
+      location: Routes.reel(reel.id),
+      coach: targets,
     );
     await settleApp(tester);
     await tester.tap(find.text('Open the sheet'));
@@ -160,15 +171,255 @@ void main() {
     await settleApp(tester);
   }
 
-  /// Lets the offer of "Mark as Ready to edit" (1.3 s after a send) run its
-  /// course, so no timer is left pending when a test ends.
+  /// Lets the Ready to edit question's window close (no editor came to the
+  /// front within `editorFrontWindow`, D-213), so no timer is left pending
+  /// when a test ends.
   Future<void> flushOffer(WidgetTester tester) async {
-    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(editorFrontWindow + const Duration(milliseconds: 100));
+    await settleApp(tester);
+  }
+
+  /// The question waiting in the app's container, or null.
+  PendingStatusOffer? pendingOffer(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.text(_hostMarker, skipOffstage: false)),
+        listen: false,
+      ).read(statusOffersProvider).pending;
+
+  /// The editor takes the front and TakeTray comes back to the host page.
+  Future<void> backFromEditor(WidgetTester tester) async {
+    await roundTripToEditor(tester);
     await settleApp(tester);
   }
 
   EditSessionsRepository sessions() =>
       h.container.read(editSessionsRepositoryProvider);
+
+  group('the lit list and the practice seam (D-220)', () {
+    /// The hand-offs the practice run was asked for.
+    late List<EditorPick> handOffs;
+    late TtCoachTargets targets;
+
+    setUp(() {
+      handOffs = [];
+      targets = TtCoachTargets();
+      // Nothing may reach the phone from a practice run.
+      h.editors.allow({'sendTo', 'copyFolderNames', 'shareWithChooser'});
+    });
+    tearDown(() => targets.dispose());
+
+    /// A practice run's two seams over the harness's overrides.
+    List<Override> practice() => [
+      practiceModeProvider.overrideWithValue(true),
+      practiceHandOffProvider.overrideWithValue(handOffs.add),
+    ];
+
+    /// The rows' bounds together.
+    Rect rowsRect(WidgetTester tester) => tester
+        .getRect(row('CapCut'))
+        .expandToInclude(tester.getRect(row('Other app…')));
+
+    testApp('editor sheet: editorList registers the rows; proxy items in row '
+        'order, an uninstalled one disabled', (tester) async {
+      h.editors.installed = {_capcut: false, _edits: true, _vn: true};
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, allClips: true, targets: targets);
+
+      final lit = litOf(tester, targets, PracticeTargets.editorList);
+      // The rows and nothing else: not Choose clips instead, not the note.
+      expect(lit.rect, rowsRect(tester));
+      expect(
+        lit.rect.top,
+        greaterThanOrEqualTo(
+          tester.getRect(find.text('Choose clips instead')).bottom,
+        ),
+      );
+      expect(lit.radius, 0);
+      final items = lit.proxy!.items;
+      expect(
+        [for (final i in items) i.label],
+        [
+          'CapCut, not installed',
+          'Instagram Edits, Gets your original clips',
+          'VN, Makes temporary copies · 900\u00a0MB',
+          "Other app…, Opens Android's share menu",
+        ],
+      );
+      expect([for (final i in items) i.enabled], [false, true, true, true]);
+      expect(
+        [for (final i in items) i.onActivate == null],
+        [true, false, false, false],
+      );
+      // The rows split the group's height evenly, top to bottom.
+      expect(tester.getRect(row('CapCut')).top, lit.rect.top);
+      expect(tester.getRect(row('Other app…')).bottom, lit.rect.bottom);
+    });
+
+    testApp('editor sheet: the group follows the rows when one was used last '
+        '(its pill reads in the proxy, and it is first)', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      await storeLastEditor(tester, EditorPick.vn);
+      await openSheet(tester, goa, ids, targets: targets);
+
+      final items = litOf(
+        tester,
+        targets,
+        PracticeTargets.editorList,
+      ).proxy!.items;
+      expect(items.first.label, startsWith('VN, last used.'));
+      expect(rowOrder(tester), ['vn', 'capcut', 'edits', 'other']);
+      expect(items.map((i) => i.label.split(',').first), [
+        'VN',
+        'CapCut',
+        'Instagram Edits',
+        'Other app…',
+      ]);
+    });
+
+    testApp('editor sheet in practice: CapCut → the hand-off gets capcut; '
+        'nothing sent, no lastEditor, no question, practiced', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, extraOverrides: practice());
+
+      await tapRow(tester, 'CapCut');
+
+      expect(handOffs, [EditorPick.capcut]);
+      expect(outcomes, [EditorSheetOutcome.practiced]);
+      expect(outcomes.single.isPicked, isFalse);
+      // Nothing went to the phone, and nothing was written.
+      expect(h.editors.sent, isEmpty);
+      expect(h.editors.chooserShares, isEmpty);
+      expect(await storedLastEditor(tester), isNull);
+      expect(await real(tester, () => sessions().sessionOf(goa.id)), isNull);
+      expect(pendingOffer(tester), isNull);
+      expect(find.byType(TtSnack), findsNothing);
+      expect(find.byType(TtSheet), findsNothing);
+      expect(find.text(_hostMarker), findsOneWidget);
+    });
+
+    testApp('editor sheet in practice: Instagram Edits → the hand-off gets '
+        'edits', (tester) async {
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, extraOverrides: practice());
+
+      await tapRow(tester, 'Instagram Edits');
+
+      expect(handOffs, [EditorPick.edits]);
+      expect(outcomes, [EditorSheetOutcome.practiced]);
+      expect(h.editors.sent, isEmpty);
+      expect(await storedLastEditor(tester), isNull);
+    });
+
+    for (final (title, pick) in [
+      ('VN', EditorPick.vn),
+      ('Other app…', EditorPick.other),
+    ]) {
+      testApp('editor sheet in practice: $title → its hand-off; no route '
+          'pushed, no share', (tester) async {
+        final (goa, ids) = await twoClips(tester);
+        await openSheet(tester, goa, ids, extraOverrides: practice());
+
+        await tapRow(tester, title);
+
+        expect(handOffs, [pick]);
+        expect(outcomes, [EditorSheetOutcome.practiced]);
+        expect(find.textContaining('the space check of reel'), findsNothing);
+        expect(h.editors.chooserShares, isEmpty);
+        expect(h.editors.sent, isEmpty);
+        expect(await storedLastEditor(tester), isNull);
+        expect(find.byType(TtSnack), findsNothing);
+        expect(pendingOffer(tester), isNull);
+        expect(find.byType(TtSheet), findsNothing);
+      });
+    }
+
+    testApp('editor sheet in practice: an uninstalled row does nothing', (
+      tester,
+    ) async {
+      h.editors.installed = {_capcut: false, _edits: true, _vn: true};
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, extraOverrides: practice());
+
+      await tester.tap(row('CapCut'));
+      await settleApp(tester);
+
+      expect(handOffs, isEmpty);
+      expect(outcomes, isEmpty);
+      expect(find.byType(TtSheet), findsOneWidget);
+    });
+
+    testApp('editor sheet in practice: no editor installed → Other app… '
+        'still works', (tester) async {
+      // R14-14: step 6 can always finish.
+      h.editors.installed = {_capcut: false, _edits: false, _vn: false};
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(
+        tester,
+        goa,
+        ids,
+        extraOverrides: practice(),
+        targets: targets,
+      );
+
+      final other = tester.widget<TtListRow>(row('Other app…'));
+      expect(other.off, isFalse);
+      expect(other.onTap, isNotNull);
+      final items = litOf(
+        tester,
+        targets,
+        PracticeTargets.editorList,
+      ).proxy!.items;
+      expect([for (final i in items) i.enabled], [false, false, false, true]);
+
+      await tapRow(tester, 'Other app…');
+
+      expect(handOffs, [EditorPick.other]);
+      expect(outcomes, [EditorSheetOutcome.practiced]);
+    });
+
+    testApp('editor sheet in practice: Choose clips instead is unchanged', (
+      tester,
+    ) async {
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(
+        tester,
+        goa,
+        ids,
+        allClips: true,
+        extraOverrides: practice(),
+      );
+
+      await tester.tap(find.text('Choose clips instead'));
+      await settleApp(tester);
+
+      expect(outcomes, [EditorSheetOutcome.chooseInstead]);
+      expect(handOffs, isEmpty);
+    });
+
+    testApp('editor sheet outside practice: every row behaves as before '
+        '(characterization)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final (goa, ids) = await twoClips(tester);
+      await openSheet(tester, goa, ids, allClips: true);
+
+      expectCharacter(
+        'the sheet',
+        characterOf(tester, find.byType(TtSheet)),
+        editorSheetBefore,
+      );
+      expect(rowOrder(tester), ['capcut', 'edits', 'vn', 'other']);
+
+      // CapCut: sent, remembered, asked about.
+      await tapRow(tester, 'CapCut');
+      expect(h.editors.sent, hasLength(1));
+      expect(outcomes, [EditorSheetOutcome.sent]);
+      expect(await storedLastEditor(tester), EditorPick.capcut);
+      expect(pendingOffer(tester), isNotNull);
+      expect(find.text('Sent 2 clips to CapCut'), findsOneWidget);
+      await flushOffer(tester);
+      semantics.dispose();
+    });
+  });
 
   group('the sheet', () {
     testApp('the title, the length, the four rows and what each does', (
@@ -506,8 +757,8 @@ void main() {
         expect(await real(tester, () => sessions().sessionOf(goa.id)), isNull);
         // The habit from before is untouched.
         expect(await storedLastEditor(tester), EditorPick.vn);
-        await tester.pump(const Duration(milliseconds: 1500));
-        await settleApp(tester);
+        expect(pendingOffer(tester), isNull);
+        await backFromEditor(tester);
         expect(find.textContaining('Mark Goa'), findsNothing);
       });
 
@@ -1377,9 +1628,12 @@ void main() {
     });
 
     group('the Ready to edit offer', () {
-      testApp('a Collecting reel: 1.3 s after the send, not before', (
-        tester,
-      ) async {
+      // Asked on the return from the editor (D-212, D-213); until D-213 it
+      // came 1.3 s after the send by a timer. These tests were rewritten
+      // from that timer to `roundTripToEditor` (a characterization change,
+      // recorded in D-213).
+      testApp('a Collecting reel: asked on the return from the editor, not '
+          'before', (tester) async {
         final (goa, ids) = await twoClips(tester);
         await openSheet(tester, goa, ids);
 
@@ -1389,19 +1643,20 @@ void main() {
         await tester.runAsync(settle);
         await tester.pump();
         expect(find.text(_hostMarker), findsOneWidget);
+        final pending = pendingOffer(tester);
+        expect(pending?.reelId, goa.id);
+        expect(pending?.status, ReelStatus.ready);
+        // CapCut with videos only starts no photo copy.
+        expect(pending?.copyJobId, isNull);
 
-        Future<void> waitMs(int ms) async {
-          for (var gone = 0; gone < ms; gone += 100) {
-            await tester.pump(const Duration(milliseconds: 100));
-            await tester.runAsync(settle);
-          }
+        // The old timer's 1.3 s go by with TakeTray in front: nothing.
+        for (var gone = 0; gone < 1500; gone += 100) {
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.runAsync(settle);
         }
-
-        await waitMs(1100);
         expect(find.textContaining('Mark Goa'), findsNothing);
 
-        await waitMs(400);
-        await settleApp(tester);
+        await backFromEditor(tester);
         expect(find.text('Mark Goa as Ready to edit?'), findsOneWidget);
         expect(
           find.text(
@@ -1417,12 +1672,11 @@ void main() {
           final (goa, ids) = await twoClips(tester, status: status);
           await openSheet(tester, goa, ids);
           await tapRow(tester, 'Instagram Edits');
+          expect(find.text('Sent 2 clips to Instagram Edits'), findsOneWidget);
 
-          await tester.pump(const Duration(milliseconds: 1500));
-          await settleApp(tester);
+          await backFromEditor(tester);
 
           expect(find.textContaining('Mark Goa'), findsNothing);
-          expect(find.text('Sent 2 clips to Instagram Edits'), findsOneWidget);
         });
       }
 
@@ -1432,8 +1686,7 @@ void main() {
         final (goa, ids) = await twoClips(tester);
         await openSheet(tester, goa, ids);
         await tapRow(tester, 'CapCut');
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         await tester.tap(find.text('Mark as Ready to edit'));
         await settleApp(tester);
@@ -1450,8 +1703,7 @@ void main() {
         final (goa, ids) = await twoClips(tester);
         await openSheet(tester, goa, ids);
         await tapRow(tester, 'CapCut');
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         await tester.tap(find.text('Not now'));
         await settleApp(tester);
@@ -1464,7 +1716,7 @@ void main() {
         expect(find.text('Marked as Ready to edit'), findsNothing);
       });
 
-      testApp('a reel whose status changed during the wait gets no offer', (
+      testApp('a reel whose status changed while away gets no offer', (
         tester,
       ) async {
         final (goa, ids) = await twoClips(tester);
@@ -1472,13 +1724,12 @@ void main() {
         await tapRow(tester, 'CapCut');
 
         await real(tester, () => reels.setStatus(goa.id, ReelStatus.ready));
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         expect(find.textContaining('Mark Goa'), findsNothing);
       });
 
-      testApp('a reel deleted during the wait gets no offer and no error', (
+      testApp('a reel deleted while away gets no offer and no error', (
         tester,
       ) async {
         final (goa, ids) = await twoClips(tester);
@@ -1486,11 +1737,46 @@ void main() {
         await tapRow(tester, 'CapCut');
 
         await real(tester, () => reels.delete(goa.id));
-        await tester.pump(const Duration(milliseconds: 1400));
-        await settleApp(tester);
+        await backFromEditor(tester);
 
         expect(find.textContaining('Mark '), findsNothing);
         expect(tester.takeException(), isNull);
+      });
+
+      testApp('the editor never came to the front: no offer', (tester) async {
+        final (goa, ids) = await twoClips(tester);
+        await openSheet(tester, goa, ids);
+        await tapRow(tester, 'Instagram Edits');
+
+        await flushOffer(tester);
+        expect(pendingOffer(tester), isNull);
+        await backFromEditor(tester);
+
+        expect(find.textContaining('Mark Goa'), findsNothing);
+      });
+
+      testApp('VN and Other app… never arm a question', (tester) async {
+        h.editors.allow({'shareWithChooser'});
+        final (goa, ids) = await twoClips(tester);
+
+        await openSheet(tester, goa, ids);
+        await tapRow(tester, 'VN');
+        expect(outcomes, [EditorSheetOutcome.openedVn]);
+        expect(pendingOffer(tester), isNull);
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await settleApp(tester);
+
+        await tester.tap(find.text('Open the sheet'));
+        await settleApp(tester);
+        await tapRow(tester, 'Other app…');
+        expect(outcomes, [
+          EditorSheetOutcome.openedVn,
+          EditorSheetOutcome.shared,
+        ]);
+        expect(pendingOffer(tester), isNull);
+
+        await backFromEditor(tester);
+        expect(find.textContaining('Mark Goa'), findsNothing);
       });
     });
 
@@ -1774,8 +2060,8 @@ void main() {
       // The sheet is closed; the host page stays; no status question.
       expect(find.byType(TtSheet), findsNothing);
       expect(find.text(_hostMarker), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1500));
-      await settleApp(tester);
+      expect(pendingOffer(tester), isNull);
+      await backFromEditor(tester);
       expect(find.textContaining('Mark Goa'), findsNothing);
       expect(find.byType(TtSnack), findsNothing);
     });

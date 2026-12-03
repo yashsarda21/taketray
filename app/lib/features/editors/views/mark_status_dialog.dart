@@ -21,8 +21,9 @@ final Logger _log = Logger('markStatus');
 /// Nothing is shown when the reel is gone, already has [status], or cannot be
 /// read. [ref] only keeps the usual calling shape; the work uses the app's
 /// container. When the screen that asks may be gone by the time the dialog
-/// is due (the 1.3 s after a send), use [showMarkStatusDialogIn] with the
-/// root navigator's context.
+/// is due (the return from an editor, or the wait after Done editing:
+/// `StatusOffers`, D-213), use [showMarkStatusDialogIn] with the root
+/// navigator's overlay context.
 Future<void> showMarkStatusDialog(
   BuildContext context,
   WidgetRef ref,

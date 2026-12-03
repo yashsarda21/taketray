@@ -426,4 +426,76 @@ void main() {
       });
     }
   });
+
+  group('TtNavPill, the practice guide', () {
+    testWidgets('no coachId: unchanged (characterization)', (tester) async {
+      // Recorded green before TtNavItem.coachId existed: each item's view is
+      // straight in its Expanded.
+      await _pump(tester);
+      for (final label in ['Reels', 'To tag', 'Settings']) {
+        final expanded = tester.widget<Expanded>(
+          find
+              .ancestor(of: find.text(label), matching: find.byType(Expanded))
+              .first,
+        );
+        expect(
+          expanded.child.runtimeType.toString(),
+          '_NavItemView',
+          reason: label,
+        );
+      }
+    });
+
+    testWidgets('TtNavItem.coachId registers that destination; its proxy '
+        'reads its label and badge', (tester) async {
+      final targets = TtCoachTargets();
+      addTearDown(targets.dispose);
+      final taps = <int>[];
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ttTestApp(
+          TtCoachScope(
+            targets: targets,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: TtNavPill(
+                items: const [
+                  TtNavItem(
+                    icon: Symbols.video_library_rounded,
+                    label: 'Reels',
+                  ),
+                  TtNavItem(
+                    icon: Symbols.sell_rounded,
+                    label: 'To tag',
+                    badgeCount: 7,
+                    badgeSemanticLabel: 'To tag, 7 clips',
+                    coachId: 'guide.toTag',
+                  ),
+                  TtNavItem(icon: Symbols.settings_rounded, label: 'Settings'),
+                ],
+                currentIndex: 0,
+                onSelected: taps.add,
+              ),
+            ),
+          ),
+        ),
+      );
+      final root = tester.renderObject<RenderBox>(find.byType(Scaffold));
+      final found = targets.find('guide.toTag', root);
+      expect(found, isNotNull);
+      final item = find.ancestor(
+        of: find.text('To tag'),
+        matching: find.byType(InkWell),
+      );
+      expect(found!.rect, tester.getRect(item));
+      expect(found.radius, TtMetrics.navItemRadius);
+      expect(found.proxy?.label, 'To tag, 7 clips');
+      expect(found.proxy?.toggled, isNull);
+      found.proxy!.onActivate!();
+      expect(taps, [1]);
+      expect(targets.find('guide.reels', root), isNull);
+    });
+  });
 }

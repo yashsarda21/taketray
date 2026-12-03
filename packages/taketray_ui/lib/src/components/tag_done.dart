@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:taketray_ui/src/components/buttons.dart';
+import 'package:taketray_ui/src/components/coach_overlay.dart';
 import 'package:taketray_ui/src/components/video_surface.dart';
 import 'package:taketray_ui/src/theme/tt_metrics.dart';
 import 'package:taketray_ui/src/theme/tt_text_styles.dart';
@@ -44,6 +45,7 @@ class TtTagDone extends StatelessWidget {
     required this.onPrimary,
     required this.secondaryLabel,
     required this.onSecondary,
+    this.primaryCoachId,
     super.key,
   });
 
@@ -67,6 +69,25 @@ class TtTagDone extends StatelessWidget {
 
   /// Called when the text button is tapped.
   final VoidCallback onSecondary;
+
+  /// With an id, the main button is a [TtCoachTarget] of that id for the
+  /// practice guide, read as [primaryLabel] and pressed by a double-tap. Null
+  /// builds the screen as it always was.
+  final String? primaryCoachId;
+
+  /// [button] as the practice guide's target, when there is a
+  /// [primaryCoachId].
+  Widget _coached(Widget button) {
+    final id = primaryCoachId;
+    if (id == null) return button;
+    return TtCoachTarget(
+      id: id,
+      // A stadium: half the large button's height.
+      radius: TtMetrics.buttonMinHeightLarge / 2,
+      proxy: TtCoachProxy(label: primaryLabel, onActivate: onPrimary),
+      child: button,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,10 +135,12 @@ class TtTagDone extends StatelessWidget {
                     ),
                     child: _Summary(rows: rows),
                   ),
-                TtButton(
-                  label: primaryLabel,
-                  size: TtButtonSize.large,
-                  onPressed: onPrimary,
+                _coached(
+                  TtButton(
+                    label: primaryLabel,
+                    size: TtButtonSize.large,
+                    onPressed: onPrimary,
+                  ),
                 ),
                 // .done-scr .btn.text { color: #fff }
                 Theme(

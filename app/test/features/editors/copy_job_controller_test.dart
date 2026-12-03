@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
@@ -222,6 +225,82 @@ void main() {
 
     expect(read(), held);
     expect(service.applied, [held]);
+  });
+
+  test('two onResume calls at once share one engine read, so both see the '
+      'same answer at the same time; a later call reads again (D-213, '
+      'R14-7)', () async {
+    read();
+    await settle();
+    final before = h.copy.calls.where((c) => c == 'current').length;
+    final held = job('1-2000');
+    h.copy.job = held;
+    final gate = h.copy.gate('current');
+
+    var first = false;
+    var second = false;
+    final a = notifier().onResume().then((_) => first = true);
+    final b = notifier().onResume().then((_) => second = true);
+    await settle();
+    // Both wait for the one read that is out.
+    expect(first, isFalse);
+    expect(second, isFalse);
+    expect(h.copy.calls.where((c) => c == 'current').length, before + 1);
+
+    gate.complete();
+    await Future.wait([a, b]);
+    expect(first && second, isTrue);
+    expect(read(), held);
+
+    await notifier().onResume();
+    expect(h.copy.calls.where((c) => c == 'current').length, before + 2);
+  });
+
+  test('a shared onResume read that never answers ends after '
+      'copyReadTimeout, and the next one reads again (T1-M2)', () {
+    fakeAsync((async) {
+      read();
+      async.flushMicrotasks();
+      final before = h.copy.calls.where((c) => c == 'current').length;
+      // The platform never replies to this read.
+      h.copy.gate('current');
+
+      var first = false;
+      var second = false;
+      unawaited(notifier().onResume().then((_) => first = true));
+      unawaited(notifier().onResume().then((_) => second = true));
+      async.flushMicrotasks();
+      expect(h.copy.calls.where((c) => c == 'current').length, before + 1);
+
+      async.elapse(copyReadTimeout - const Duration(milliseconds: 1));
+      expect(first || second, isFalse);
+      async.elapse(const Duration(milliseconds: 2));
+      expect(first && second, isTrue);
+
+      // A later resume reads again instead of joining the hung read.
+      h.copy.job = job('1-2000');
+      var third = false;
+      unawaited(notifier().onResume().then((_) => third = true));
+      async.flushMicrotasks();
+      expect(h.copy.calls.where((c) => c == 'current').length, before + 2);
+      expect(third, isTrue);
+      expect(read(), h.copy.job);
+    });
+  });
+
+  test('a shared onResume read that fails lets the next one read '
+      'again', () async {
+    read();
+    await settle();
+    final before = h.copy.calls.where((c) => c == 'current').length;
+    h.copy.failNext('current');
+
+    await Future.wait([notifier().onResume(), notifier().onResume()]);
+    expect(h.copy.calls.where((c) => c == 'current').length, before + 1);
+    h.copy.job = job('1-2000');
+    await notifier().onResume();
+
+    expect(read(), h.copy.job);
   });
 
   test('takeUnseenResult is true once per job id, only for a job that is '

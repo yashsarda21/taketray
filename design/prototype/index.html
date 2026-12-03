@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="assets/player2.css">
 <link rel="stylesheet" href="assets/editflow.css">
 <link rel="stylesheet" href="assets/home2.css">
+<link rel="stylesheet" href="assets/guide.css">
 </head>
 <body>
 <div class="hub">
@@ -32,11 +33,11 @@
       <section class="view" id="v-overview" hidden>
         <p class="eyebrow">TakeTray · Android · version 1</p>
         <h1>Every clip you shoot, sorted into the right reel</h1>
-        <p class="lede">The complete version 1 interface for TakeTray: all 45 screens with every state from the brief, add-on 1, the Add earlier videos change and the free week and subscription, in light and dark at 360 dp, a clickable prototype of the key flows, and Material 3 design tokens that map straight onto a Jetpack Compose theme.</p>
+        <p class="lede">The complete version 1 interface for TakeTray: all 53 screens with every state from the brief, add-on 1, the Add earlier videos change and the free week and subscription, in light and dark at 360 dp, a clickable prototype of the key flows, and Material 3 design tokens that map straight onto a Jetpack Compose theme.</p>
         <div class="pair" id="ov-phones" style="margin:28px 0 8px"></div>
         <div class="cards">
           <a class="card link" href="#prototype"><span class="ms" style="color:var(--page-accent)">touch_app</span><span class="big">Try the prototype</span><span class="muted">Tag a day's clips, send a reel to VN, or run first launch. It all works, Undo included.</span></a>
-          <a class="card link" href="#screen-01"><span class="ms" style="color:var(--page-accent)">smartphone</span><span class="big">45 screens, every state</span><span class="muted">Each screen page shows its states side by side in light and dark, with notes and interactions.</span></a>
+          <a class="card link" href="#screen-01"><span class="ms" style="color:var(--page-accent)">smartphone</span><span class="big">53 screens, every state</span><span class="muted">Each screen page shows its states side by side in light and dark, with notes and interactions.</span></a>
           <a class="card link" href="#system"><span class="ms" style="color:var(--page-accent)">palette</span><span class="big">Design system</span><span class="muted">Colour roles with contrast ratios, type scale, shapes, elevation and the component library.</span></a>
           <a class="card link" href="#handoff"><span class="ms" style="color:var(--page-accent)">code</span><span class="big">Developer handoff</span><span class="muted">Specs in dp and sp, Compose mapping, assets, notification channels, TalkBack labels.</span></a>
         </div>
@@ -82,6 +83,7 @@
                   <option value="reference">Save a reference from Instagram</option>
                   <option value="reference-first">Save a reference on first launch</option>
                   <option value="earlier">Add earlier videos</option>
+                  <option value="guide">Practice guide (first run)</option>
                   <option value="explore">Free explore</option>
                 </select>
               </label>
@@ -278,6 +280,8 @@
         <ul class="notes"><li>Tag scene opens the reel picker (sheet up, 400 ms emphasizedDecelerate).</li><li>On confirm the sheet leaves (200 ms), the scene's tiles fade and collapse upwards with a 30 ms stagger (250 ms each), and the next scene header slides up into place. Snackbar "6 clips added to London Food · Undo".</li><li>Reduced motion: tiles disappear with a 150 ms fade, no stagger.</li></ul>
         <h2>Shooting mode switch</h2>
         <ul class="notes"><li>Off → on: the switch thumb travels (200 ms); the card cross-fades from grey to the media hero (300 ms standard); the REC dot pops in (scale 0 → 1, 250 ms) and then pulses every 1.6 s.</li><li>On → off: the reverse, faster (200 ms). The pulse stops at once.</li><li>Reduced motion: no pulse; the dot is static with a ring.</li></ul>
+        <h2 id="practice-guide">Practice guide (D-211)</h2>
+        <ul class="notes"><li>Start: the dim fades in (300 ms, standard), then the note rises 8 dp and fades in (200 ms, emphasized decelerate).</li><li>Glow: a 3 dp marigold ring with a halo that breathes out to 12 dp every 1.6 s, the REC dot's rhythm.</li><li>Next beat on the same screen: the lit hole glides to the next control (300 ms, emphasized) and the note crossfades. On another screen, the screen's own transition runs under a steady dim, then the ring pops onto the new control (250 ms).</li><li>A tap outside the lit control: the note scales to 1.03 and back (240 ms) with a marigold outline for 600 ms. No haptic.</li><li>Reduced motion: a still ring with a soft second ring and no halo; the hole jumps; notes fade only; no scale on a nudge.</li></ul>
         <h2>Everything else</h2>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Moment</th><th>Motion</th></tr></thead><tbody>
           <tr><td>Screen to screen</td><td>Shared axis X (forward/back), 300 ms emphasized. Tabs: fade through, 250 ms.</td></tr>
@@ -325,7 +329,7 @@
         <h2>Gestures always have a button</h2>
         <ul class="notes"><li>Swipe between clips → arrow buttons. Long-press to select → "Select clips" in the menu. Long-press a reel chip → "Pick several" button.</li><li>No swipe-to-delete anywhere.</li><li>Horizontal swipes in the player exclude the system back-gesture edges.</li></ul>
         <h2>Announcements and focus</h2>
-        <ul class="notes"><li>Snackbars are polite live regions and stay until TalkBack finishes reading them (at least 6 s with Undo).</li><li>"4 of 23" is announced as the clip changes.</li><li>Sheets and dialogs move focus to their title and return it to the control that opened them.</li><li>Form errors appear under the field, and focus returns to the field.</li></ul>
+        <ul class="notes"><li>Practice guide: each beat reads the note first ("Practice guide, step 1 of 7…"), then moves to the lit control, then Skip guide. Everything dimmed is hidden from TalkBack, and the overlay re-exposes the lit control with its own label, role and state. At 2× text the note wraps and never covers the control.</li><li>Snackbars are polite live regions and stay until TalkBack finishes reading them (at least 6 s with Undo).</li><li>"4 of 23" is announced as the clip changes.</li><li>Sheets and dialogs move focus to their title and return it to the control that opened them.</li><li>Form errors appear under the field, and focus returns to the field.</li></ul>
       </section>
 
       <!-- ============================================================ HANDOFF -->
@@ -507,6 +511,7 @@
 <script src="assets/player2.js"></script>
 <script src="assets/editflow.js"></script>
 <script src="assets/home2.js"></script>
+<script src="assets/guide.js"></script>
 <script>document.getElementById('side-icon').innerHTML = RH.h.brandIcon(36, 'tray', 'circle');</script>
 </body>
 </html>

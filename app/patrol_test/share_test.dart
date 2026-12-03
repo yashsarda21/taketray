@@ -102,7 +102,9 @@ import 'support/waiting.dart';
 /// 3. Not a link: a caption alone, "This isn't a link", Close; nothing added.
 /// 4. Before onboarding: a share to a new reel (the welcome note shows), Open
 ///    reel; the welcome stays; onboarding finished through its steps; the reels
-///    step lists the reel; the reel's References open.
+///    step lists the reel; the reel's References open. The practice start card
+///    (D-222) is marked as answered first, so it does not open over Reels
+///    before the held reel page (it is not what this flow is about).
 ///
 /// **What these flows cannot show** (hand checks in `docs/dev-setup.md`): a
 /// real Instagram, YouTube or TikTok share, what Done returns to, Recents,
@@ -499,6 +501,11 @@ Future<void> _prepare(
           ]),
         ))
         .go();
+    // The end of onboarding meets the practice start card (D-222). This flow
+    // is about the held Open reel, not the guide (`practice_guide_test.dart`
+    // and `onboarding_test.dart` are), so the card counts as answered: it
+    // would otherwise open over Reels before the held reel page.
+    await phone.markPracticeGuideOffered();
   }
 });
 

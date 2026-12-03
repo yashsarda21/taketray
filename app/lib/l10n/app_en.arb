@@ -4978,5 +4978,306 @@
   "saveReferenceWelcomeBody": "Next time you open the app, it takes about a minute to set up the rest.",
   "@saveReferenceWelcomeBody": {
     "description": "Text of the note under \"Welcome to TakeTray\" in the Save reference sheet."
+  },
+  "guideStep": "Step {n} of 7",
+  "@guideStep": {
+    "description": "Practice guide (D-217). The step line at the top of the guide's note.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "guideNoteSemantics": "Practice guide, step {n} of 7",
+  "@guideNoteSemantics": {
+    "description": "Practice guide (D-217). What a screen reader says for the note before its title and body.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "guideSkipGuide": "Skip guide",
+  "@guideSkipGuide": {
+    "description": "Practice guide (D-217). Button in the note that ends the guide early."
+  },
+  "guideOnTitle": "Going out to film? Turn on Shooting mode first.",
+  "@guideOnTitle": {
+    "description": "Practice guide (D-217). Step 1, the note's title: turn Shooting mode on."
+  },
+  "guideOnBody": "While it's on, every new video you record waits for you in To tag.",
+  "@guideOnBody": {
+    "description": "Practice guide (D-217). Step 1, the note's body."
+  },
+  "guideFilmTitle": "Now film like you normally do.",
+  "@guideFilmTitle": {
+    "description": "Practice guide (D-217). Step 2, the note's title while the sample clips are not added yet."
+  },
+  "guideFilmBody": "For practice, TakeTray adds 5 sample clips, as if you'd just filmed them.",
+  "@guideFilmBody": {
+    "description": "Practice guide (D-217). Step 2, the note's body before the sample clips are added."
+  },
+  "guideAddSamples": "Add 5 sample clips",
+  "@guideAddSamples": {
+    "description": "Practice guide (D-217). Step 2, the button in the note that adds the five sample clips."
+  },
+  "guideAdding": "Adding clips… {n} of 5",
+  "@guideAdding": {
+    "description": "Practice guide (D-217). Step 2, the note's body while the sample clips land: how many have landed.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "guideFilmedTitle": "Done: 5 clips filmed.",
+  "@guideFilmedTitle": {
+    "description": "Practice guide (D-217). Step 2, the note's title once all five sample clips have landed."
+  },
+  "guideFilmedBody": "In real use, they land in To tag by themselves while you film.",
+  "@guideFilmedBody": {
+    "description": "Practice guide (D-217). Step 2, the note's body once all five sample clips have landed."
+  },
+  "guideOffTitle": "Done filming? Turn Shooting mode off.",
+  "@guideOffTitle": {
+    "description": "Practice guide (D-217). Step 3, the note's title: turn Shooting mode off."
+  },
+  "guideOffBody": "Then the videos you take later don't land in To tag.",
+  "@guideOffBody": {
+    "description": "Practice guide (D-217). Step 3, the note's body."
+  },
+  "guideTabTitle": "Your clips went straight to To tag.",
+  "@guideTabTitle": {
+    "description": "Practice guide (D-217). Step 4, the note's title on Home: open the To tag tab."
+  },
+  "guideTabBody": "The 5 on the tab are the clips you just filmed. Tap To tag.",
+  "@guideTabBody": {
+    "description": "Practice guide (D-217). Step 4, the note's body on Home."
+  },
+  "guideStartTaggingTitle": "Your 5 clips are already here.",
+  "@guideStartTaggingTitle": {
+    "description": "Practice guide (D-217). Step 4, the note's title on To tag."
+  },
+  "guideStartTaggingBody": "No digging through your gallery. Tap Start tagging.",
+  "@guideStartTaggingBody": {
+    "description": "Practice guide (D-217). Step 4, the note's body on To tag."
+  },
+  "guideTagTitle": "Watch the clip, then tap the reel it belongs to.",
+  "@guideTagTitle": {
+    "description": "Practice guide (D-217). Step 5, the note's title on the first clip in the tag player."
+  },
+  "guideTagBody": "For now, that's My first reel. In real use, you'll see your own reels here.",
+  "@guideTagBody": {
+    "description": "Practice guide (D-217). Step 5, the note's body on the first clip in the tag player."
+  },
+  "guideTagNextTitle": "One tap per clip.",
+  "@guideTagNextTitle": {
+    "description": "Practice guide (D-217). Step 5, the note's title on the clips after the first."
+  },
+  "guideTagNextBody": "The next one comes up on its own.",
+  "@guideTagNextBody": {
+    "description": "Practice guide (D-217). Step 5, the note's body on the clips after the first."
+  },
+  "guideSkipTitle": "Not every take is a keeper. Tap Skip.",
+  "@guideSkipTitle": {
+    "description": "Practice guide (D-217). Step 5, the note's title on the accidental take."
+  },
+  "guideSkipBody": "Skip takes it out of To tag. The video stays in your gallery, and you can bring it back from Skipped.",
+  "@guideSkipBody": {
+    "description": "Practice guide (D-217). Step 5, the note's body on the accidental take."
+  },
+  "guideBackToTagging": "Good. Back to one tap per clip.",
+  "@guideBackToTagging": {
+    "description": "Practice guide (D-217). Step 5, the note's title on the clip after the skipped one."
+  },
+  "guideSortedTitle": "All 5 clips are sorted.",
+  "@guideSortedTitle": {
+    "description": "Practice guide (D-217). Step 5, the note's title when every clip is tagged or skipped."
+  },
+  "guideSortedBody": "{kept} in My first reel, {skipped} skipped. Next, send them to your editor: tap See your reels.",
+  "@guideSortedBody": {
+    "description": "Practice guide (D-217). Step 5, the note's body when every clip is sorted: how many were kept and how many skipped.",
+    "placeholders": {
+      "kept": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "guideReelTitle": "Open your reel.",
+  "@guideReelTitle": {
+    "description": "Practice guide (D-217). Step 6, the note's title on Reels."
+  },
+  "guideReelBody": "Every reel you plan lives here, on Reels.",
+  "@guideReelBody": {
+    "description": "Practice guide (D-217). Step 6, the note's body on Reels."
+  },
+  "guideEditTitle": "Your reel has the 4 clips you kept, in the order you filmed them.",
+  "@guideEditTitle": {
+    "description": "Practice guide (D-217). Step 6, the note's title on the reel's page."
+  },
+  "guideEditBody": "When you're ready to edit, tap Edit video.",
+  "@guideEditBody": {
+    "description": "Practice guide (D-217). Step 6, the note's body on the reel's page."
+  },
+  "guideEditorTitle": "Pick the app you edit in.",
+  "@guideEditorTitle": {
+    "description": "Practice guide (D-217). Step 6, the note's title on the editor sheet."
+  },
+  "guideEditorBody": "Tap the one you use. A practice run sends nothing.",
+  "@guideEditorBody": {
+    "description": "Practice guide (D-217). Step 6, the note's body on the editor sheet."
+  },
+  "guideSendTitle": "In real use, {editor} opens now with your 4 clips in order.",
+  "@guideSendTitle": {
+    "description": "Practice guide (D-218). The hand-off page's headline for CapCut and Edits.",
+    "placeholders": {
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "guideSendBody": "You edit there as usual. A practice run sends nothing.",
+  "@guideSendBody": {
+    "description": "Practice guide (D-218). The hand-off page's body for CapCut and Edits."
+  },
+  "guideSendTitleVn": "In real use, TakeTray copies your 4 clips for VN, then VN opens.",
+  "@guideSendTitleVn": {
+    "description": "Practice guide (D-218). The hand-off page's headline for VN."
+  },
+  "guideSendBodyVn": "VN needs its own copies. TakeTray deletes them when you tap Done editing.",
+  "@guideSendBodyVn": {
+    "description": "Practice guide (D-218). The hand-off page's body for VN."
+  },
+  "guideSendTitleShare": "In real use, Android's share menu opens with your 4 clips in order.",
+  "@guideSendTitleShare": {
+    "description": "Practice guide (D-218). The hand-off page's headline for Other app."
+  },
+  "guideSendBodyShare": "Pick any app there. A practice run sends nothing.",
+  "@guideSendBodyShare": {
+    "description": "Practice guide (D-218). The hand-off page's body for Other app."
+  },
+  "guideSendTag": "Practice preview",
+  "@guideSendTag": {
+    "description": "Practice guide (D-218). The small tag on the hand-off page's editor card."
+  },
+  "guideSendYourEditor": "Your editor",
+  "@guideSendYourEditor": {
+    "description": "Practice guide (D-218). The editor card's name when the person picked Other app."
+  },
+  "guideSendArtLabel": "{editor} with clips 1, 2, 3 and 4 in filming order",
+  "@guideSendArtLabel": {
+    "description": "Practice guide (D-218). What a screen reader says for the hand-off page's editor card.",
+    "placeholders": {
+      "editor": {
+        "type": "String"
+      }
+    }
+  },
+  "guideNext": "Next",
+  "@guideNext": {
+    "description": "Practice guide (D-218). The hand-off page's button."
+  },
+  "guideDoneTitle": "That's TakeTray",
+  "@guideDoneTitle": {
+    "description": "Practice guide (D-218). The done page's headline."
+  },
+  "guideDoneLine": "Shooting mode on → film → off → tag → edit.",
+  "@guideDoneLine": {
+    "description": "Practice guide (D-218). The done page's one-line summary of the loop."
+  },
+  "guideDoneReplay": "You can replay this guide from Settings.",
+  "@guideDoneReplay": {
+    "description": "Practice guide (D-218). The done page's note about replaying the guide."
+  },
+  "guideDoneSafe": "Finish clears the practice reel and clips. Your own reels stay as they are.",
+  "@guideDoneSafe": {
+    "description": "Practice guide (D-218). The done page's safety line."
+  },
+  "guideFinish": "Finish",
+  "@guideFinish": {
+    "description": "Practice guide (D-218). The done page's button, which ends the guide."
+  },
+  "guideLoopOn": "On",
+  "@guideLoopOn": {
+    "description": "Practice guide (D-218). The loop's first tile."
+  },
+  "guideLoopFilm": "Film",
+  "@guideLoopFilm": {
+    "description": "Practice guide (D-218). The loop's second tile."
+  },
+  "guideLoopOff": "Off",
+  "@guideLoopOff": {
+    "description": "Practice guide (D-218). The loop's third tile."
+  },
+  "guideLoopTag": "Tag",
+  "@guideLoopTag": {
+    "description": "Practice guide (D-218). The loop's fourth tile."
+  },
+  "guideLoopEdit": "Edit",
+  "@guideLoopEdit": {
+    "description": "Practice guide (D-218). The loop's fifth tile."
+  },
+  "guideLoopLabel": "Shooting mode on, film, off, tag, edit",
+  "@guideLoopLabel": {
+    "description": "Practice guide (D-218). What a screen reader says for the whole loop."
+  },
+  "guideReelName": "My first reel",
+  "@guideReelName": {
+    "description": "Practice guide (D-219). The name of the one reel in the practice run's own database."
+  },
+  "guideLeaveTitle": "Leave the practice run?",
+  "@guideLeaveTitle": {
+    "description": "Practice guide (D-219). Title of the dialog that Back opens during the guide."
+  },
+  "guideLeaveBody": "The practice reel and clips will be cleared. You can replay the guide from Settings.",
+  "@guideLeaveBody": {
+    "description": "Practice guide (D-219). Body of the Leave dialog."
+  },
+  "guideKeepGoing": "Keep going",
+  "@guideKeepGoing": {
+    "description": "Practice guide (D-219). The Leave dialog's button that closes it and goes on with the guide."
+  },
+  "guideLeave": "Leave",
+  "@guideLeave": {
+    "description": "Practice guide (D-219). The Leave dialog's button that ends the guide, as Skip guide does."
+  },
+  "guideClosed": "Guide closed. Replay it any time from Settings.",
+  "@guideClosed": {
+    "description": "Practice guide (D-219). Snackbar on the person's own screen after Skip guide or Leave."
+  },
+  "guideStartTitle": "Take a 2-minute practice run?",
+  "@guideStartTitle": {
+    "description": "Practice guide (D-222). The title of the start card that shows once on Home when setup ends."
+  },
+  "guideStartBody": "Film, tag and send to your editor, with 5 sample clips. Your own videos and reels aren't touched.",
+  "@guideStartBody": {
+    "description": "Practice guide (D-222). The start card's text: what the run covers and that the person's own data is safe."
+  },
+  "guideStart": "Start",
+  "@guideStart": {
+    "description": "Practice guide (D-222). The start card's button that begins the practice run."
+  },
+  "guideSkip": "Skip",
+  "@guideSkip": {
+    "description": "Practice guide (D-222). The start card's button that closes it without a run; Home's tip shows instead."
+  },
+  "guideStartFoot": "You can replay it any time from Settings.",
+  "@guideStartFoot": {
+    "description": "Practice guide (D-222). The small line under the start card's buttons."
+  },
+  "guideStartFailed": "Couldn't start the practice run. Try again.",
+  "@guideStartFailed": {
+    "description": "Practice guide (R14-22, D-222). Snackbar when the practice run could not start, from the start card's Start or Settings' Replay the guide."
+  },
+  "settingsReplayGuide": "Replay the guide",
+  "@settingsReplayGuide": {
+    "description": "Practice guide (D-222). The title of the Settings row, first in Help, that starts the practice run again."
+  },
+  "settingsReplayGuideSub": "A 2-minute practice run with sample clips",
+  "@settingsReplayGuideSub": {
+    "description": "Practice guide (D-222). The second line of the Replay the guide row in Settings."
   }
 }

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:taketray_ui/src/components/coach_overlay.dart';
 import 'package:taketray_ui/src/components/internal/glass_fill.dart';
 import 'package:taketray_ui/src/components/rec_dot.dart';
 import 'package:taketray_ui/src/components/selection.dart';
@@ -68,6 +69,7 @@ class TtShootingModeCard extends StatefulWidget {
     this.cameraLabel,
     this.onOpenCamera,
     this.chips = const [],
+    this.switchCoachId,
     super.key,
   }) : assert(chips.length <= 2, 'The card has room for two chips');
 
@@ -103,6 +105,12 @@ class TtShootingModeCard extends StatefulWidget {
   /// Up to two chips after the camera pill, left to right. Shown only when
   /// the card is [on].
   final List<TtShootingCardChip> chips;
+
+  /// With an id, the switch is a [TtCoachTarget] of that id for the practice
+  /// guide: a stadium round its 48 dp target, read as [switchSemanticLabel],
+  /// a switch that is [on], whose double-tap calls [onChanged]. Null builds
+  /// the card as it always was.
+  final String? switchCoachId;
 
   @override
   State<TtShootingModeCard> createState() => _TtShootingModeCardState();
@@ -157,6 +165,24 @@ class _TtShootingModeCardState extends State<TtShootingModeCard> {
         curve: tt.motion.standard,
         builder: (context, progress, _) => _card(context, progress),
       ),
+    );
+  }
+
+  /// [toggle] as the practice guide's target, when the card has a
+  /// [TtShootingModeCard.switchCoachId].
+  Widget _coached(Widget toggle) {
+    final id = widget.switchCoachId;
+    if (id == null) return toggle;
+    final on = widget.on;
+    return TtCoachTarget(
+      id: id,
+      radius: context.tt.sizes.touchTarget / 2,
+      proxy: TtCoachProxy(
+        label: widget.switchSemanticLabel,
+        toggled: on,
+        onActivate: () => widget.onChanged(!on),
+      ),
+      child: toggle,
     );
   }
 
@@ -232,11 +258,13 @@ class _TtShootingModeCardState extends State<TtShootingModeCard> {
             ],
           ),
         ),
-        TtSwitch(
-          value: on,
-          onChanged: widget.onChanged,
-          semanticLabel: widget.switchSemanticLabel,
-          inverted: on,
+        _coached(
+          TtSwitch(
+            value: on,
+            onChanged: widget.onChanged,
+            semanticLabel: widget.switchSemanticLabel,
+            inverted: on,
+          ),
         ),
       ],
     );

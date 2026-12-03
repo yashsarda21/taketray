@@ -17,6 +17,7 @@ import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/domain/models/reel_reference.dart';
 import 'package:taketray/domain/models/undo_record.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
 import 'package:taketray/features/reels/views/reel_edit_banner.dart';
@@ -25,6 +26,8 @@ import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../../support/accessibility.dart';
+import '../../../support/characterizations.dart';
+import '../../../support/coach_targets.dart';
 import '../../../support/pump_screen.dart';
 import '../../../support/reel_videos.dart';
 import '../../../support/test_app.dart';
@@ -85,10 +88,15 @@ void main() {
     Locale? locale,
     List<Override> overrides = const [],
     bool focusReferences = false,
+    TtCoachTargets? targets,
   }) async {
+    final screen = ReelDetailScreen(
+      reelId: id,
+      focusReferences: focusReferences,
+    );
     await pumpScreen(
       tester,
-      ReelDetailScreen(reelId: id, focusReferences: focusReferences),
+      targets == null ? screen : coachScope(targets, screen),
       overrides: [...h.appOverrides, ...overrides],
       textScale: textScale,
       brightness: brightness,
@@ -1474,6 +1482,58 @@ void main() {
       expect(find.text('Choose clips instead'), findsNothing);
       expect(find.textContaining('the picking screen'), findsNothing);
       expect(find.byType(ReelDetailScreen), findsOneWidget);
+    });
+
+    testApp('reel page: editVideo registers on Edit video; its proxy opens '
+        'the editor sheet (D-220)', (tester) async {
+      h.editors.allow({'apps'});
+      final targets = TtCoachTargets();
+      addTearDown(targets.dispose);
+      final goa = await newReel(tester, 'Goa');
+      await real(tester, () => putInReel(h, goa.id, [reelVideo(1)]));
+      await open(tester, goa.id, targets: targets);
+
+      final lit = litOf(tester, targets, PracticeTargets.editVideo);
+      expect(lit.rect, tester.getRect(fab()));
+      expect(lit.radius, TtMetrics.fabHeight / 2);
+      expect(lit.proxy?.label, 'Edit video');
+      expect(lit.proxy?.toggled, isNull);
+
+      lit.proxy!.onActivate!();
+      await settleApp(tester);
+      // The same sheet as a tap on the button opens.
+      expect(
+        tester.widget<TtSheet>(find.byType(TtSheet)).title,
+        'Edit 1 clip in…',
+      );
+      expect(find.byType(ReelDetailScreen), findsOneWidget);
+    });
+
+    testApp('reel page: with nothing to edit there is no editVideo target', (
+      tester,
+    ) async {
+      final targets = TtCoachTargets();
+      addTearDown(targets.dispose);
+      final goa = await newReel(tester, 'Goa');
+      await open(tester, goa.id, targets: targets);
+
+      expect(litTarget(tester, targets, PracticeTargets.editVideo), isNull);
+    });
+
+    testApp('outside the practice run Edit video reads and sits as it always '
+        'did (characterization)', (tester) async {
+      h.editors.allow({'apps'});
+      final semantics = tester.ensureSemantics();
+      final goa = await newReel(tester, 'Goa');
+      await real(tester, () => putInReel(h, goa.id, [reelVideo(1)]));
+      await open(tester, goa.id);
+
+      expectCharacter(
+        'Edit video',
+        characterOf(tester, fab()),
+        editVideoBefore,
+      );
+      semantics.dispose();
     });
 
     testApp('a double tap opens the editor sheet once', (tester) async {

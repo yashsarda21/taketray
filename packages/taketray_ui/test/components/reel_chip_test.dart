@@ -3,7 +3,6 @@ import 'dart:ui' show CheckedState;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taketray_ui/src/components/internal/dashed_border.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../support/fixtures.dart';

@@ -272,41 +272,76 @@ void main() {
       expect(flow, hasCode('position.pixels'));
     });
 
-    test('CapCut starts on the intent or a copy screen, then ends in a known '
-        'state through Done editing (I-3)', () {
+    test('CapCut: the photo copy is held back, the simulated return opens '
+        'its screen, the question waits for it, then the flow ends in a '
+        'known state through Done editing (R14-7, I-3)', () {
       final flow = bodyOf(photos, 'Future<void> _capcutSplit(');
-      final first = flow.indexOf('waitFor(');
-      final firstWait = flow.substring(first, flow.indexOf('_takeIntents('));
-      expect(firstWait, hasCode('find.byType(CopyProgressScreen)'));
-      expect(firstWait, hasCode('find.byType(CopyReadyScreen)'));
-      expect(firstWait, hasCode('||'), reason: 'either order');
+      final throttle = flow.indexOf('env.copy.setThrottleMs(_slowCopyMs)');
+      final send = flow.indexOf(
+        r'tapWhenStill($, _editorRow(EditorApp.capcut))',
+      );
+      final snack = flow.indexOf('find.text(snack)');
+      final round = flow.indexOf(r'simulateEditorRoundTrip($)');
+      final hold = flow.indexOf('_expectCopyScreensHoldTheQuestion(');
       final intents = flow.indexOf('RecordedIntent.actionSend');
-      final settle = flow.indexOf('_settleAfterCapcut(');
       final done = flow.indexOf('_doneEditing(');
-      expect(settle, greaterThan(intents));
-      expect(done, greaterThan(settle));
+      for (final step in [throttle, send, snack, round, hold, intents, done]) {
+        expect(step, greaterThanOrEqualTo(0));
+      }
+      expect(throttle, lessThan(send), reason: 'held back before the send');
+      expect(send, lessThan(snack));
+      expect(snack, lessThan(round), reason: 'the send is armed first');
+      expect(round, lessThan(hold));
+      expect(hold, lessThan(intents));
+      expect(done, greaterThan(intents));
       expect(flow, hasCode('withCopies: true'));
-      final helper = bodyOf(photos, 'Future<void> _settleAfterCapcut(');
-      expect(helper, hasCode('markStatusNotNow'));
-      expect(helper, hasCode('copyDone'));
+      expect(flow, hasCode('setThrottleMs(0)'), reason: 'put back');
+      // No copy screen is waited for before the return: with the copy held
+      // back, only the simulated return opens it.
+      expect(
+        flow.substring(snack, round),
+        isNot(hasCode('CopyProgressScreen')),
+      );
+      final helper = bodyOf(
+        photos,
+        'Future<void> _expectCopyScreensHoldTheQuestion(',
+      );
       expect(helper, hasCode('find.byType(CopyProgressScreen)'));
-      expect(helper, hasCode('answered'));
-      expect(helper, hasCode('leftReady'));
+      expect(helper, hasCode('find.byType(CopyReadyScreen)'));
+      expect(helper, hasCode('readyQuestionOf(reel.name)'));
+      expect(helper, hasCode('expectNoReadyQuestion('));
+      expect(helper, hasCode('copyDone'));
+      expect(helper, hasCode('_answerMarkDialog('));
+      expect(helper, hasCode('statusReady'));
+      final answer = helper.indexOf('_answerMarkDialog(');
+      expect(
+        answer,
+        greaterThan(helper.indexOf('copyDone')),
+        reason: 'the question comes after the ready screen closes',
+      );
       // No tap waits for a target: the question and the ready screen cover
       // each other, and the one underneath cannot be hit (S24, 2026-12-02:
-      // Done waited 45 s under the question).
+      // Done waited 45 s under the question). Done is tried only when it can be
+      // hit and stood still on the frame before.
       expect(helper, isNot(hasCode('tapWhenStill(')));
       expect(helper, hasCode('readyToTap('));
+      expect(helper, hasCode('tapTarget('));
     });
 
-    test('Edits answers the Ready question and ends through Done editing '
-        '(I-3)', () {
+    test('Edits: no Ready question without a return, then Done editing, a '
+        'second send and the simulated return ask it (D-212, I-3)', () {
       final flow = bodyOf(photos, 'Future<void> _editsMixedShare(');
       final intents = flow.indexOf('RecordedIntent.actionSendMultiple');
+      final banner = flow.indexOf('reelEditingIn(_l10n.editorShortEdits)');
+      final absent = flow.indexOf('expectNoReadyQuestion(');
+      final firstDone = flow.indexOf('_doneEditing(');
+      final round = flow.indexOf(r'simulateEditorRoundTrip($)');
       final answer = flow.indexOf('_answerMarkDialog(');
-      final done = flow.indexOf('_doneEditing(');
-      expect(answer, greaterThan(intents));
-      expect(done, greaterThan(answer));
+      expect(banner, greaterThan(intents), reason: 'a positive sign first');
+      expect(absent, greaterThan(banner));
+      expect(firstDone, greaterThan(absent));
+      expect(round, greaterThan(firstDone));
+      expect(answer, greaterThan(round));
       expect(flow, hasCode('statusReady'));
       expect(flow, hasCode('withCopies: false'));
       // The banner names the editor in the short form, "Editing in Edits"

@@ -15,6 +15,7 @@ import 'package:taketray/domain/models/media.dart';
 import 'package:taketray/features/editors/view_models/copies_storage_controller.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/notifications/view_models/notification_access_controller.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/settings/view_models/send_log.dart';
 import 'package:taketray/features/settings/view_models/settings_controller.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
@@ -59,6 +60,7 @@ Future<FakeNotificationAccess> pump(
   Future<DateTime?> Function()? lastExport,
   bool use24Hour = false,
   Size size = const Size(360, 1700),
+  PracticeRunner Function()? runner,
 }) async {
   final fake = FakeNotificationAccess(
     access,
@@ -87,6 +89,7 @@ Future<FakeNotificationAccess> pump(
         (ref) => (lastExport ?? () async => null)(),
       ),
       clockProvider.overrideWithValue(FixedClock(_today)),
+      if (runner != null) practiceRunnerProvider.overrideWith(runner),
       // Not read yet when null.
       copiesSummaryProvider.overrideWith(
         (ref) => copies == null
@@ -107,6 +110,18 @@ Future<void> settleApp(WidgetTester tester) async {
     await tester.pump();
   }
   await tester.pumpAndSettle();
+}
+
+/// A practice runner that records the starts it is asked for and starts
+/// nothing.
+class _SpyRunner extends PracticeRunner {
+  final List<PracticeFrom> starts = [];
+
+  @override
+  Future<bool> start(PracticeFrom from) async {
+    starts.add(from);
+    return true;
+  }
 }
 
 Finder groupLabel(String text) => find.byWidgetPredicate(
@@ -144,6 +159,53 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('Replay the guide is the first row of Help: the school icon, '
+        'its line and a chevron', (tester) async {
+      await pump(tester, _allowed);
+
+      final row = rowTitled('Replay the guide');
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text('A 2-minute practice run with sample clips'),
+        ),
+        findsOneWidget,
+      );
+      final icon = tester.widget<TtRowIcon>(
+        find.descendant(of: row, matching: find.byType(TtRowIcon)),
+      );
+      expect(icon.icon, Symbols.school_rounded);
+      expect(icon.boxed, isFalse);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byIcon(Symbols.chevron_right_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<TtListRow>(row).onTap, isNotNull);
+      // First in the group: above the notifications help row.
+      expect(
+        tester.getTopLeft(row).dy,
+        lessThan(
+          tester.getTopLeft(rowTitled('Notifications not arriving?')).dy,
+        ),
+      );
+    });
+
+    testWidgets('tapping Replay the guide starts a run from Settings, once '
+        'however fast the taps', (tester) async {
+      final spy = _SpyRunner();
+      await pump(tester, _allowed, runner: () => spy);
+
+      await tester.tap(find.text('Replay the guide'));
+      await tester.tap(find.text('Replay the guide'));
+      await tester.pump();
+
+      expect(spy.starts, [PracticeFrom.settings]);
     });
 
     testWidgets('the help row opens the help screen', (tester) async {
@@ -503,6 +565,7 @@ void main() {
         'VN copies reminder',
         'Watched folders',
         'Storage used by VN copies',
+        'Replay the guide',
         'Notifications not arriving?',
         'Send error log',
         'Export and import',
@@ -523,6 +586,7 @@ void main() {
         top(tester, rowTitled('Watched folders')),
         top(tester, rowTitled('Storage used by VN copies')),
         top(tester, groupLabel('Help')),
+        top(tester, rowTitled('Replay the guide')),
         top(tester, rowTitled('Notifications not arriving?')),
         top(tester, rowTitled('Send error log')),
         top(tester, groupLabel('Your data')),
@@ -1054,11 +1118,25 @@ void main() {
         writeLog('a line\n');
         final s = await pumpFull(tester, logFolders: folders);
 
+        int shares() => s.files.methods.where((m) => m == 'shareFile').length;
+
         await tapRow(tester);
+        // The first send ends on the phone's real disk (the log is read and
+        // bundled), however long that takes: wait for its share, then for
+        // the row's window to open (it opens when the send is done, so the
+        // second tap is not a double tap), instead of a fixed real wait.
+        for (var i = 0; i < 40 && shares() < 1; i++) {
+          await letFilesWork(tester);
+        }
+        expect(shares(), 1);
+        await letFilesWork(tester);
         await tester.pump(const Duration(seconds: 1));
         await tapRow(tester);
 
-        expect(s.files.methods.where((m) => m == 'shareFile'), hasLength(2));
+        for (var i = 0; i < 40 && shares() < 2; i++) {
+          await letFilesWork(tester);
+        }
+        expect(shares(), 2);
       });
     });
 

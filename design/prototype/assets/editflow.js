@@ -107,8 +107,20 @@
     this.log(`${name} would open now with the original clips, in shooting order.`);
     this.render();
     const r = q.reel(this.s, e.id);
-    if (r && r.status === 'rec') this.timers.mark = setTimeout(() => { this.u.dialog = { type: 'markStatus', id: e.id, status: 'ready' }; this.render(); }, 1300);
+    // In real use the editor is in front now; the question waits for the person's return (D-212). The prototype never
+    // leaves TakeTray, so it asks after a moment, only if they are still on this reel with nothing else open.
+    if (r && r.status === 'rec') this.timers.mark = setTimeout(() => { if (calm(this, e.id)) { this.u.dialog = { type: 'markStatus', id: e.id, status: 'ready' }; this.render(); } }, 1300);
   };
+
+  /** Still on this reel's page, with no sheet, dialog, menu or choosing open: a status question may show. */
+  const calm = (app, rid) => app.u.route === 'reel' && app.u.p && app.u.p.id === rid && !app.u.sheet && !app.u.dialog && !app.u.menu && !app.u.sel && !app.u.shade;
+  /* A pending "Mark as …?" question is dropped as soon as the person does anything else (D-212). */
+  const App = RH.App;
+  const baseAct = App.act;
+  // Cleared before the action runs, so an action that asks its own question (sending, Done editing) still can.
+  App.act = function (...args) { clearTimeout(this.timers.mark); return baseAct.apply(this, args); };
+  const baseBack = App.back;
+  App.back = function (...args) { clearTimeout(this.timers.mark); return baseBack.apply(this, args); };
 
   /* ------------------------------------------------ Gallery updates */
   const go = (u, route, p = {}) => { u.route = route; u.p = p; };

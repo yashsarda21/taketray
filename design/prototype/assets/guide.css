@@ -1,0 +1,162 @@
+/* ------------------------------------------------------------------ */
+/* First-run practice guide (26 Nov 2026, D-211), screens 46–53         */
+/* ------------------------------------------------------------------ */
+
+/* The overlay: a lit hole on one control, the rest dimmed, and a note beside it. */
+.gd {
+  position: absolute; inset: 0; z-index: 60; pointer-events: none;
+  --gd-glow: #FFB952;                       /* marigold, light theme */
+  --gd-scrim: rgba(0, 0, 0, .62);
+  --gd-note-bg: #FFFFFF; --gd-note-fg: var(--md-on-surface); --gd-note-mute: var(--md-on-surface-variant); --gd-note-acc: var(--md-primary);
+  --gd-ink: #825500;                        /* the current-step dot */
+}
+.rh-dark .gd {
+  --gd-glow: #FAA800;
+  --gd-scrim: rgba(0, 0, 0, .70);
+  --gd-note-bg: var(--md-inverse-surface); --gd-note-fg: var(--md-inverse-on-surface);
+  --gd-note-mute: color-mix(in srgb, var(--md-inverse-on-surface) 78%, transparent); --gd-note-acc: var(--md-inverse-primary);
+}
+.gd.light { --gd-scrim: rgba(0, 0, 0, .38); } /* tag player: the clip stays watchable */
+
+.gd-hole {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-radius: 16px;
+  box-shadow: 0 0 0 3px var(--gd-glow), 0 0 0 200vmax var(--gd-scrim);
+}
+.gd-hole::after {
+  content: ""; position: absolute; inset: -3px; border-radius: inherit;
+  animation: gdGlow 1.6s var(--ease-standard) infinite;
+}
+@keyframes gdGlow {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gd-glow) 75%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--gd-glow) 0%, transparent); }
+}
+.gd.no-target .gd-hole { box-shadow: 0 0 0 200vmax var(--gd-scrim); }
+.gd.no-target .gd-hole::after { display: none; }
+/* The first beat fades the dim in; later beats keep it and pop the ring onto the new control. */
+.gd.first .gd-hole { animation: gdDim var(--dur-medium2) var(--ease-standard); }
+@keyframes gdDim { from { opacity: 0; } }
+.gd.moved:not(.first) .gd-hole { animation: gdPop var(--dur-medium1) var(--ease-emphasized-decelerate); }
+@keyframes gdPop { from { box-shadow: 0 0 0 10px color-mix(in srgb, var(--gd-glow) 0%, transparent), 0 0 0 200vmax var(--gd-scrim); } }
+.gd.nudging .gd-hole::after { animation: gdFlash 600ms var(--ease-standard); }
+@keyframes gdFlash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 35% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--gd-glow) 70%, transparent); } }
+
+/* The note: grows from the "Going out to shoot?" tooltip (D-142). */
+.gd-note {
+  position: absolute; left: 16px; right: auto; top: auto; bottom: 96px; width: calc(100% - 32px);
+  pointer-events: auto; background: var(--gd-note-bg); color: var(--gd-note-fg);
+  border-radius: 20px; box-shadow: var(--elev-3); outline: none;
+  display: flex; flex-direction: column;
+}
+.gd-note:focus-visible { box-shadow: var(--elev-3), 0 0 0 3px var(--gd-glow); }
+.gd-in { display: flex; flex-direction: column; gap: 4px; padding: 6px 16px 14px; overflow-y: auto; min-height: 0; scrollbar-width: none; }
+.gd-arrow { position: absolute; left: var(--ax, 32px); width: 14px; height: 14px; background: var(--gd-note-bg); transform: rotate(45deg); border-radius: 2px; }
+.gd-note[data-side="below"] .gd-arrow { top: -6px; }
+.gd-note[data-side="above"] .gd-arrow { bottom: -6px; }
+.gd-note:not([data-side]) .gd-arrow { display: none; }
+.gd-note.fresh { animation: gdIn var(--dur-short4) var(--ease-emphasized-decelerate); }
+.gd-note.fresh[data-side="above"] { animation-name: gdInUp; }
+@keyframes gdIn { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes gdInUp { from { opacity: 0; transform: translateY(8px); } }
+.gd-note.nudge { animation: gdNudge 240ms var(--ease-standard); box-shadow: var(--elev-3), 0 0 0 3px var(--gd-glow); transition: box-shadow 200ms var(--ease-standard); }
+@keyframes gdNudge { 40% { transform: scale(1.03); } }
+
+.gd-top { display: flex; align-items: center; gap: 8px; min-height: 40px; flex-wrap: wrap; }
+.gd-step { font: var(--type-label-medium); letter-spacing: var(--ls-label-medium); color: var(--gd-note-mute); font-variant-numeric: tabular-nums; }
+.gd-dots { display: inline-flex; gap: 4px; align-items: center; }
+.gd-dots i { width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--gd-note-fg) 20%, transparent); }
+.gd-dots i.done { background: color-mix(in srgb, var(--gd-note-fg) 55%, transparent); }
+.gd-dots i.on { width: 16px; background: var(--gd-ink); }
+.rh-dark .gd-dots i.on { background: #825500; }
+.gd-skip { margin-left: auto; min-height: 40px; padding: 0 10px; margin-right: -8px; border-radius: 20px; color: var(--gd-note-acc); font: var(--type-label-large); letter-spacing: var(--ls-label-large); }
+.gd-t { margin: 0; font: var(--type-title-medium); letter-spacing: var(--ls-title-medium); font-weight: 700; text-wrap: pretty; }
+.gd-b { margin: 0; font: var(--type-body-medium); letter-spacing: var(--ls-body-medium); color: var(--gd-note-mute); text-wrap: pretty; }
+.fs2 .gd-dots { display: none; }
+.fs2 .gd-note { border-radius: 24px; }
+
+/* Reduced motion: a still ring with a soft second ring; no halo, no pop, notes fade only. */
+.gd.rm .gd-hole, .ph.rm .gd-hole { box-shadow: 0 0 0 3px var(--gd-glow), 0 0 0 7px color-mix(in srgb, var(--gd-glow) 38%, transparent), 0 0 0 200vmax var(--gd-scrim); animation: none; }
+.gd.rm .gd-hole::after, .ph.rm .gd-hole::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .gd-hole { box-shadow: 0 0 0 3px var(--gd-glow), 0 0 0 7px color-mix(in srgb, var(--gd-glow) 38%, transparent), 0 0 0 200vmax var(--gd-scrim); }
+  .gd-hole::after { display: none; }
+}
+
+/* Step 2: the glowing button inside the note, and the five slots that fill as the sample clips land */
+.gd-film { align-self: flex-start; margin-top: 10px; box-shadow: 0 0 0 3px var(--gd-glow); animation: gdBtnGlow 1.6s var(--ease-standard) infinite; }
+@keyframes gdBtnGlow {
+  0% { box-shadow: 0 0 0 3px var(--gd-glow), 0 0 0 3px color-mix(in srgb, var(--gd-glow) 75%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 3px var(--gd-glow), 0 0 0 12px color-mix(in srgb, var(--gd-glow) 0%, transparent); }
+}
+.gd.rm .gd-film, .ph.rm .gd-film { animation: none; box-shadow: 0 0 0 3px var(--gd-glow), 0 0 0 7px color-mix(in srgb, var(--gd-glow) 38%, transparent); }
+@media (prefers-reduced-motion: reduce) { .gd-film { animation: none; box-shadow: 0 0 0 3px var(--gd-glow), 0 0 0 7px color-mix(in srgb, var(--gd-glow) 38%, transparent); } }
+.gd-slots { display: flex; gap: 6px; margin-top: 10px; }
+.gd-slots i { flex: none; width: 40px; aspect-ratio: 3 / 4; border-radius: 8px; background: color-mix(in srgb, var(--gd-note-fg) 10%, transparent) center / cover; outline: 1.5px dashed color-mix(in srgb, var(--gd-note-fg) 25%, transparent); outline-offset: -1.5px; }
+.gd-slots i.on { outline: 0; }
+.gd-slots i.new { animation: pop var(--dur-short4) var(--ease-emphasized-decelerate); }
+.fs2 .gd-slots i { width: 32px; }
+/* "Look, don't tap": the Shooting mode card is lit, with no ring and no halo. */
+.gd.look .gd-hole, .gd.look.rm .gd-hole, .ph.rm .gd.look .gd-hole { box-shadow: 0 0 0 200vmax var(--gd-scrim); }
+.gd.look .gd-hole::after { display: none; }
+
+/* Step 5: the sample bad take looks like one (the bundled clip really is dark, shaky and blurred). */
+.p2-vid.gd-bad img { filter: blur(4px) brightness(.55) saturate(.5); rotate: -9deg; scale: 1.35; }
+
+/* Full-screen guide pages: the hand-off and Done */
+.gd-page { flex: 1; display: flex; flex-direction: column; background: var(--md-surface); color: var(--md-on-surface); min-height: 0; }
+.gd-pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 4px 24px 8px; overflow-y: auto; scrollbar-width: none; }
+.gd-pfoot { flex: none; padding: 8px 24px 24px; }
+.gd-page .gd-top { min-height: 48px; }
+.gd-page .gd-step { color: var(--md-on-surface-variant); }
+.gd-page .gd-skip { color: var(--md-primary); }
+.gd-page .gd-dots i { background: color-mix(in srgb, var(--md-on-surface) 18%, transparent); }
+.gd-page .gd-dots i.done { background: color-mix(in srgb, var(--md-on-surface) 50%, transparent); }
+.gd-page .gd-dots i.on { background: var(--md-tertiary); }
+.gd-grow { flex: 1; min-height: 0; }
+.gd-copy { display: flex; flex-direction: column; gap: 8px; }
+.gd-copy h2 { margin: 0; font: var(--type-headline-small); letter-spacing: var(--ls-headline-small); text-wrap: balance; }
+.gd-copy p { margin: 0; font: var(--type-body-large); letter-spacing: var(--ls-body-large); color: var(--md-on-surface-variant); }
+.gd-copy .gd-line { color: var(--md-on-surface); font-weight: 600; }
+.gd-small { display: flex; gap: 8px; align-items: flex-start; margin: 0; font: var(--type-body-small); letter-spacing: var(--ls-body-small); color: var(--md-on-surface-variant); }
+.gd-small .ms { font-size: 18px; color: var(--md-primary); }
+
+.gd-art { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 24px; background: #15171a; color: #fff; }
+.gd-ed-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.gd-ed-head .appic-g { width: 32px; height: 32px; border-radius: 10px; font-size: 13px; }
+.gd-ed-head b { font: var(--type-title-small); }
+.gd-ed-head span:last-child { margin-left: auto; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .12); font: var(--type-label-small); color: rgba(255, 255, 255, .8); }
+.gd-ed-prev { position: relative; height: 150px; border-radius: 14px; overflow: hidden; background: #000; display: grid; place-items: center; }
+.gd-ed-prev img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .85; }
+.gd-ed-prev .ms { position: relative; font-size: 40px; color: #fff; }
+.gd-ed-tl { list-style: none; margin: 0; padding: 8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-radius: 12px; background: rgba(255, 255, 255, .08); }
+.gd-ed-tl li { position: relative; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; animation: gdSlide var(--dur-medium2) var(--ease-emphasized-decelerate) both; animation-delay: calc(var(--i) * 110ms + 200ms); }
+.gd-ed-tl img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gd-ed-tl b { position: absolute; left: 4px; top: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #FFB952; color: #291800; font: 800 12px/20px var(--font); text-align: center; }
+@keyframes gdSlide { from { opacity: 0; transform: translateX(28px); } }
+.fs2 .gd-ed-prev { height: 110px; }
+
+.gd-loop { list-style: none; margin: 0; padding: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
+.gd-loop li { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font: var(--type-label-large); letter-spacing: var(--ls-label-large); text-align: center; }
+.gd-loop li + li::before { content: ""; position: absolute; left: -10px; top: 21px; width: 8px; height: 8px; border-top: 2px solid var(--md-outline); border-right: 2px solid var(--md-outline); transform: rotate(45deg); }
+.gd-loop .ic { width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; background: var(--md-surface-container-high); color: var(--md-on-surface); }
+.gd-loop .ic .ms { font-size: 26px; }
+.gd-loop .on .ic { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.gd-loop .rec .ic { color: var(--x-record-color); }
+.gd-loop .tag .ic { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+.gd-loop .ed .ic { background: var(--md-primary); color: var(--md-on-primary); }
+.gd-loop.mini .ic { width: 40px; height: 40px; border-radius: 14px; }
+.gd-loop.mini .ic .ms { font-size: 20px; }
+.gd-loop.mini li { font: var(--type-label-medium); letter-spacing: var(--ls-label-medium); }
+.gd-loop.mini li + li::before { top: 15px; }
+.fs2 .gd-start .gd-loop { display: none; }
+.fs2 .gd-loop { flex-direction: column; align-items: stretch; gap: 8px; }
+.fs2 .gd-loop li { flex-direction: row; gap: 14px; text-align: left; }
+.fs2 .gd-loop li + li::before { display: none; }
+
+/* The start card */
+.gd-start .sh-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 24px 20px; }
+.gd-start .gd-loop { margin: 4px 0 8px; }
+.gd-start h2 { margin: 0; font: var(--type-headline-small); letter-spacing: var(--ls-headline-small); text-wrap: balance; }
+.gd-start p { margin: 0; font: var(--type-body-large); letter-spacing: var(--ls-body-large); color: var(--md-on-surface-variant); }
+.gd-start .gd-acts { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; position: sticky; bottom: -20px; padding: 8px 0 20px; background: var(--md-surface-container-low); }
+.fs2 .gd-start .gd-foot { display: none; }
+.gd-start .gd-foot { font: var(--type-body-small); letter-spacing: var(--ls-body-small); text-align: center; }

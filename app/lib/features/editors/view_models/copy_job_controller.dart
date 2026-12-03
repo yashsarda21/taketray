@@ -10,6 +10,13 @@ part 'copy_job_controller.g.dart';
 // Job ids, counts and error types only (D-10).
 final Logger _log = Logger('copyJob');
 
+/// How long a shared engine read of [CopyJobController.onResume] may take
+/// before it is given up (T1-M2): a platform reply that never comes must not
+/// stall every later resume, the copy result opener and the Ready to edit
+/// question with it.
+// style-check: allow a time limit on a read, not motion
+const Duration copyReadTimeout = Duration(seconds: 5);
+
 /// The copy job the copy screens follow (D-123): the engine's job, or the
 /// one `EditSessionService` built itself (the interrupted job a restart
 /// recovered, a resumed job that finished at once, a recovered job that was
@@ -65,9 +72,25 @@ class CopyJobController extends _$CopyJobController {
     return last;
   }
 
+  /// The [onResume] read that is out, if any.
+  Future<void>? _resumeRead;
+
   /// Reads the engine's job again (the app came back to the front) and
   /// records what it holds.
-  Future<void> onResume() => _readEngine();
+  ///
+  /// Calls made while such a read is out share it (D-213, R14-7): the copy
+  /// result opener and the Ready to edit question both read on the same
+  /// return, and both must see the engine's answer at the same moment, so
+  /// which of them hears the return first decides nothing. A call after the
+  /// read ended reads again. A read that has not answered after
+  /// [copyReadTimeout] is given up (logged), so the next call reads again
+  /// instead of joining it (T1-M2).
+  Future<void> onResume() => _resumeRead ??= _readEngine()
+      .timeout(
+        copyReadTimeout,
+        onTimeout: () => _log.warning('Reading the copy job timed out'),
+      )
+      .whenComplete(() => _resumeRead = null);
 
   /// True once for each stop of a job that is not running: the result the
   /// app opens the copy screen for (on start or resume).

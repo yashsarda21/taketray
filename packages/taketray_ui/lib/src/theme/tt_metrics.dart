@@ -2553,4 +2553,572 @@ abstract final class TtMetrics {
   /// Size of the note's icon.
   // editflow.css:15: .sd-note .ms { font-size: 18px }
   static const double selectionDockNoteIconSize = 18;
+
+  // ---- The practice guide's coach note (D-215, `guide.css`, `guide.js`) ----
+
+  /// How far past the control the lit hole reaches on each side.
+  // guide.js:278: const pad = 6
+  static const double coachHolePad = 6;
+
+  /// The least the hole's left edge is from the area's left.
+  // guide.js:280: x = Math.max(4, x)
+  static const double coachHoleMinLeft = 4;
+
+  /// How far the hole's right edge stays from the area's right.
+  // guide.js:280: w = Math.min(w, W - 4 - x)
+  static const double coachHoleRightMargin = 4;
+
+  /// The gap between the hole and the note.
+  // guide.js:285: gap = 14
+  static const double coachNoteGap = 14;
+
+  /// The least the note is from the top of the area, as the hole's note
+  /// finds room above it.
+  // guide.js:285: minTop = video ? 40 : 8
+  static const double coachNoteMinTop = 8;
+
+  /// The same on a video screen, where the player's own chrome is at the top.
+  // guide.js:285: minTop = video ? 40 : 8
+  static const double coachNoteMinTopVideo = 40;
+
+  /// How far the note stays from the bottom of the area (and from the
+  /// navigation bar's top when there is one).
+  // guide.js:287: below = H - (y + hh) - gap - 8
+  static const double coachNoteBottomMargin = 8;
+
+  /// The note's distance from each side of the area.
+  // guide.css: .gd-note { left: 16px; width: calc(100% - 32px) }
+  static const double coachNoteSide = 16;
+
+  /// The note's corner radius.
+  // guide.css: .gd-note { border-radius: 20px }
+  static const double coachNoteRadius = 20;
+
+  /// The note's corner radius from a text scale of [largeTextScale].
+  // guide.css: .fs2 .gd-note { border-radius: 24px }
+  static const double coachNoteRadiusLarge = 24;
+
+  /// Padding above the note's top row.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNotePadTop = 6;
+
+  /// Padding at the sides of the note's rows.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNotePadSide = 16;
+
+  /// Padding under the note's last row.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNotePadBottom = 14;
+
+  /// The gap between the note's rows.
+  // guide.css: .gd-in { padding: 6px 16px 14px; gap: 4px }
+  static const double coachNoteRowGap = 4;
+
+  /// The gap above the control inside the note (step 2's button).
+  // guide.css: .gd-film { margin-top: 10px }
+  static const double coachNoteControlGap = 10;
+
+  /// The note's title weight.
+  // guide.css: .gd-t { font-weight: 700 }
+  static const FontWeight coachNoteTitleWeight = FontWeight.w700;
+
+  /// The arrow's side (a square, turned).
+  // guide.css: .gd-arrow { width: 14px; height: 14px }
+  static const double coachArrowSize = 14;
+
+  /// How far the arrow hangs over the note's edge that faces the hole.
+  // guide.css: .gd-note[data-side="below"] .gd-arrow { top: -6px }
+  static const double coachArrowOverlap = 6;
+
+  /// The arrow's corner radius.
+  // guide.css: .gd-arrow { border-radius: 2px }
+  static const double coachArrowRadius = 2;
+
+  /// The arrow's turn: 45 degrees, one eighth of a turn.
+  // guide.css: .gd-arrow { transform: rotate(45deg) }
+  static const double coachArrowTurns = 0.125;
+
+  /// The least the arrow's left is from the note's left.
+  // guide.js:295: Math.max(18, …)
+  static const double coachArrowMinInset = 18;
+
+  /// The arrow's left stays this far in from the note's right edge, less its
+  /// own width: its left is at most `noteWidth - 32`, which leaves 18 dp
+  /// to the corner.
+  // guide.js:295: Math.min(W - 32 - 32, …) with W the area and the note
+  // W - 32 wide
+  static const double coachArrowMaxInset = 32;
+
+  /// The height of the top row (step, dots, Skip guide), at least.
+  // guide.css: .gd-top { min-height: 40px; gap: 8px }
+  static const double coachTopRowHeight = 40;
+
+  /// The gap between the top row's parts.
+  // guide.css: .gd-top { min-height: 40px; gap: 8px }
+  static const double coachTopRowGap = 8;
+
+  /// The height of the top row on a full guide page.
+  // guide.css: .gd-page .gd-top { min-height: 48px }
+  static const double coachPageTopRowHeight = 48;
+
+  /// A progress dot's width and height.
+  // guide.css: .gd-dots i { width: 6px; height: 6px }
+  static const double coachDotSize = 6;
+
+  /// The gap between progress dots.
+  // guide.css: .gd-dots { gap: 4px }
+  static const double coachDotGap = 4;
+
+  /// The width of the current step's dot (a pill).
+  // guide.css: .gd-dots i.on { width: 16px }
+  static const double coachDotCurrentWidth = 16;
+
+  /// Opacity of a done step's dot, over the note's text colour.
+  // guide.css: .gd-dots i.done { color-mix(… 55%, transparent) }
+  static const double coachDotDoneOpacity = 0.55;
+
+  /// Opacity of a step's dot that is still to come.
+  // guide.css: .gd-dots i { color-mix(… 20%, transparent) }
+  static const double coachDotOpacity = 0.20;
+
+  /// Opacity of a done step's dot on a full page.
+  // guide.css: .gd-page .gd-dots i.done { color-mix(… 50%, transparent) }
+  static const double coachPageDotDoneOpacity = 0.50;
+
+  /// Opacity of a step's dot that is still to come on a full page.
+  // guide.css: .gd-page .gd-dots i { color-mix(… 18%, transparent) }
+  static const double coachPageDotOpacity = 0.18;
+
+  /// The height of the Skip guide button's face.
+  // guide.css: .gd-skip { min-height: 40px; padding: 0 10px }
+  static const double coachSkipHeight = 40;
+
+  /// The padding at each side of the Skip guide label.
+  // guide.css: .gd-skip { min-height: 40px; padding: 0 10px }
+  static const double coachSkipPadSide = 10;
+
+  /// How far Skip guide reaches into the note's side padding.
+  // guide.css: .gd-skip { margin-right: -8px }
+  static const double coachSkipEndOverhang = 8;
+
+  /// Opacity of the note's muted text over the dark note.
+  // guide.css: .rh-dark .gd { --gd-note-mute: color-mix(in srgb,
+  // var(--md-inverse-on-surface) 78%, transparent) }
+  static const double coachNoteMutedOpacityDark = 0.78;
+
+  /// The width of the ring round a lit control (and of the nudge's outline).
+  // guide.css: .gd-hole { box-shadow: 0 0 0 3px var(--gd-glow) }
+  static const double coachRingWidth = 3;
+
+  /// How far the halo spreads past the ring at its widest.
+  // guide.css: @keyframes gdGlow { 70%, 100% { 0 0 0 12px … 0% } }
+  static const double coachHaloSpread = 12;
+
+  /// How far a button's halo spreads past its ring at its widest: 12 dp from
+  /// the control, 3 dp of which are the ring.
+  // guide.css: @keyframes gdBtnGlow { 70%, 100% { 0 0 0 3px glow, 0 0 0 12px
+  // … 0% } } (the second shadow's 12 dp is from the control, not the ring)
+  static const double coachButtonHaloSpread = 9;
+
+  /// The halo's opacity as it starts.
+  // guide.css: @keyframes gdGlow { 0% { 0 0 0 0 … 75% } }
+  static const double coachHaloStartOpacity = 0.75;
+
+  /// Where in the breath the halo reaches full spread and no opacity (the
+  /// rest of the breath it stays there).
+  // guide.css: @keyframes gdGlow { 70%, 100% { … } }
+  static const double coachHaloPeakAt = 0.7;
+
+  /// The length of one breath of the halo, in milliseconds: the REC dot's
+  /// rhythm.
+  // guide.css: .gd-hole::after { animation: gdGlow 1.6s … infinite }
+  static const double coachHaloMillis = 1600;
+
+  /// How far the still outer ring reaches at reduced motion.
+  // guide.css: .gd.rm .gd-hole { 0 0 0 3px glow, 0 0 0 7px glow 38% }
+  static const double coachStillRingSpread = 7;
+
+  /// The still outer ring's opacity at reduced motion.
+  // guide.css: .gd.rm .gd-hole { 0 0 0 3px glow, 0 0 0 7px glow 38% }
+  static const double coachStillRingOpacity = 0.38;
+
+  // ---- The practice guide's overlay (D-216, `guide.css`, the handoff) ----
+
+  /// The dim's opacity in the light theme.
+  // guide.css: .gd { --gd-scrim: rgba(0, 0, 0, .62) }
+  static const double coachScrimLight = 0.62;
+
+  /// The dim's opacity in the dark theme.
+  // guide.css: .rh-dark .gd { --gd-scrim: rgba(0, 0, 0, .70) }
+  static const double coachScrimDark = 0.70;
+
+  /// The dim's opacity in the tag player and on All done, so the clip stays
+  /// watchable.
+  // guide.css: .gd.light { --gd-scrim: rgba(0, 0, 0, .38) }
+  static const double coachScrimVideo = 0.38;
+
+  /// How far out the ring starts when the hole pops onto a new control.
+  // guide.css: @keyframes gdPop { from { box-shadow: 0 0 0 10px … 0% … } }
+  static const double coachPopSpread = 10;
+
+  /// The note's scale at the top of a nudge.
+  // guide.css: @keyframes gdNudge { 40% { transform: scale(1.03); } }
+  static const double coachNudgeScale = 1.03;
+
+  /// Where in the nudge the note is largest.
+  // guide.css: @keyframes gdNudge { 40% { transform: scale(1.03); } }
+  static const double coachNudgeScalePeakAt = 0.4;
+
+  /// The length of the nudge's scale, in milliseconds.
+  // guide.css: .gd-note.nudge { animation: gdNudge 240ms … }
+  static const double coachNudgeMillis = 240;
+
+  /// How long the nudge's outline stays (and the halo's flash lasts), in
+  /// milliseconds.
+  // practice-guide.md Motion: "a 3 dp marigold outline for 600 ms";
+  // guide.css: .gd.nudging .gd-hole::after { animation: gdFlash 600ms }
+  static const double coachNudgeOutlineMillis = 600;
+
+  /// How far past the ring the halo flashes on a nudge.
+  // guide.css: @keyframes gdFlash { 35% { 0 0 0 8px … 70% … } }
+  static const double coachFlashSpread = 8;
+
+  /// The flash's opacity at its widest.
+  // guide.css: @keyframes gdFlash { 35% { 0 0 0 8px … 70% … } }
+  static const double coachFlashOpacity = 0.7;
+
+  /// Where in the flash it is widest.
+  // guide.css: @keyframes gdFlash { 35% { … } }
+  static const double coachFlashPeakAt = 0.35;
+
+  /// How far the note moves as it comes in.
+  // guide.css: @keyframes gdIn { from { transform: translateY(-8px) } };
+  // practice-guide.md Motion: "moves 8 dp toward the control"
+  static const double coachNoteEnterOffset = 8;
+
+  /// The note's fade at reduced motion, in milliseconds.
+  // practice-guide.md Motion: "Notes: fade only, 150 ms"
+  static const double coachReducedFadeMillis = 150;
+
+  // ---- The practice guide's hand-off and done pages (D-218, `guide.css`) ----
+
+  /// The page body's padding above its first row.
+  // guide.css:106: .gd-pbody { padding: 4px 24px 8px }
+  static const double practicePagePadTop = 4;
+
+  /// The page body's padding at each side.
+  // guide.css:106: .gd-pbody { padding: 4px 24px 8px }
+  static const double practicePagePadSide = 24;
+
+  /// The page body's padding under its last row.
+  // guide.css:106: .gd-pbody { padding: 4px 24px 8px }
+  static const double practicePagePadBottom = 8;
+
+  /// The gap between the page body's rows.
+  // guide.css:106: .gd-pbody { gap: 16px }
+  static const double practicePageGap = 16;
+
+  /// The pinned button's padding above it.
+  // guide.css:107: .gd-pfoot { padding: 8px 24px 24px }
+  static const double practiceFootPadTop = 8;
+
+  /// The pinned button's padding under it.
+  // guide.css:107: .gd-pfoot { padding: 8px 24px 24px }
+  static const double practiceFootPadBottom = 24;
+
+  /// The gap between the headline and the body text of a page.
+  // guide.css:115: .gd-copy { gap: 8px }
+  static const double practiceCopyGap = 8;
+
+  /// The editor card's corner radius.
+  // guide.css:122: .gd-art { border-radius: 24px }
+  static const double practiceArtRadius = 24;
+
+  /// The editor card's padding.
+  // guide.css:122: .gd-art { padding: 12px }
+  static const double practiceArtPad = 12;
+
+  /// The gap between the editor card's rows.
+  // guide.css:122: .gd-art { gap: 10px }
+  static const double practiceArtGap = 10;
+
+  /// The card's head row height.
+  // guide.css:123: .gd-ed-head { min-height: 36px }
+  static const double practiceArtHeadHeight = 36;
+
+  /// The editor tile's side in the card's head.
+  // guide.css:124: .gd-ed-head .appic-g { width: 32px; height: 32px }
+  static const double practiceArtIcon = 32;
+
+  /// The gap between the tile, the name and the tag in the card's head.
+  // guide.css:123: .gd-ed-head { gap: 10px }
+  static const double practiceArtHeadGap = 10;
+
+  /// The "Practice preview" tag's vertical padding.
+  // guide.css:126: .gd-ed-head span:last-child { padding: 3px 8px }
+  static const double practiceArtTagPadV = 3;
+
+  /// The tag's horizontal padding.
+  // guide.css:126: .gd-ed-head span:last-child { padding: 3px 8px }
+  static const double practiceArtTagPadH = 8;
+
+  /// The tag's fill opacity (white on the dark card).
+  // guide.css:126: background: rgba(255, 255, 255, .12)
+  static const double practiceArtTagOpacity = 0.12;
+
+  /// The tag's text opacity (white on the dark card).
+  // guide.css:126: color: rgba(255, 255, 255, .8)
+  static const double practiceArtTagTextOpacity = 0.8;
+
+  /// The preview's height.
+  // guide.css:127: .gd-ed-prev { height: 150px }
+  static const double practicePreviewHeight = 150;
+
+  /// The preview's height from a text scale of [largeTextScale].
+  // guide.css:135: .fs2 .gd-ed-prev { height: 110px }
+  static const double practicePreviewHeightLarge = 110;
+
+  /// The preview's corner radius.
+  // guide.css:127: .gd-ed-prev { border-radius: 14px }
+  static const double practicePreviewRadius = 14;
+
+  /// How opaque the preview's picture is over its black.
+  // guide.css:128: .gd-ed-prev img { opacity: .85 }
+  static const double practicePreviewOpacity = 0.85;
+
+  /// The play mark's size.
+  // guide.css:129: .gd-ed-prev .ms { font-size: 40px }
+  static const double practicePlaySize = 40;
+
+  /// The timeline's padding.
+  // guide.css:130: .gd-ed-tl { padding: 8px }
+  static const double practiceTimelinePad = 8;
+
+  /// The gap between the timeline's clips.
+  // guide.css:130: .gd-ed-tl { gap: 6px }
+  static const double practiceTimelineGap = 6;
+
+  /// The timeline's corner radius.
+  // guide.css:130: .gd-ed-tl { border-radius: 12px }
+  static const double practiceTimelineRadius = 12;
+
+  /// The timeline's fill opacity (white on the dark card).
+  // guide.css:130: background: rgba(255, 255, 255, .08)
+  static const double practiceTimelineOpacity = 0.08;
+
+  /// A timeline clip's corner radius.
+  // guide.css:131: .gd-ed-tl li { border-radius: 8px }
+  static const double practiceThumbRadius = 8;
+
+  /// A timeline clip's width over its height.
+  // guide.css:131: .gd-ed-tl li { aspect-ratio: 3 / 4 }
+  static const double practiceThumbAspect = 3 / 4;
+
+  /// How many clips the timeline has columns for.
+  // guide.css:130: grid-template-columns: repeat(4, minmax(0, 1fr))
+  static const int practiceTimelineColumns = 4;
+
+  /// The number badge's least width and its height.
+  // guide.css:133: .gd-ed-tl b { min-width: 20px; height: 20px }
+  static const double practiceBadgeSize = 20;
+
+  /// The number badge's corner radius.
+  // guide.css:133: .gd-ed-tl b { border-radius: 10px }
+  static const double practiceBadgeRadius = 10;
+
+  /// The number badge's distance from the clip's top and left.
+  // guide.css:133: .gd-ed-tl b { left: 4px; top: 4px }
+  static const double practiceBadgeInset = 4;
+
+  /// The number badge's horizontal padding.
+  // guide.css:133: .gd-ed-tl b { padding: 0 5px }
+  static const double practiceBadgePadH = 5;
+
+  /// The number's size.
+  // guide.css:133: .gd-ed-tl b { font: 800 12px/20px }
+  static const double practiceBadgeFontSize = 12;
+
+  /// The number's weight.
+  // guide.css:133: .gd-ed-tl b { font: 800 12px/20px }
+  static const FontWeight practiceBadgeFontWeight = FontWeight.w800;
+
+  /// How far a timeline clip starts to the right of its place.
+  // guide.css:134: @keyframes gdSlide { from { transform: translateX(28px) } }
+  static const double practiceSlideDx = 28;
+
+  /// The time between one clip's slide and the next, in milliseconds.
+  // guide.css:131: animation-delay: calc(var(--i) * 110ms + 200ms)
+  static const double practiceSlideStaggerMillis = 110;
+
+  /// The time before the first clip slides, in milliseconds.
+  // guide.css:131: animation-delay: calc(var(--i) * 110ms + 200ms)
+  static const double practiceSlideDelayMillis = 200;
+
+  /// The loop's tile size.
+  // guide.css:140: .gd-loop .ic { width: 52px; height: 52px }
+  static const double practiceLoopTile = 52;
+
+  /// The loop's tile corner radius.
+  // guide.css:140: .gd-loop .ic { border-radius: 18px }
+  static const double practiceLoopTileRadius = 18;
+
+  /// The loop's icon size.
+  // guide.css:141: .gd-loop .ic .ms { font-size: 26px }
+  static const double practiceLoopIcon = 26;
+
+  /// The small loop's tile size (the start card's).
+  // guide.css:146: .gd-loop.mini .ic { width: 40px; height: 40px }
+  static const double practiceLoopTileMini = 40;
+
+  /// The small loop's tile corner radius.
+  // guide.css:146: .gd-loop.mini .ic { border-radius: 14px }
+  static const double practiceLoopTileMiniRadius = 14;
+
+  /// The small loop's icon size.
+  // guide.css:147: .gd-loop.mini .ic .ms { font-size: 20px }
+  static const double practiceLoopIconMini = 20;
+
+  /// The loop's chevron side.
+  // guide.css:139: .gd-loop li + li::before { width: 8px; height: 8px }
+  static const double practiceLoopChevron = 8;
+
+  /// The loop's chevron stroke.
+  // guide.css:139: .gd-loop li + li::before { border-top: 2px solid … }
+  static const double practiceLoopChevronStroke = 2;
+
+  /// The chevron's distance to the left of its tile's column.
+  // guide.css:139: .gd-loop li + li::before { left: -10px }
+  static const double practiceLoopChevronLeft = -10;
+
+  /// The chevron's distance from the top of its column.
+  // guide.css:139: .gd-loop li + li::before { top: 21px }
+  static const double practiceLoopChevronTop = 21;
+
+  /// The same for the small loop.
+  // guide.css:149: .gd-loop.mini li + li::before { top: 15px }
+  static const double practiceLoopChevronTopMini = 15;
+
+  /// The gap between the loop's columns.
+  // guide.css:137: .gd-loop { gap: 4px }
+  static const double practiceLoopGap = 4;
+
+  /// The gap between a tile and its label.
+  // guide.css:138: .gd-loop li { gap: 6px }
+  static const double practiceLoopLabelGap = 6;
+
+  /// The gap between the rows of the loop as a list.
+  // guide.css:151: .fs2 .gd-loop { gap: 8px }
+  static const double practiceLoopListGap = 8;
+
+  /// The gap between a list row's tile and its label.
+  // guide.css:152: .fs2 .gd-loop li { gap: 14px }
+  static const double practiceLoopListLabelGap = 14;
+
+  /// The safety line's icon size.
+  // guide.css:120: .gd-small .ms { font-size: 18px }
+  static const double practiceSafeIcon = 18;
+
+  /// The gap between the safety line's icon and text.
+  // guide.css:119: .gd-small { gap: 8px }
+  static const double practiceSafeGap = 8;
+
+  // ---- The practice guide's start card (D-222, `guide.css`) ----
+
+  /// The start card's text area: 12 dp above the loop, 24 dp at the sides,
+  /// 20 dp under the footnote, with 10 dp between the pieces.
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartPadTop = 12;
+
+  /// The start card's side padding (text, buttons and footnote).
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartPadSide = 24;
+
+  /// The start card's padding under the footnote.
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartPadBottom = 20;
+
+  /// The gap between the start card's loop, title, text, buttons and
+  /// footnote.
+  // guide.css:156: .gd-start .sh-body { padding: 12px 24px 20px; gap: 10px }
+  static const double practiceStartGap = 10;
+
+  /// The gap between the start card's Start and Skip buttons.
+  // guide.css:160: .gd-start .gd-acts { gap: 4px; margin-top: 10px }
+  static const double practiceStartActionsGap = 4;
+
+  /// The extra space above the start card's buttons.
+  // guide.css:160: .gd-start .gd-acts { gap: 4px; margin-top: 10px }
+  static const double practiceStartActionsTop = 10;
+
+  /// The space above the start card's small loop.
+  // guide.css:157: .gd-start .gd-loop { margin: 4px 0 8px }
+  static const double practiceStartLoopTop = 4;
+
+  /// The space under the start card's small loop.
+  // guide.css:157: .gd-start .gd-loop { margin: 4px 0 8px }
+  static const double practiceStartLoopBottom = 8;
+
+  // ---- The practice guide's step 2, the sample clips (D-221) ----
+
+  /// The time between one sample clip landing and the next, in milliseconds.
+  // guide.js:486: setTimeout(land, 450)
+  static const double practiceLandMillis = 450;
+
+  /// The time from the tap to the first sample clip, in milliseconds.
+  // guide.js:490: setTimeout(land, quick ? 0 : 300)
+  static const double practiceFirstLandMillis = 300;
+
+  /// How long step 2 stays after the fifth clip, in milliseconds.
+  // guide.js:487: setTimeout(() => { … filming = false … }, 1600)
+  static const double practiceFilmedHoldMillis = 1600;
+
+  /// The height of the face of the Add 5 sample clips button.
+  // practice-guide.md: "a filled button (40 dp, videocam + labelLarge)"
+  static const double practiceFilmButtonHeight = 40;
+
+  /// A sample slot's width.
+  // practice-guide.md: "five 40 × 53 dp slots (radius 8, dashed outlines)"
+  static const double practiceSlotWidth = 40;
+
+  /// A sample slot's height.
+  // practice-guide.md: "five 40 × 53 dp slots (radius 8, dashed outlines)"
+  static const double practiceSlotHeight = 53;
+
+  /// A sample slot's width from a text scale of [largeTextScale] (its
+  /// height keeps the slot's shape).
+  // guide.css:96: .fs2 .gd-slots i { width: 32px }
+  static const double practiceSlotWidthLarge = 32;
+
+  /// A sample slot's corner radius.
+  // practice-guide.md: "five 40 × 53 dp slots (radius 8, dashed outlines)"
+  static const double practiceSlotRadius = 8;
+
+  /// The gap between the sample slots.
+  // guide.css:92: .gd-slots { gap: 6px }
+  static const double practiceSlotGap = 6;
+
+  /// The width of an empty slot's dashed outline.
+  // guide.css:93: .gd-slots i { outline: 1.5px dashed … }
+  static const double practiceSlotDash = 1.5;
+
+  /// The length of a dash in that outline (3 x the width, as in the New
+  /// reel chip).
+  // guide.css:93: .gd-slots i { outline: 1.5px dashed … }
+  static const double practiceSlotDashLength = 4.5;
+
+  /// The gap between the dashes of that outline.
+  // guide.css:93: .gd-slots i { outline: 1.5px dashed … }
+  static const double practiceSlotDashGap = 3;
+
+  /// How opaque an empty slot's outline is (of the note's text colour).
+  // guide.css:93: outline: … color-mix(in srgb, var(--gd-note-fg) 25%, …)
+  static const double practiceSlotOutlineOpacity = 0.25;
+
+  /// How opaque an empty slot's fill is (of the note's text colour).
+  // guide.css:93: background: color-mix(in srgb, var(--gd-note-fg) 10%, …)
+  static const double practiceSlotFillOpacity = 0.10;
+
+  /// The scale a landed slot pops from (over `short4`).
+  // proto.css:753: @keyframes pop { from { transform: scale(.4); opacity: 0 } }
+  static const double practiceSlotPopFrom = 0.4;
 }

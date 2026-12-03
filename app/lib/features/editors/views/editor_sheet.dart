@@ -6,16 +6,16 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:taketray/data/editors/edit_session_service.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
-import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/domain/models/copy_root.dart';
 import 'package:taketray/domain/models/editor_app.dart';
-import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/features/clips/widgets/media_counts.dart';
 import 'package:taketray/features/editors/view_models/editor_choices.dart';
+import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/editors/views/editor_missing_dialog.dart';
 import 'package:taketray/features/editors/views/editor_text.dart';
-import 'package:taketray/features/editors/views/mark_status_dialog.dart';
 import 'package:taketray/features/editors/views/open_share.dart';
+import 'package:taketray/features/practice_guide/practice_seams.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/reel_detail_controller.dart';
 import 'package:taketray/features/reels/views/sheet_failure.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
@@ -28,12 +28,6 @@ import 'package:taketray_ui/taketray_ui.dart';
 
 // Ids, counts, the editor's enum name and error types only (D-10).
 final Logger _log = Logger('editorSheet');
-
-/// How long after a send the "Mark as Ready to edit" offer waits
-/// (`app.js`: `pickEditor`, 1300 ms): the user is in the editor by then, and
-/// sees the question when they come back.
-// style-check: allow a wait before a question, not motion
-const Duration _readyOfferDelay = Duration(milliseconds: 1300);
 
 /// What a row of the sheet decided.
 sealed class _Chosen {
@@ -80,14 +74,26 @@ class _ChooseInstead extends _Chosen {
   EditorPick? get pick => null;
 }
 
+/// A practice run's tap on a row (D-220): the row for the hand-off page, and
+/// nothing to remember (`lastEditor` stays as it was).
+class _Practiced extends _Chosen {
+  const _Practiced(this.row);
+
+  /// The row that was tapped.
+  final EditorPick row;
+
+  @override
+  EditorPick? get pick => null;
+}
+
 /// How the editor sheet ended (D-189). The caller decides what comes next:
 /// the sheet itself no longer leaves any route.
 enum EditorSheetOutcome {
   /// Dragged away, tapped away or Back: nothing happened.
   dismissed,
 
-  /// CapCut or Instagram Edits got the originals; the snack and the Ready to
-  /// edit offer are already on their way.
+  /// CapCut or Instagram Edits got the originals; the snack is on its way
+  /// and the Ready to edit question waits for the return (D-213).
   sent,
 
   /// VN: the space check was pushed.
@@ -100,6 +106,10 @@ enum EditorSheetOutcome {
   /// Choose clips instead: nothing was sent or stored; the caller starts
   /// choosing clips.
   chooseInstead,
+
+  /// A practice run (D-220): the row went to the guide's hand-off page, and
+  /// nothing was sent, shared, stored or asked. Not a pick.
+  practiced,
 }
 
 /// Whether an editor was picked.
@@ -111,7 +121,9 @@ extension EditorSheetOutcomePicked on EditorSheetOutcome {
     EditorSheetOutcome.sent ||
     EditorSheetOutcome.openedVn ||
     EditorSheetOutcome.shared => true,
-    EditorSheetOutcome.dismissed || EditorSheetOutcome.chooseInstead => false,
+    EditorSheetOutcome.dismissed ||
+    EditorSheetOutcome.chooseInstead ||
+    EditorSheetOutcome.practiced => false,
   };
 }
 
@@ -139,12 +151,15 @@ extension EditorSheetOutcomePicked on EditorSheetOutcome {
 ///   copies in the session's folder, in the same tap (D-207): "Sent 8 clips
 ///   to CapCut. Add the 2 photos from Pictures › TakeTray", or "Couldn't
 ///   copy the photos…" when the copy cannot start. **Sent**: the sheet
-///   closes, the reel's page shows "Sent {n} clips to {editor}", and 1.3 s
-///   later "Mark {name} as Ready to edit?" is offered, only when the reel is
-///   still Collecting. No route is popped: the page that opened the sheet
-///   decides where to go. **Not installed**: the "isn't installed" dialog, the
-///   sheet stays and asks the phone again. **Failed** (or a share that
-///   throws): "Couldn't open {editor}. Try again." in the sheet, which stays.
+///   closes, the reel's page shows "Sent {n} clips to {editor}", and "Mark
+///   {name} as Ready to edit?" is armed (`StatusOffers.offerReadyOnReturn`,
+///   with the photo copy job if one started): it is asked when the person
+///   comes back from the editor to the reel's page, only when the reel is
+///   still Collecting (D-212, D-213). No route is popped: the page that
+///   opened the sheet decides where to go. **Not installed**: the "isn't
+///   installed" dialog, the sheet stays and asks the phone again.
+///   **Failed** (or a share that throws): "Couldn't open {editor}. Try
+///   again." in the sheet, which stays.
 /// - **VN** closes the sheet and pushes the space check
 ///   (`Routes.copySpaceOf`); nothing is written yet.
 /// - **Other app…** closes the sheet and opens Android's share menu
@@ -179,6 +194,8 @@ Future<EditorSheetOutcome> showEditorSheet(
   final container = ProviderScope.containerOf(context, listen: false);
   final snacks = ReelSnacks.of(context);
   final navigator = Navigator.of(context, rootNavigator: true);
+  // Non-null only in a practice run (R14-5).
+  final handOff = container.read(practiceHandOffProvider);
 
   // Read before the sheet shows, so its first frame already has the editor
   // used last first and no row moves under a finger (a few milliseconds).
@@ -193,9 +210,11 @@ Future<EditorSheetOutcome> showEditorSheet(
       allClips: allClips,
       photoCount: photoCount,
       lastEditor: last,
+      practice: handOff != null,
     ),
   );
   if (chosen == null) return EditorSheetOutcome.dismissed;
+  // A practice run's row has no pick, so nothing is remembered for it.
   final pick = chosen.pick;
   // Not awaited: the hand-off never waits for a write.
   if (pick != null) unawaited(_rememberPick(container, pick));
@@ -214,6 +233,11 @@ Future<EditorSheetOutcome> showEditorSheet(
         photoCount: photoCount,
       );
       return EditorSheetOutcome.shared;
+    case _Practiced(:final row):
+      // A practice run goes to the hand-off page, before anything is sent,
+      // shared, routed, stored or asked (R14-5, D-220).
+      handOff?.call(row);
+      return EditorSheetOutcome.practiced;
     case _Sent(:final editor, :final outcome):
       // A photo copy that did not start, or photos an old edit cannot take,
       // are words to read, not a Sent: no icon.
@@ -234,7 +258,16 @@ Future<EditorSheetOutcome> showEditorSheet(
                 milliseconds: TtMetrics.snackDurationWithActionMillis.round(),
               ),
       );
-      unawaited(_offerReady(navigator, container, reelId));
+      // The question belongs to the send, not to the page that opened the
+      // sheet (the selection dock is gone by the return).
+      container
+          .read(statusOffersProvider)
+          .offerReadyOnReturn(
+            reelId,
+            router: router,
+            navigator: navigator,
+            copyJobId: outcome.photoCopyJobId,
+          );
       return EditorSheetOutcome.sent;
   }
 }
@@ -296,33 +329,6 @@ Future<void> _rememberPick(ProviderContainer container, EditorPick pick) async {
   }
 }
 
-/// After [_readyOfferDelay], offers "Mark {name} as Ready to edit?" when the
-/// reel is still Collecting. It never throws: the app may be gone by then.
-Future<void> _offerReady(
-  NavigatorState navigator,
-  ProviderContainer container,
-  int reelId,
-) async {
-  await Future<void>.delayed(_readyOfferDelay);
-  try {
-    if (!navigator.mounted) return;
-    final reel = await container.read(reelsRepositoryProvider).getById(reelId);
-    if (reel == null || reel.status != ReelStatus.collecting) return;
-    // The navigator's own context has no navigator above it; the overlay is
-    // below it.
-    final overlay = navigator.overlay;
-    if (!navigator.mounted || overlay == null) return;
-    await showMarkStatusDialogIn(
-      overlay.context,
-      container,
-      reelId,
-      ReelStatus.ready,
-    );
-  } on Object catch (error) {
-    _log.warning('The Ready to edit offer failed: ${error.runtimeType}');
-  }
-}
-
 class _EditorSheet extends ConsumerStatefulWidget {
   const new({
     required this.reelId,
@@ -330,6 +336,7 @@ class _EditorSheet extends ConsumerStatefulWidget {
     required this.allClips,
     required this.photoCount,
     required this.lastEditor,
+    required this.practice,
   });
 
   final int reelId;
@@ -340,6 +347,10 @@ class _EditorSheet extends ConsumerStatefulWidget {
 
   /// The row used last, read before the sheet opened; null for none.
   final EditorPick? lastEditor;
+
+  /// Whether this is a practice run: a row closes the sheet for the
+  /// hand-off page and sends nothing (R14-5).
+  final bool practice;
 
   /// Whether the clips are the reel's whole list (see [showEditorSheet]).
   final bool allClips;
@@ -394,6 +405,10 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
       _failed = null;
       _failedForMissing = false;
     });
+    if (widget.practice) {
+      navigator.pop(_Practiced(editorPickOf(editor)));
+      return;
+    }
     switch (editor) {
       case null:
         navigator.pop(const _OpenShare());
@@ -491,7 +506,13 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
     final failed = _failed;
     final order = editorRows(widget.lastEditor, choices);
 
-    Widget row(EditorApp? editor) {
+    // The practice guide lights the rows as one group (step 6, D-220): they
+    // share one box then. Without a guide they stay the list's own children,
+    // so the list reads (its item count, TalkBack) and lays out as before.
+    final coached = TtCoachScope.maybeOf(context) != null;
+
+    // A row, and what the practice guide's proxy says and does for it.
+    ({Widget view, TtCoachProxy? proxy}) row(EditorApp? editor) {
       final choice = editor == null
           ? null
           : choices.firstWhere((c) => c.editor == editor);
@@ -504,32 +525,48 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
         EditorApp.vn => l10n.editorMakesCopies(byteSizeText(l10n, bytes)),
         _ => l10n.editorGetsOriginals,
       };
-      return TtListRow(
-        key: ValueKey<String>('editor-row-${editor?.name ?? 'other'}'),
-        tall: true,
-        title: name,
-        titleTag: lastUsed ? l10n.editorLastUsed : null,
-        subtitle: subtitle,
-        leading: editor == null
-            ? const TtRowIcon(icon: Symbols.apps_rounded)
-            : TtAppIcon(
-                png: choice?.icon,
-                fallbackLetters: switch (editor) {
-                  EditorApp.capcut => 'C',
-                  EditorApp.edits => 'E',
-                  EditorApp.vn => 'VN',
-                },
-              ),
-        trailing: installed ? const Icon(Symbols.chevron_right_rounded) : null,
-        off: !installed,
-        semanticLabel: !installed
-            ? l10n.editorNotInstalledSemantics(name)
-            : lastUsed
-            ? l10n.editorLastUsedSemantics(name, subtitle)
+      final semanticLabel = !installed
+          ? l10n.editorNotInstalledSemantics(name)
+          : lastUsed
+          ? l10n.editorLastUsedSemantics(name, subtitle)
+          : null;
+      final onTap = installed ? () => unawaited(_choose(editor)) : null;
+      return (
+        view: TtListRow(
+          key: ValueKey<String>('editor-row-${editor?.name ?? 'other'}'),
+          tall: true,
+          title: name,
+          titleTag: lastUsed ? l10n.editorLastUsed : null,
+          subtitle: subtitle,
+          leading: editor == null
+              ? const TtRowIcon(icon: Symbols.apps_rounded)
+              : TtAppIcon(
+                  png: choice?.icon,
+                  fallbackLetters: switch (editor) {
+                    EditorApp.capcut => 'C',
+                    EditorApp.edits => 'E',
+                    EditorApp.vn => 'VN',
+                  },
+                ),
+          trailing: installed
+              ? const Icon(Symbols.chevron_right_rounded)
+              : null,
+          off: !installed,
+          semanticLabel: semanticLabel,
+          onTap: onTap,
+        ),
+        // Only a practice guide reads it.
+        proxy: coached
+            ? TtCoachProxy(
+                label: semanticLabel ?? '$name, $subtitle',
+                enabled: installed,
+                onActivate: onTap,
+              )
             : null,
-        onTap: installed ? () => unawaited(_choose(editor)) : null,
       );
     }
+
+    final rows = [for (final pick in order.rows) row(pick.app)];
 
     return PopScope(
       // A send is running: the sheet stays until it has an answer.
@@ -574,7 +611,17 @@ class _EditorSheetState extends ConsumerState<_EditorSheet>
                   ),
                 ),
               ),
-            for (final pick in order.rows) row(pick.app),
+            if (coached)
+              TtCoachTarget(
+                id: PracticeTargets.editorList,
+                proxy: TtCoachProxy(
+                  label: _title(l10n),
+                  items: [for (final r in rows) r.proxy!],
+                ),
+                child: Column(children: [for (final r in rows) r.view]),
+              )
+            else
+              for (final r in rows) r.view,
             if (anyMissing)
               Padding(
                 padding: EdgeInsets.fromLTRB(

@@ -15,6 +15,7 @@ import 'package:taketray/domain/models/reel_summary.dart';
 import 'package:taketray/features/clips/widgets/clip_thumbnail_image.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/references/view_models/shooting_references.dart';
 import 'package:taketray/features/shooting_mode/view_models/earlier_added.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
@@ -23,7 +24,9 @@ import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../../support/accessibility.dart';
+import '../../../support/characterizations.dart';
 import '../../../support/clips.dart';
+import '../../../support/coach_targets.dart';
 import '../../../support/fake_media_bridge.dart';
 import '../../../support/fixed_clock.dart';
 import '../../../support/fixed_onboarding.dart';
@@ -67,12 +70,16 @@ Future<Pumped> pump(
   List<ReferenceGroup> references = const [],
   Stream<List<ReferenceGroup>>? referencesStream,
   void Function()? onReferencesListened,
+  TtCoachTargets? targets,
 }) async {
+  const section = Scaffold(
+    body: SingleChildScrollView(child: ShootingModeSection()),
+  );
   final fakeShooting = FakeShooting(shooting, cameraOpens: cameraOpens);
   final fakeAccess = FakeAccess(access);
   final container = await pumpScreen(
     tester,
-    const Scaffold(body: SingleChildScrollView(child: ShootingModeSection())),
+    targets == null ? section : coachScope(targets, section),
     overrides: <Override>[
       shootingModeControllerProvider.overrideWith(() => fakeShooting),
       mediaAccessControllerProvider.overrideWith(() => fakeAccess),
@@ -116,6 +123,64 @@ List<Clip> waitingClips(int count) => [
 const String idleLine = 'Off · turn it on before you film';
 
 void main() {
+  group('the lit controls (D-220)', () {
+    late TtCoachTargets targets;
+    setUp(() => targets = TtCoachTargets());
+    tearDown(() => targets.dispose());
+
+    testWidgets('shooting card: shootingCard and shootingSwitch register; the '
+        'switch proxy toggles Shooting mode', (tester) async {
+      final p = await pump(tester, targets: targets);
+
+      final cardTarget = litOf(tester, targets, PracticeTargets.shootingCard);
+      expect(cardTarget.rect, tester.getRect(find.byType(TtShootingModeCard)));
+      expect(cardTarget.radius, TtMetrics.shootingCardRadius);
+      expect(cardTarget.proxy?.label, 'Shooting mode, off');
+
+      final switchTarget = litOf(
+        tester,
+        targets,
+        PracticeTargets.shootingSwitch,
+      );
+      expect(switchTarget.rect.size, const Size(52, 48));
+      expect(switchTarget.radius, 24);
+      expect(switchTarget.proxy?.label, 'Shooting mode');
+      expect(switchTarget.proxy?.toggled, isFalse);
+      switchTarget.proxy!.onActivate!();
+      expect(p.shooting.switched, [true]);
+
+      // On: the same two targets, the switch now reads on.
+      p.shooting.states.add(on());
+      await tester.pump();
+      await tester.pump();
+      expect(
+        litOf(tester, targets, PracticeTargets.shootingSwitch).proxy?.toggled,
+        isTrue,
+      );
+      expect(
+        litOf(tester, targets, PracticeTargets.shootingCard).proxy?.label,
+        'Shooting mode, on',
+      );
+    });
+
+    testWidgets('outside a coach scope the card is as it was: its layout and '
+        'what TalkBack hears (characterization)', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester);
+
+      expect(
+        TtCoachScope.maybeOf(tester.element(find.byType(TtSwitch))),
+        isNull,
+      );
+      expectCharacter(
+        'shooting card off',
+        characterOf(tester, find.byType(TtShootingModeCard)),
+        shootingCardOffBefore,
+      );
+      semantics.dispose();
+    });
+  });
+
   group('card off / on texts', () {
     testWidgets('off: title, the idle line, a switch that is off, no chips', (
       tester,

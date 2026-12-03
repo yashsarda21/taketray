@@ -181,6 +181,9 @@ String addressHash(String text) {
 /// - Loads of one key at the same time share one bridge call. A failure is not
 ///   remembered: the next call asks again.
 /// - [prune] keeps the folder under [maxBytes]; the app runs it once at start.
+/// - [close] ends the cache's life: it waits (a little) for the loads and
+///   writes that are running, and from then on nothing is loaded or written.
+///   The practice run closes its own cache before it deletes its folder.
 class ThumbnailCache {
   /// [renameFile] replaces the step that moves the finished temp file into
   /// place; tests pass one that throws, to stand for a kill in between.
@@ -209,6 +212,9 @@ class ThumbnailCache {
 
   final Map<String, Future<Uint8List?>> _inFlight = {};
 
+  /// Set by [close]: no load starts, and no picture is written, after it.
+  bool _closed = false;
+
   /// Temp files this cache is writing right now; [prune] leaves them alone.
   final Set<String> _writing = {};
 
@@ -216,6 +222,44 @@ class ThumbnailCache {
 
   static Future<void> _renameTo(File temp, String finalPath) =>
       temp.rename(finalPath);
+
+  /// Completes when no load is running any more, the writes of the loads
+  /// that were running (and of any that started meanwhile) included. A load
+  /// that fails does not make it throw. For a test that is about to delete
+  /// the folder: a write that is still going on would put a file into it
+  /// while it is being deleted, or make the folder again afterwards.
+  @visibleForTesting
+  Future<void> idle() => _drain();
+
+  Future<void> _drain() async {
+    while (_inFlight.isNotEmpty) {
+      await Future.wait([
+        for (final load in _inFlight.values)
+          load.then<void>((_) {}, onError: (Object _) {}),
+      ]);
+    }
+  }
+
+  /// Ends this cache's life, for a folder that is about to be deleted (the
+  /// practice run's `<cache>/practice/thumbs`, D-219).
+  ///
+  /// From the moment it is called, [load] answers null at once (no bridge
+  /// call, no disk read, no write) and a load that is still waiting for the
+  /// bridge writes nothing when the bridge answers. It then waits for the
+  /// loads that were running, a write that is under way included, for at most
+  /// [wait]; a load that is still going on after that has nothing to write
+  /// into the folder either, so only the write that was already past its
+  /// check can still land, and the next start's sweep deletes it. A load
+  /// that fails does not make it throw. Calling it twice is fine.
+  Future<void> close({Duration wait = const Duration(seconds: 2)}) async {
+    _closed = true;
+    if (_inFlight.isEmpty) return;
+    try {
+      await _drain().timeout(wait);
+    } on TimeoutException {
+      _log.info('A thumbnail load was still going on when the cache closed');
+    }
+  }
 
   /// The JPEG bytes of [clip]'s thumbnail at [sizePx] on both sides (1 to
   /// [maxThumbnailPx]; larger counts as [maxThumbnailPx]), or null.
@@ -227,7 +271,7 @@ class ThumbnailCache {
   /// Never throws for those reasons.
   Future<Uint8List?> load(Clip clip, int sizePx) {
     final key = ClipThumbnailKey.of(clip, sizePx);
-    if (key == null) return Future.value();
+    if (key == null || _closed) return Future.value();
     return _inFlight[key.fileName] ??= _loadShared(key);
   }
 
@@ -294,6 +338,8 @@ class ThumbnailCache {
       return null;
     }
     if (bytes == null || bytes.isEmpty) return null;
+    // Closed while the bridge was working: its folder may be gone already.
+    if (_closed) return null;
     await _store(key, bytes);
     return bytes;
   }

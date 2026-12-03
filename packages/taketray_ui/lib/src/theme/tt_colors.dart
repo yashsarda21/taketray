@@ -38,6 +38,12 @@ class TtColors {
     required this.dockNewChipGlass,
     required this.dockNewChipBorder,
     required this.shootingTint,
+    required this.coachGlow,
+    required this.coachStepInk,
+    required this.practiceArt,
+    required this.practiceBadge,
+    required this.onPracticeBadge,
+    required this.coachScrim,
   });
 
   /// The TakeTray colours for [scheme] (light or dark by its brightness).
@@ -105,6 +111,25 @@ class TtColors {
       // home2.css:11: .h2-shoot.on::before { … rgba(36, 49, 66, …) }: the
       // same in light and dark (the brand's dark blue).
       shootingTint: const Color(0xFF243142),
+      // guide.css: .gd { --gd-glow: #FFB952 } (light), .rh-dark .gd
+      // { --gd-glow: #FAA800 }: the dark scheme's tertiary and its container.
+      coachGlow: light ? ttDarkScheme.tertiary : ttDarkScheme.tertiaryContainer,
+      // guide.css: .gd { --gd-ink: #825500 }, and .rh-dark .gd-dots i.on the
+      // same: the light scheme's tertiary in both themes.
+      coachStepInk: ttLightScheme.tertiary,
+      // guide.css: .gd { --gd-scrim: rgba(0, 0, 0, …) }: black; the overlay
+      // gives it its opacity (TtMetrics.coachScrimLight and the others).
+      coachScrim: const Color(0xFF000000),
+      // guide.css:122: .gd-art { background: #15171a }, the same in both
+      // themes: the neutral stand-in for an editor, never its own look.
+      // style-check: allow guide.css:122 .gd-art background #15171a
+      practiceArt: const Color(0xFF15171A),
+      // guide.css:133: .gd-ed-tl b { background: #FFB952; color: #291800 },
+      // the same in both themes.
+      // style-check: allow guide.css:133 .gd-ed-tl b background #FFB952
+      practiceBadge: const Color(0xFFFFB952),
+      // style-check: allow guide.css:133 .gd-ed-tl b color #291800
+      onPracticeBadge: const Color(0xFF291800),
     );
   }
 
@@ -203,6 +228,26 @@ class TtColors {
   /// opacities.
   final Color shootingTint;
 
+  /// The marigold of the practice guide's ring, halo and the nudge's outline
+  /// (#FFB952 in light, #FAA800 in dark).
+  final Color coachGlow;
+
+  /// The practice guide's current-step dot on a note: #825500 in both themes.
+  final Color coachStepInk;
+
+  /// The practice guide's neutral editor card (`#15171A`, both themes).
+  final Color practiceArt;
+
+  /// The marigold badge numbering the hand-off page's clips (`#FFB952`).
+  final Color practiceBadge;
+
+  /// The number on [practiceBadge] (`#291800`; 10:1 on the badge).
+  final Color onPracticeBadge;
+
+  /// The base colour of the practice guide's dim: black. The overlay gives it
+  /// its opacity.
+  final Color coachScrim;
+
   /// Linearly interpolates every colour between this and [other].
   TtColors lerp(TtColors other, double t) {
     final a = this;
@@ -239,6 +284,12 @@ class TtColors {
       dockNewChipGlass: mix(a.dockNewChipGlass, b.dockNewChipGlass),
       dockNewChipBorder: mix(a.dockNewChipBorder, b.dockNewChipBorder),
       shootingTint: mix(a.shootingTint, b.shootingTint),
+      coachGlow: mix(a.coachGlow, b.coachGlow),
+      coachStepInk: mix(a.coachStepInk, b.coachStepInk),
+      practiceArt: mix(a.practiceArt, b.practiceArt),
+      practiceBadge: mix(a.practiceBadge, b.practiceBadge),
+      onPracticeBadge: mix(a.onPracticeBadge, b.onPracticeBadge),
+      coachScrim: mix(a.coachScrim, b.coachScrim),
     );
   }
 }

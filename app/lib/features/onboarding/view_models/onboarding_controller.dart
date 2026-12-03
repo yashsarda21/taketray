@@ -9,13 +9,15 @@ part 'onboarding_controller.g.dart';
 // Flags, steps and error types only: never a reel name (D-10).
 final Logger _log = Logger('onboarding');
 
-/// The three first-launch flags of this phone (D-135).
+/// The first-launch flags of this phone (D-135) and whether the practice
+/// guide was offered (D-222).
 @immutable
 class OnboardingFlags {
   const OnboardingFlags({
     required this.done,
     required this.introPlayed,
     required this.homeTipSeen,
+    required this.practiceGuideOffered,
   });
 
   /// Onboarding was finished (or skipped): the app opens on Reels.
@@ -28,27 +30,47 @@ class OnboardingFlags {
   /// Home's first-launch tip was dismissed.
   final bool homeTipSeen;
 
-  OnboardingFlags _with({bool? done, bool? introPlayed, bool? homeTipSeen}) =>
-      OnboardingFlags(
-        done: done ?? this.done,
-        introPlayed: introPlayed ?? this.introPlayed,
-        homeTipSeen: homeTipSeen ?? this.homeTipSeen,
-      );
+  /// The practice guide was offered: the start card was answered, or the
+  /// guide was started (D-222).
+  final bool practiceGuideOffered;
+
+  /// Whether Home shows the start card: setup is done, and neither the tip
+  /// nor the offer was seen (R14-3). Anyone who dismissed the D-142 tip
+  /// before the guide existed never sees it.
+  bool get startCardDue => done && !homeTipSeen && !practiceGuideOffered;
+
+  /// Whether Home shows the D-142 tip: setup is done, the guide was offered
+  /// (or skipped) and the tip is not seen (R14-3).
+  bool get homeTipDue => done && !homeTipSeen && practiceGuideOffered;
+
+  OnboardingFlags _with({
+    bool? done,
+    bool? introPlayed,
+    bool? homeTipSeen,
+    bool? practiceGuideOffered,
+  }) => OnboardingFlags(
+    done: done ?? this.done,
+    introPlayed: introPlayed ?? this.introPlayed,
+    homeTipSeen: homeTipSeen ?? this.homeTipSeen,
+    practiceGuideOffered: practiceGuideOffered ?? this.practiceGuideOffered,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is OnboardingFlags &&
       other.done == done &&
       other.introPlayed == introPlayed &&
-      other.homeTipSeen == homeTipSeen;
+      other.homeTipSeen == homeTipSeen &&
+      other.practiceGuideOffered == practiceGuideOffered;
 
   @override
-  int get hashCode => Object.hash(done, introPlayed, homeTipSeen);
+  int get hashCode =>
+      Object.hash(done, introPlayed, homeTipSeen, practiceGuideOffered);
 }
 
 /// The first-launch flags (`PhoneStateRepository.onboardingDone`,
-/// `introPlayed`, `homeTipSeen`), read once and kept alive: the router's
-/// redirect and the onboarding screens share the one state.
+/// `introPlayed`, `homeTipSeen`, `practiceGuideOffered`), read once and kept
+/// alive: the router's redirect and the onboarding screens share the one state.
 ///
 /// A read that fails is "not onboarded yet" (all false), logged by type: the
 /// welcome shows, never an error screen. Each mark sets the state **first**
@@ -65,6 +87,7 @@ class OnboardingController extends _$OnboardingController {
         done: await phone.onboardingDone(),
         introPlayed: await phone.introPlayed(),
         homeTipSeen: await phone.homeTipSeen(),
+        practiceGuideOffered: await phone.practiceGuideOffered(),
       );
     } on Object catch (error) {
       _log.warning('Reading onboarding failed: ${error.runtimeType}');
@@ -72,6 +95,7 @@ class OnboardingController extends _$OnboardingController {
         done: false,
         introPlayed: false,
         homeTipSeen: false,
+        practiceGuideOffered: false,
       );
     }
   }
@@ -95,6 +119,14 @@ class OnboardingController extends _$OnboardingController {
     (flags) => flags.homeTipSeen,
     (flags) => flags._with(homeTipSeen: true),
     (phone) => phone.markHomeTipSeen(),
+  );
+
+  /// The practice guide was offered: the start card was answered, or the
+  /// guide was started (D-222).
+  Future<void> markPracticeGuideOffered() => _mark(
+    (flags) => flags.practiceGuideOffered,
+    (flags) => flags._with(practiceGuideOffered: true),
+    (phone) => phone.markPracticeGuideOffered(),
   );
 
   Future<void> _mark(

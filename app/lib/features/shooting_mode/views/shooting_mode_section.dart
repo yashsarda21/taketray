@@ -10,6 +10,7 @@ import 'package:taketray/features/clips/widgets/clip_thumbnail.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/media_access/views/media_access_banner.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/references/view_models/shooting_references.dart';
 import 'package:taketray/features/references/views/shooting_references_sheet.dart';
 import 'package:taketray/features/shooting_mode/view_models/earlier_added.dart';
@@ -82,10 +83,11 @@ class ShootingModeSection extends ConsumerWidget {
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final controller = ref.read(shootingModeControllerProvider.notifier);
     final full = access?.level == MediaAccessLevel.full;
-    // The one-time tip (D-142): after onboarding, until Got it or the first
-    // time Shooting mode is on. An unread flag is "not due".
+    // The one-time tip (D-142): after onboarding and the start card (D-222),
+    // until Got it or the first time Shooting mode is on. An unread flag is
+    // "not due".
     final flags = ref.watch(onboardingControllerProvider).value;
-    final tipDue = flags != null && flags.done && !flags.homeTipSeen;
+    final tipDue = flags != null && flags.homeTipDue;
     final showTip = tipDue && shooting != null && !shooting.on;
     // Shooting mode is on: the tip has done its job (`_MarkTipSeen`).
     final markTipSeen = tipDue && shooting != null && shooting.on;
@@ -103,6 +105,7 @@ class ShootingModeSection extends ConsumerWidget {
         semanticLabel: l10n.shootingModeCardSemantics('off'),
         switchSemanticLabel: l10n.shootingSwitchLabel,
         onChanged: controller.setOn,
+        switchCoachId: PracticeTargets.shootingSwitch,
       );
     } else {
       final time = shootingTimeText(
@@ -134,6 +137,7 @@ class ShootingModeSection extends ConsumerWidget {
         semanticLabel: l10n.shootingModeCardSemantics('on'),
         switchSemanticLabel: l10n.shootingSwitchLabel,
         onChanged: controller.setOn,
+        switchCoachId: PracticeTargets.shootingSwitch,
         backdrop: latest == null
             ? null
             : clipThumbnail(
@@ -178,7 +182,21 @@ class ShootingModeSection extends ConsumerWidget {
           ),
           // Always the same wrapper, so the card (and its switch) is not
           // remounted when the tip comes or goes.
-          child: ShootingCardHighlight(active: showTip, child: card),
+          child: ShootingCardHighlight(
+            active: showTip,
+            // The practice guide lights the card to look at (step 2), with
+            // its switch lit on its own (D-220). With no guide, nothing.
+            child: TtCoachTarget(
+              id: PracticeTargets.shootingCard,
+              radius: TtMetrics.shootingCardRadius,
+              proxy: TtCoachProxy(
+                label: l10n.shootingModeCardSemantics(
+                  shooting != null && shooting.on ? 'on' : 'off',
+                ),
+              ),
+              child: card,
+            ),
+          ),
         ),
         if (showTip)
           Padding(

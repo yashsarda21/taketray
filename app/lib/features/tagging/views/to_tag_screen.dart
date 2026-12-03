@@ -17,6 +17,7 @@ import 'package:taketray/domain/rules/scenes.dart';
 import 'package:taketray/features/add_videos/views/open_add_videos.dart';
 import 'package:taketray/features/media_access/view_models/media_access_controller.dart';
 import 'package:taketray/features/media_access/views/media_access_banner.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/view_models/reel_clip_actions.dart';
 import 'package:taketray/features/reels/views/open_once.dart';
 import 'package:taketray/features/reels/views/reel_picker_sheet.dart';
@@ -299,6 +300,7 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
     final bottomSpace = TtNavPill.reservedHeight(context);
     final showFab =
         ready && waitingCount > 0 && !selection.selecting && held == null;
+    void startTagging() => _openPlayer(_firstClipId(sceneList));
     return PopScope(
       // Back ends choosing; it leaves the tab only when nothing is chosen.
       canPop: !selection.selecting,
@@ -413,10 +415,19 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
               PositionedDirectional(
                 end: tt.spacing.gutter,
                 bottom: TtNavPill.fabBottom(context),
-                child: TtFab(
-                  label: l10n.toTagStartTagging,
-                  icon: Symbols.play_arrow_rounded,
-                  onPressed: () => _openPlayer(_firstClipId(sceneList)),
+                // The practice guide lights Start tagging (step 4, D-220).
+                child: TtCoachTarget(
+                  id: PracticeTargets.startTagging,
+                  radius: TtMetrics.fabHeight / 2,
+                  proxy: TtCoachProxy(
+                    label: l10n.toTagStartTagging,
+                    onActivate: startTagging,
+                  ),
+                  child: TtFab(
+                    label: l10n.toTagStartTagging,
+                    icon: Symbols.play_arrow_rounded,
+                    onPressed: startTagging,
+                  ),
                 ),
               ),
           ],

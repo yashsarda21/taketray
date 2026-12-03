@@ -546,7 +546,7 @@ void main() {
     });
   });
 
-  group('onboarding flags (D-135)', () {
+  group('onboarding flags and the guide offer (D-135, D-222)', () {
     final flags =
         <
           ({
@@ -574,12 +574,22 @@ void main() {
             read: () => repo.homeTipSeen(),
             mark: () => repo.markHomeTipSeen(),
           ),
+          (
+            name: 'practiceGuideOffered',
+            key: PhoneStateRepository.practiceGuideOfferedKey,
+            read: () => repo.practiceGuideOffered(),
+            mark: () => repo.markPracticeGuideOffered(),
+          ),
         ];
 
     test('the keys are the documented names', () {
       expect(PhoneStateRepository.onboardingDoneKey, 'onboardingDone');
       expect(PhoneStateRepository.introPlayedKey, 'introPlayed');
       expect(PhoneStateRepository.homeTipSeenKey, 'homeTipSeen');
+      expect(
+        PhoneStateRepository.practiceGuideOfferedKey,
+        'practiceGuideOffered',
+      );
     });
 
     for (final flag in flags) {
@@ -595,14 +605,14 @@ void main() {
           expect(await _raw(flag.key), 'true');
         });
 
-        test('marking one leaves the other two false', () async {
+        test('marking one leaves the other three false', () async {
           await flag.mark();
 
           final answers = [
             for (final other in flags)
               if (other.key != flag.key) await other.read(),
           ];
-          expect(answers, [false, false]);
+          expect(answers, [false, false, false]);
         });
 
         test('a JSON value that is not a bool reads as false, key name '
@@ -650,11 +660,13 @@ void main() {
       await repo.markOnboardingDone();
       await repo.markIntroPlayed();
       await repo.markHomeTipSeen();
+      await repo.markPracticeGuideOffered();
 
       final lines = records.map((r) => r.message).toList();
       expect(lines, contains('Marked onboarding done'));
       expect(lines, contains('Marked the intro played'));
       expect(lines, contains('Marked the Home tip seen'));
+      expect(lines, contains('Marked the practice guide offered'));
     });
   });
 

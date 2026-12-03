@@ -11,10 +11,11 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   /// The calls that give a Patrol or flutter_test title as their first
   /// argument. `_flowTest` is the per-file wrapper of the four numbered-flow
-  /// files; its own definition and its forward to `patrolTest` pass the
+  /// files and `_guideTest` that of `practice_guide_test.dart`; their own
+  /// definitions and its forward to `patrolTest` pass the
   /// variable `description`.
   final titleCall = RegExp(
-    r'(?<![\w.$])(patrolTest|_flowTest|testWidgets|test|group)\(\s*',
+    r'(?<![\w.$])(patrolTest|_flowTest|_guideTest|testWidgets|test|group)\(\s*',
   );
 
   final files =
@@ -104,6 +105,16 @@ void main() {
     );
   });
 
+  test('the practice guide flows are read too (D-224)', () {
+    final guide = File('patrol_test/practice_guide_test.dart');
+    final titles = titlesIn(guide.readAsStringSync()).map((t) => t.title);
+    expect(titles, [
+      'From setup to Finish',
+      'Replay from Settings, Back, Keep going, then Skip guide',
+      'Every installed editor opens its hand-off',
+    ]);
+  });
+
   test('every Patrol test file has titles, so the scan cannot go blind', () {
     for (final file in files) {
       final source = file.readAsStringSync();
@@ -140,6 +151,7 @@ void main() {
       'patrolTest("a/b", (t) async {});',
       "patrolTest(\n  'fine, '\n  'but */*',\n  (t) async {});",
       "_flowTest('1. a video/*', _flow);",
+      "_guideTest('From a/b', _flow);",
       "group('x/y', () {});",
       "testWidgets('x/y', (t) async {});",
       "test('x/y', () {});",

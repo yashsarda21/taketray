@@ -6,6 +6,11 @@ import 'package:taketray/features/onboarding/view_models/onboarding_controller.d
 /// app's onboarding flags are fixed at done, so it opens on Reels and never
 /// on the welcome, whatever the phone's own database says (it is cleared
 /// before each run). The flows of onboarding itself (Task 10) do not use it.
+///
+/// The practice guide counts as offered (`practiceGuideOffered`, D-222, F13),
+/// so the start card never opens over these flows. A flow about the card
+/// builds its own `FixedOnboarding(practiceGuideOffered: false)`, or uses the
+/// real flags as `onboarding_test.dart` and `practice_guide_test.dart` do.
 final List<Override> onboardedOverrides = [
   onboardingControllerProvider.overrideWith(
     () => FixedOnboarding(done: true, introPlayed: true, homeTipSeen: true),
@@ -23,17 +28,23 @@ class FixedOnboarding extends OnboardingController {
     required this.done,
     required this.introPlayed,
     required this.homeTipSeen,
+    this.practiceGuideOffered = true,
   });
 
   final bool done;
   final bool introPlayed;
   final bool homeTipSeen;
 
+  /// True unless a test is about the start card (R14-3): the tip tests then
+  /// stay tip tests.
+  final bool practiceGuideOffered;
+
   @override
   Future<OnboardingFlags> build() async => OnboardingFlags(
     done: done,
     introPlayed: introPlayed,
     homeTipSeen: homeTipSeen,
+    practiceGuideOffered: practiceGuideOffered,
   );
 
   @override
@@ -45,7 +56,15 @@ class FixedOnboarding extends OnboardingController {
   @override
   Future<void> markHomeTipSeen() => _set(homeTipSeen: true);
 
-  Future<void> _set({bool? done, bool? introPlayed, bool? homeTipSeen}) async {
+  @override
+  Future<void> markPracticeGuideOffered() => _set(practiceGuideOffered: true);
+
+  Future<void> _set({
+    bool? done,
+    bool? introPlayed,
+    bool? homeTipSeen,
+    bool? practiceGuideOffered,
+  }) async {
     await future;
     final now = state.requireValue;
     state = AsyncData(
@@ -53,6 +72,7 @@ class FixedOnboarding extends OnboardingController {
         done: done ?? now.done,
         introPlayed: introPlayed ?? now.introPlayed,
         homeTipSeen: homeTipSeen ?? now.homeTipSeen,
+        practiceGuideOffered: practiceGuideOffered ?? now.practiceGuideOffered,
       ),
     );
   }

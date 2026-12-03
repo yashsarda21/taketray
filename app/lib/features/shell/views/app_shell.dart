@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:taketray/features/practice_guide/view_models/practice_beats.dart';
 import 'package:taketray/features/reels/views/reel_choosing_dock.dart';
 import 'package:taketray/features/shell/view_models/choosing_reel.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
@@ -80,6 +81,8 @@ class AppShell extends ConsumerWidget {
                     label: l10n.navToTag,
                     badgeCount: toTagCount,
                     badgeSemanticLabel: l10n.toTagBadgeSemantics(toTagCount),
+                    // The practice guide lights this tab (step 4, D-220).
+                    coachId: PracticeTargets.toTagTab,
                   ),
                   TtNavItem(
                     icon: Symbols.settings_rounded,

@@ -13,6 +13,7 @@ import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/domain/models/undo_record.dart';
+import 'package:taketray/features/editors/view_models/status_offers.dart';
 import 'package:taketray/features/reels/view_models/reel_edit_state.dart';
 import 'package:taketray/features/reels/view_models/reel_selection.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
@@ -21,6 +22,7 @@ import 'package:taketray/router/routes.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 import '../../../support/accessibility.dart';
+import '../../../support/lifecycle_steps.dart';
 import '../../../support/pump_screen.dart';
 import '../../../support/reel_videos.dart';
 import '../../../support/test_app.dart';
@@ -114,8 +116,10 @@ void main() {
       size: size,
       settle: false,
       // In the app's shell, where the dock takes the nav pill's place while
-      // choosing (D-191).
+      // choosing (D-191), at the reel's own location, where the Ready
+      // question is asked (D-213).
       inShell: true,
+      location: Routes.reel(id),
     );
     await settleApp(tester);
   }
@@ -1630,14 +1634,54 @@ void main() {
       expect(find.byType(TtSelectionDock), findsNothing);
       expect(find.byType(TtNavPill), findsOneWidget);
 
-      // The dock is gone, and the offer still comes: it belongs to the send,
-      // not to the dock's context (the sheet's navigator outlives the dock).
-      await tester.pump(const Duration(milliseconds: 1500));
+      // The dock is gone, and the offer still comes on the return from the
+      // editor: it belongs to the send, not to the dock's context (the
+      // sheet's navigator outlives the dock). Choosing was on when it was
+      // armed and ended with the send (F15): that is not "choosing starts".
+      expect(
+        ProviderScope.containerOf(
+          tester.element(find.byType(ReelDetailScreen)),
+          listen: false,
+        ).read(statusOffersProvider).pending?.reelId,
+        goa.id,
+      );
+      await roundTripToEditor(tester);
       await settleApp(tester);
       expect(find.text('Mark Goa as Ready to edit?'), findsOneWidget);
       expect(find.text('Not now'), findsOneWidget);
       await tester.tap(find.text('Not now'));
       await settleApp(tester);
+      expect(find.text('Mark Goa as Ready to edit?'), findsNothing);
+    });
+
+    testApp('sent from the selection dock, then choosing starts again '
+        'before the editor came: the question is dropped', (tester) async {
+      final (goa, _) = await reelWithThree(tester);
+      await open(tester, goa.id);
+      await select(tester, 2);
+      await tester.tap(dockEdit());
+      await settleApp(tester);
+      await tester.tap(find.text('CapCut'));
+      await settleApp(tester);
+      expect(choosing(tester), isFalse);
+
+      // A long press starts choosing again on the same page.
+      await select(tester, 1);
+      expect(choosing(tester), isTrue);
+      expect(
+        ProviderScope.containerOf(
+          tester.element(find.byType(ReelDetailScreen)),
+          listen: false,
+        ).read(statusOffersProvider).pending,
+        isNull,
+      );
+      // Choosing ends again: the question does not come back.
+      await tester.tap(barButton('Close'));
+      await settleApp(tester);
+      expect(choosing(tester), isFalse);
+      await roundTripToEditor(tester);
+      await settleApp(tester);
+
       expect(find.text('Mark Goa as Ready to edit?'), findsNothing);
     });
 
