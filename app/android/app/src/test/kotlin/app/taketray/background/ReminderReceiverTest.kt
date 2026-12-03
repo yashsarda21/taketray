@@ -20,6 +20,7 @@ import app.taketray.background.ReminderTestSupport.ms
 import app.taketray.background.ReminderTestSupport.notification
 import app.taketray.background.ReminderTestSupport.text
 import app.taketray.background.ReminderTestSupport.title
+import java.time.ZoneId
 import java.util.concurrent.Executor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -542,7 +543,7 @@ class ReminderReceiverTest {
         store.setFreeWeekPostedFor(null)
         val failing =
             object : Notifier(app) {
-                override fun showFreeWeek(): Boolean = throw IllegalStateException("post failed")
+                override fun showFreeWeek(timeoutMs: Long): Boolean = throw IllegalStateException("post failed")
             }
         val reminders = Reminders(store, ReminderScheduler(app, LONDON), Receivers.counter(app), failing, now, LONDON)
         try {
@@ -579,10 +580,59 @@ class ReminderReceiverTest {
         }
         assertNull("nothing was marked", store.freeWeekPostedFor())
 
-        // The same alarm, in time, posts.
-        now = weekEnd - 1
+        // The same alarm, in time (the day before, to the last second), posts.
+        now = ms("2026-11-06T23:59:59Z")
         freeWeekAlarm(weekEnd)
         assertNotNull(notification(app, Notifier.FREE_WEEK))
+    }
+
+    @Test
+    fun `on the last day itself it never says tomorrow - handled, nothing posted (D-241)`() {
+        store.write(trial)
+        // A phone that was off through 10:00 and wakes after midnight, in London.
+        for (late in listOf(ms("2026-11-07T00:00:00Z"), ms("2026-11-07T00:30:00Z"), weekEnd - 1)) {
+            store.setFreeWeekPostedFor(null)
+            now = late
+            freeWeekAlarm(weekEnd)
+            assertNull(notification(app, Notifier.FREE_WEEK))
+            assertEquals("handled, so no later arming asks again", weekEnd, store.freeWeekPostedFor())
+        }
+        // The day is the local one: 19:00Z on the 6th is already the 7th in Kolkata, not in London.
+        Receivers.zone = { ZoneId.of("Asia/Kolkata") }
+        store.setFreeWeekPostedFor(null)
+        now = ms("2026-11-06T19:00:00Z")
+        freeWeekAlarm(weekEnd)
+        assertNull(notification(app, Notifier.FREE_WEEK))
+        assertEquals(weekEnd, store.freeWeekPostedFor())
+        Receivers.zone = { LONDON }
+        store.setFreeWeekPostedFor(null)
+        freeWeekAlarm(weekEnd)
+        assertNotNull(notification(app, Notifier.FREE_WEEK))
+    }
+
+    @Test
+    fun `a boot on the last day arms an alarm that then posts nothing`() {
+        store.write(trial)
+        now = ms("2026-11-07T08:00:00Z")
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        fire(app, ReminderScheduler.ACTION_FREE_WEEK)
+        assertNull(notification(app, Notifier.FREE_WEEK))
+        assertEquals(weekEnd, store.freeWeekPostedFor())
+    }
+
+    @Test
+    fun `the reminder leaves the shade when the week ends (D-241)`() {
+        store.write(trial)
+        now = ms("2026-11-06T10:00:30Z")
+        freeWeekAlarm(weekEnd)
+        val n = notification(app, Notifier.FREE_WEEK) ?: throw AssertionError("no free week reminder")
+        assertEquals(weekEnd - now, n.timeoutAfter)
+        // Late the same day: the timeout is what is left, never more.
+        manager.cancel(Notifier.FREE_WEEK)
+        store.setFreeWeekPostedFor(null)
+        now = ms("2026-11-06T23:00:00Z")
+        freeWeekAlarm(weekEnd)
+        assertEquals(weekEnd - now, notification(app, Notifier.FREE_WEEK)!!.timeoutAfter)
     }
 
     @Test

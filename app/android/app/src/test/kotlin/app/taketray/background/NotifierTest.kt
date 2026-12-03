@@ -228,7 +228,7 @@ class NotifierTest {
 
     @Test
     fun `showFreeWeek - Reminders channel, the title and text, See plans opens PLANS, nothing without permission`() {
-        assertTrue(notifier.showFreeWeek())
+        assertTrue(notifier.showFreeWeek(3_600_000))
         val n = shadowOf(manager).getNotification(Notifier.FREE_WEEK) ?: throw AssertionError("no free week reminder")
         assertEquals(4, Notifier.FREE_WEEK)
         assertEquals("Your free week ends tomorrow", n.title())
@@ -238,6 +238,7 @@ class NotifierTest {
         assertEquals(Notification.CATEGORY_REMINDER, n.category)
         assertTrue("a tap on the body removes it", n.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertEquals(listOf("See plans"), n.actions.map { it.title.toString() })
+        assertEquals("it leaves the shade when the week ends", 3_600_000L, n.timeoutAfter)
 
         // The body and the action both open Plans, each with its own request code.
         val body = shadowOf(n.contentIntent)
@@ -256,17 +257,17 @@ class NotifierTest {
         // Nothing is posted when notifications are not allowed, or the channel is blocked.
         manager.cancel(Notifier.FREE_WEEK)
         shadowOf(manager).setNotificationsEnabled(false)
-        assertFalse(notifier.showFreeWeek())
+        assertFalse(notifier.showFreeWeek(3_600_000))
         assertNull(shadowOf(manager).getNotification(Notifier.FREE_WEEK))
         shadowOf(manager).setNotificationsEnabled(true)
         manager.createNotificationChannel(NotificationChannel(Notifier.CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_NONE))
-        assertFalse(notifier.showFreeWeek())
+        assertFalse(notifier.showFreeWeek(3_600_000))
         assertNull(shadowOf(manager).getNotification(Notifier.FREE_WEEK))
     }
 
     @Test
     fun `cancelFreeWeek removes only the free week reminder`() {
-        notifier.showFreeWeek()
+        notifier.showFreeWeek(3_600_000)
         notifier.showEvening(2)
         notifier.cancelFreeWeek()
         assertNull(shadowOf(manager).getNotification(Notifier.FREE_WEEK))

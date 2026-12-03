@@ -178,10 +178,12 @@ open class Notifier(
      * The day before the free week ends (Phase 15, D-238): "Your free week ends
      * tomorrow", "Choose a plan to keep tagging. Your reels stay safe either
      * way." The body and **See plans** open Plans. Nothing in it is the
-     * person's own, so there is no lock-screen version. Returns false, posting
-     * nothing, when notifications are not allowed.
+     * person's own, so there is no lock-screen version. It takes itself out of
+     * the shade after [timeoutMs] (the time left to the week's end), so it
+     * never stays once the week is over. Returns false, posting nothing, when
+     * notifications are not allowed.
      */
-    open fun showFreeWeek(): Boolean {
+    open fun showFreeWeek(timeoutMs: Long): Boolean {
         ensureChannels()
         if (!canPost(CHANNEL_REMINDERS)) return false
         val plans = LaunchActions.intent(context, LaunchActionMsg.PLANS)
@@ -193,6 +195,7 @@ open class Notifier(
                 .setContentText(context.getString(R.string.free_week_text))
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setAutoCancel(true)
+                .setTimeoutAfter(timeoutMs)
                 .setContentIntent(activity(REQUEST_FREE_WEEK_BODY, plans))
                 .addAction(action(R.string.action_see_plans, activity(REQUEST_FREE_WEEK_PLANS, plans)))
                 .build()

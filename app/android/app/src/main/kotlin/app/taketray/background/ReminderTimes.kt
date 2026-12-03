@@ -158,6 +158,18 @@ object ReminderTimes {
         return instantAt(date.atTime(FREE_WEEK_HOUR, 0), zone).toEpochMilli()
     }
 
+    /**
+     * Whether [nowMs] falls on a local date before the one [endsAtMs] falls
+     * on in [zone]: only then is "ends tomorrow" true.
+     */
+    fun isBeforeLocalDayOf(
+        nowMs: Long,
+        endsAtMs: Long,
+        zone: ZoneId,
+    ): Boolean =
+        Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate() <
+            Instant.ofEpochMilli(endsAtMs).atZone(zone).toLocalDate()
+
     /** The first instant of [nowMs]'s local day in [zone]. */
     fun startOfToday(
         nowMs: Long,

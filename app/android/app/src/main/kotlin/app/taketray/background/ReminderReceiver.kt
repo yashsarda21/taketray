@@ -187,13 +187,19 @@ class Reminders(
      * posting: one per week end at most, even if the post fails or
      * notifications are off (as Still shooting? is). Nothing is re-armed: the
      * mark keeps a later arming from arming it again.
+     *
+     * "Tomorrow" must be true: on the end's own local day (a phone that was
+     * off through 10:00 and woke after midnight, a late alarm) it is marked
+     * handled and nothing is posted; the Reels banner says "today". The
+     * notification leaves the shade when the week ends.
      */
     fun freeWeek(endsAtMs: Long) {
         val state = store.state()
         if (state.freeWeekEndsAtMs != endsAtMs || nowMs >= endsAtMs) return
         if (store.freeWeekPostedFor() == endsAtMs) return
         store.setFreeWeekPostedFor(endsAtMs)
-        notifier.showFreeWeek()
+        if (!ReminderTimes.isBeforeLocalDayOf(nowMs, endsAtMs, zone)) return
+        notifier.showFreeWeek(endsAtMs - nowMs)
     }
 
     /**

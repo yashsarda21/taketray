@@ -544,7 +544,7 @@ class LaunchActionsTest {
         shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
         val taps = listOf<(Notification) -> android.app.PendingIntent>({ it.contentIntent }, { it.actions.single().actionIntent })
         for (tap in taps) {
-            assertTrue(Notifier(context).showFreeWeek())
+            assertTrue(Notifier(context).showFreeWeek(3_600_000))
             val n = ReminderTestSupport.notification(context, Notifier.FREE_WEEK) ?: throw AssertionError("no free week reminder")
             phoneRelay().onIntent(LaunchActions.intent(context, LaunchActionMsg.TO_TAG))
             assertNotNull("To tag leaves it", ReminderTestSupport.notification(context, Notifier.FREE_WEEK))
