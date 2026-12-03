@@ -1909,15 +1909,20 @@ void main() {
     testApp('the next local day says one fewer: 3 days left', (tester) async {
       final days = StreamController<DateTime>();
       addTearDown(days.close);
-      await pumpSub(tester, of(PlanState.trial, day: 4), localDay: days.stream);
-      days.add(DateTime(2026, 11, 17));
+      final entitlement = of(PlanState.trial, day: 4);
+      await pumpSub(tester, entitlement, localDay: days.stream);
+      // Local dates counted back from the last day, in any time zone.
+      final end = entitlement.freeWeek.endsAt.toLocal();
+      DateTime daysBeforeEnd(int n) =>
+          DateTime(end.year, end.month, end.day - n);
+      days.add(daysBeforeEnd(4));
       await tester.pumpAndSettle();
       expect(
         subtitle(tester, 'Free week and plans'),
         'Free week · 4 days left',
       );
 
-      days.add(DateTime(2026, 11, 18));
+      days.add(daysBeforeEnd(3));
       await tester.pumpAndSettle();
       expect(
         subtitle(tester, 'Free week and plans'),

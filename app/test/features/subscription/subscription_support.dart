@@ -12,7 +12,9 @@ import '../../support/vm_harness.dart';
 import 'plans_support.dart';
 
 /// Shared by the Settings › Subscription tests (D-236). The harness's "now"
-/// is [plansNow], Friday 9 October 2026, 10:00 UTC.
+/// is [plansNow], Friday 9 October 2026, 10:00 UTC. The dates the tests spell
+/// out ("Tue 13 Oct", "Thu 8 Oct") hold in every zone from UTC-10 to UTC+13,
+/// and the day counts in all of them (both ends of a count move together).
 
 /// A day-4 trial: Tue 13 Oct is its last day, 4 days left.
 Entitlement get trialDay4 => fixedEntitlement(PlanState.trial, day: 4);
@@ -72,14 +74,17 @@ Future<ProviderContainer> pumpSubscription(
   return container;
 }
 
-/// A trial whose last hour is on: the week ends an hour after [at], on the
-/// same local date, so it "ends today".
+/// A trial that ends at 23:59 on [at]'s own local date, so it "ends today"
+/// in any time zone (an end a fixed hour after [at] would be tomorrow's date
+/// in a zone far enough ahead of UTC).
 Entitlement trialEndsToday({DateTime? at}) {
   final now = at ?? fixedEntitlementAt;
+  final local = now.toLocal();
+  final end = DateTime(local.year, local.month, local.day, 23, 59);
   return Entitlement(
     state: PlanState.trial,
     product: null,
-    freeWeek: FreeWeek(now.subtract(freeWeekLength - const Duration(hours: 1))),
+    freeWeek: FreeWeek(end.toUtc().subtract(freeWeekLength)),
     seenAt: now,
     confirmed: true,
   );

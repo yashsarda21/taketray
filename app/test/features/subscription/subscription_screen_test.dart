@@ -324,11 +324,15 @@ void main() {
         entitlement: trialDay4,
         localDay: days.stream,
       );
-      days.add(DateTime(2026, 10, 9));
+      // Local dates counted back from the last day, in any time zone.
+      final end = trialDay4.freeWeek.endsAt.toLocal();
+      DateTime daysBeforeEnd(int n) =>
+          DateTime(end.year, end.month, end.day - n);
+      days.add(daysBeforeEnd(4));
       await settlePlans(tester);
       expect(find.textContaining('4 days left · free until'), findsOneWidget);
 
-      days.add(DateTime(2026, 10, 10));
+      days.add(daysBeforeEnd(3));
       await settlePlans(tester);
       expect(find.textContaining('3 days left · free until'), findsOneWidget);
       expect(tester.widget<TtDayBar>(find.byType(TtDayBar)).day, 5);

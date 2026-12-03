@@ -21,6 +21,7 @@ import '../../../support/fake_background_bridge.dart';
 import '../../../support/fake_files_bridge.dart';
 import '../../../support/fake_media_bridge.dart';
 import '../../../support/fake_settings.dart';
+import '../../../support/fits_view.dart';
 import '../../../support/fixed_clock.dart';
 import '../../../support/fixed_entitlement.dart';
 import '../../../support/pump_screen.dart';
@@ -122,8 +123,10 @@ Future<void> _settings(
     textScale: scale,
     brightness: brightness,
     // Tall enough for every row.
-    size: Size(360, scale > 1 ? 3350 : 1420),
+    size: Size(360, scale > 1 ? 3800 : 1650),
   );
+  // The whole screen is in the picture, About included.
+  expectContentFitsView(tester);
 }
 
 void main() {
