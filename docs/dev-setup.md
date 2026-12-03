@@ -715,3 +715,5 @@ The first run of the Patrol flows and the hand checks are the controller's and y
 17. **Release permissions.** `cd app && ../tool/check_release_permissions` ends `RELEASE PERMISSIONS OK`, with the printed permission list unchanged from 78c2d80 (no new permission: the guide asks Android for nothing). **Passes** when the list is the same.
 
 If a step does not behave like this, write down the step number and what you saw. After the Patrol run, the controller reinstalls the normal debug build and clears TakeTray Dev's data. The results go in this section when the owner has answered (Task 14 of Phase 14, Step 5).
+
+**Results (2026-12-04).** The owner waived the hand checks and asked for the changed Patrol files only. On the S24: `practice_guide_test.dart` 3/3, `editors_test.dart` 9/9, `onboarding_test.dart` 4/4, `settings_test.dart` 5/5, and `photos_test.dart` 6/6 on its second round (round 1 failed one assertion that counted the still of the off-screen photo page; it now counts only an on-screen still). Check 17: `tool/check_release_permissions` ends `RELEASE PERMISSIONS OK` with the list unchanged. Checks 1 to 16 were not run.

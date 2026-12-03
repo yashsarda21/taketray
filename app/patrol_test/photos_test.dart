@@ -295,7 +295,13 @@ Future<void> _photoAmongVideos(PatrolIntegrationTester $, _Env env) async {
   );
   expect(_count(viewerMute()), 1, reason: 'a video has its mute switch');
   expect(_count(viewerScrubber()), 1, reason: 'a video has its scrubber');
-  expect(_count(viewerStill()), 0, reason: 'no still on a video page');
+  // The photo page next to this one can stay built off screen for a while
+  // (the S24 showed it once), so only a still that is on screen counts.
+  expect(
+    _count(viewerStill().hitTestable()),
+    0,
+    reason: 'no still on a video page',
+  );
 
   // A swipe back to the photo: the video is paused, the still is back.
   await fling(const Offset(300, 0));

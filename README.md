@@ -43,7 +43,7 @@ The app is built in phases. Each phase is planned, built in small tested steps, 
 | 9 | Reference reels: 9A references in the app, 9B Sharing in | 9A merged (#9; S24 tests 4/4, hand checks passed; release install with 9B); 9B done on the S24 (hand checks passed; release share proven after the entry-point fix) |
 | 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | Done (Patrol 13/13 files, hand checks 24/24; 12B: Patrol 12/12 files, hand checks 13/13). |
 | 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Done (Patrol 13/13 files, hand checks 18/18). |
-| 14 | First-run practice guide, and Ready to edit asked on the return | Built, phone check pending. **Next: Phase 11** |
+| 14 | First-run practice guide, and Ready to edit asked on the return | Done (Patrol 5/5 changed files; hand checks waived by the owner). **Next: Phase 11** |
 | 11 | Release prep for the Play Store | Planned |
 
 ### Phase 0: Foundation
@@ -292,7 +292,7 @@ Phase 13 lets a reel hold photos next to its videos, and sends them to the edito
 - **Phone tests**: done on the Samsung S24 on 2026-12-03. All 18 hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 13 check) passed, over an edit and a CapCut send made on the build before the update, so the legacy Movies root was tried for real. Twelve Patrol files passed on the first round. `photos_test.dart` took three more rounds, and each failure was in the test, not the app: its titles held a "/", which stops Patrol from starting the file (759ebe7); the S24 gives the inserted test videos no date taken, so the flows now date them by the app's own rule (ba07af2); and three flows waited on the wrong thing — the semantics tree of the root pipeline owner, a Done hidden under the Ready question, and the Edits banner by its long name (81078a2). The fourth round passed 6 of 6.
 - **Learning guide**: [docs/learn/phase-13-photos.md](docs/learn/phase-13-photos.md) explains the whole phase in plain English, with the real code.
 
-### Phase 14: Practice guide (built, phone check pending)
+### Phase 14: Practice guide (done)
 Phase 14 adds a two-minute practice run for a first-time user, on the app's own screens and with sample clips, and builds D-212: the "Mark as Ready to edit?" question now waits for the person's return from the editor. The guide asks Android for nothing, reads and changes none of the person's own reels, clips or Shooting mode, and drops its practice data when it ends. What each task added:
 - **Task 1, status questions that wait** (D-213): "Mark as Ready to edit?" is asked when the person is back from CapCut or Instagram Edits and on that reel's page, not after a timer. It is held on the send's own copy screens, and dropped if the editor never came to the front or the person moved on. "Mark as Published?" is asked only if the person is still where Done editing left them.
 - **Task 2, the sample clips** (D-214): five short clips and their pictures made by `tool/make_practice_clips` from the design's own pictures, one of them a dark, shaky bad take; about 0.29 MB in all.
@@ -307,7 +307,7 @@ Phase 14 adds a two-minute practice run for a first-time user, on the app's own 
 - **Task 11, proving isolation** (D-223): the whole guide over a real database file with a person's own data leaves every table and the file's bytes as they were, and reaches nothing on the phone; the hub's guide screens are goldens.
 - **Task 12, phone tests written** (D-224): the Patrol flows for the guide and for D-212, with the editor's round trip simulated. Written without a phone.
 - **Task 13, the documents:** the learning guide, the later list and the phone check.
-- **Phone tests**: pending (Task 14): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 14 check). The phone checks of 12B and 13 are still pending too.
+- **Phone tests**: done on the Samsung S24 on 2026-12-04. The owner chose to run only the Patrol files Phase 14 changes and to waive the 17 hand checks. `practice_guide_test.dart` passed 3 of 3, `editors_test.dart` 9 of 9, `onboarding_test.dart` 4 of 4 and `settings_test.dart` 5 of 5. `photos_test.dart` passed 5 of 6 on the first round: a test fault, not an app fault (the photo page next to a video page stayed built off screen, and the test counted its still); the check now counts only an on-screen still, and the second round passed 6 of 6. The release check ends `RELEASE PERMISSIONS OK` with the list unchanged. The other nine Patrol files, which Phase 14 does not change, were not re-run. Not proven on the phone, because only the hand checks cover them: the glow's smoothness at 120 Hz, TalkBack, the largest font size, the isolation run over real data and the Ready question with the real CapCut.
 - **Learning guide**: [docs/learn/phase-14-practice-guide.md](docs/learn/phase-14-practice-guide.md) explains the whole phase in plain English, with the real code.
 
 ## Running the checks
