@@ -44,6 +44,19 @@ void main() {
       expect(OwnText.copiesBody().value, 'Done editing? Tap to clean up.');
     });
 
+    test('the free week reminder title is the native one', () {
+      final native = RegExp('<string name="free_week_title">(.*?)</string>')
+          .firstMatch(strings)!
+          .group(1)!;
+      expect(OwnText.freeWeek().value, native);
+      expect(OwnText.freeWeek().value, 'Your free week ends tomorrow');
+      expect(
+        OwnText.freeWeek().matches('Your free week ends tomorrow'),
+        isTrue,
+      );
+      expect(OwnText.freeWeek().matches('Your free week ends'), isFalse);
+    });
+
     test('a count of zero or less is no notification text', () {
       expect(() => OwnText.newClips(0), throwsArgumentError);
       expect(() => OwnText.evening(-1), throwsArgumentError);

@@ -32,6 +32,13 @@ final class OwnText {
   factory OwnText.copiesBody() =>
       const OwnText._('Done editing? Tap to clean up.');
 
+  /// The free week's day-before reminder, "Your free week ends tomorrow"
+  /// (Phase 15, D-238): the title in `strings.xml` (`free_week_title`). Its
+  /// **See plans** button is not matched: those words are not only
+  /// TakeTray's, so the flow taps the notification by this title, whose
+  /// tap opens the same Plans.
+  factory OwnText.freeWeek() => const OwnText._('Your free week ends tomorrow');
+
   /// The exact text.
   final String value;
 

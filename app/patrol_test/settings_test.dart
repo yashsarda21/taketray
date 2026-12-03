@@ -142,7 +142,7 @@ Future<void> _switches(_Env env) async {
   );
 
   // 1. The evening reminder off: stored, the time row goes. On: both back.
-  await _switchOf($, evening).tap();
+  await _tapSwitch($, evening);
   expected = expected.copyWith(eveningReminderEnabled: false);
   await _expectStored(env, expected, 'the evening reminder stored as off');
   await waitFor(
@@ -150,7 +150,7 @@ Future<void> _switches(_Env env) async {
     () => !_isOn($, evening) && !_row($, reminderTime).exists,
     what: 'the switch off and the Reminder time row gone',
   );
-  await _switchOf($, evening).tap();
+  await _tapSwitch($, evening);
   expected = expected.copyWith(eveningReminderEnabled: true);
   await _expectStored(env, expected, 'the evening reminder stored as on');
   await waitFor(
@@ -182,30 +182,30 @@ Future<void> _switches(_Env env) async {
 
   // 3. "Remind me to turn it off": off and on. The others stay as they were.
   final still = _l10n.settingsStillTitle;
-  await _switchOf($, still).tap();
+  await _tapSwitch($, still);
   expected = expected.copyWith(stillReminderEnabled: false);
   await _expectStored(env, expected, 'the still reminder stored as off');
   await waitFor($, () => !_isOn($, still), what: 'the still switch off');
-  await _switchOf($, still).tap();
+  await _tapSwitch($, still);
   expected = expected.copyWith(stillReminderEnabled: true);
   await _expectStored(env, expected, 'the still reminder stored as on');
   await waitFor($, () => _isOn($, still), what: 'the still switch on');
 
   // 4. "VN copies reminder": off and on.
   final copies = _l10n.settingsCopiesReminderTitle;
-  await _switchOf($, copies).tap();
+  await _tapSwitch($, copies);
   expected = expected.copyWith(copiesReminderEnabled: false);
   await _expectStored(env, expected, 'the copies reminder stored as off');
   await waitFor($, () => !_isOn($, copies), what: 'the copies switch off');
-  await _switchOf($, copies).tap();
+  await _tapSwitch($, copies);
   expected = expected.copyWith(copiesReminderEnabled: true);
   await _expectStored(env, expected, 'the copies reminder stored as on');
   await waitFor($, () => _isOn($, copies), what: 'the copies switch on');
 
   // 5. Leave the two that can differ off, then restart: the screen shows what
   // is stored (07:30 proves the settings were read: the default is 21:00).
-  await _switchOf($, still).tap();
-  await _switchOf($, copies).tap();
+  await _tapSwitch($, still);
+  await _tapSwitch($, copies);
   expected = expected.copyWith(
     stillReminderEnabled: false,
     copiesReminderEnabled: false,
@@ -252,7 +252,7 @@ Future<void> _background(_Env env) async {
   // 2. "Remind me to turn it off" off: Still shooting? is not posted.
   await _openSettings($);
   final still = _l10n.settingsStillTitle;
-  await _switchOf($, still).tap();
+  await _tapSwitch($, still);
   await _expectStored(
     env,
     _defaults.copyWith(stillReminderEnabled: false),
@@ -271,7 +271,7 @@ Future<void> _background(_Env env) async {
 
   // 3. On again: the same receiver posts it (so the 4 s above were not a dead
   // hook).
-  await _switchOf($, still).tap();
+  await _tapSwitch($, still);
   await _expectStored(env, _defaults, 'the still reminder stored as on');
   await _flush(env);
   await bg.fireStill();
@@ -290,7 +290,7 @@ Future<void> _background(_Env env) async {
   // (so the 4 s of nothing were not a dead hook). Then off again: the one in
   // the shade goes without the app being opened (the arming takes it out).
   final evening = _l10n.settingsEveningTitle;
-  await _switchOf($, evening).tap();
+  await _tapSwitch($, evening);
   await _expectStored(
     env,
     _defaults.copyWith(eveningReminderEnabled: false),
@@ -305,7 +305,7 @@ Future<void> _background(_Env env) async {
     const Duration(seconds: 4),
     'the evening reminder was posted with its switch off',
   );
-  await _switchOf($, evening).tap();
+  await _tapSwitch($, evening);
   await _expectStored(env, _defaults, 'the evening reminder stored as on');
   await _flush(env);
   await bg.fireEvening();
@@ -319,7 +319,7 @@ Future<void> _background(_Env env) async {
         '(pm clear) before running this flow again the same day)',
     timeout: const Duration(seconds: 30),
   );
-  await _switchOf($, evening).tap();
+  await _tapSwitch($, evening);
   await _expectStored(
     env,
     _defaults.copyWith(eveningReminderEnabled: false),
@@ -356,7 +356,7 @@ Future<void> _watchedFolder(_Env env) async {
         _row($, _l10n.settingsWatchedTitle).$(_l10n.settingsWatchedNone).exists,
     what: 'the Watched folders row to say None',
   );
-  await _row($, _l10n.settingsWatchedTitle).tap();
+  await _tapRow($, _l10n.settingsWatchedTitle);
   await waitFor(
     $,
     () => folders.$(_l10n.watchedAdd).exists,
@@ -492,7 +492,7 @@ Future<void> _watchedFolder(_Env env) async {
   // does not reach To tag, even when a scan is run. (A negative: it proves
   // something because the first video reached To tag through the same scan.)
   await _showTab($, _l10n.navSettings);
-  await _row($, _l10n.settingsWatchedTitle).tap();
+  await _tapRow($, _l10n.settingsWatchedTitle);
   await waitFor($, () => row.evaluate().isNotEmpty, what: 'the folder row');
   await _tapScrolled($, $(row).$(TtSwitch));
   await _expectStored(
@@ -1129,6 +1129,36 @@ PatrolFinder _row(PatrolIntegrationTester $, String title) =>
 PatrolFinder _switchOf(PatrolIntegrationTester $, String title) =>
     _row($, title).$(TtSwitch);
 
+/// Scrolls the Settings row [row] into view, either way, when a touch would
+/// not reach it where it stands. Since Phase 15 the list starts with the
+/// Subscription group (and ends with TakeTray Dev's Fake Google Play group),
+/// so a row that used to be on the first screen may be below the fold: a
+/// row that is on screen is left where it is, and nothing here depends on
+/// the order of the groups.
+Future<void> _reveal(PatrolIntegrationTester $, PatrolFinder row) async {
+  await waitFor($, () => row.exists, what: 'the Settings row to be built');
+  if (row.hitTestable().evaluate().isNotEmpty) return;
+  await Scrollable.ensureVisible($.tester.element(row.first), alignment: 0.5);
+  await $.tester.pump();
+  await waitFor(
+    $,
+    () => row.hitTestable().evaluate().isNotEmpty,
+    what: 'the Settings row to be in reach after scrolling to it',
+  );
+}
+
+/// Taps the switch of the row [title], after [_reveal]ing the row.
+Future<void> _tapSwitch(PatrolIntegrationTester $, String title) async {
+  await _reveal($, _row($, title));
+  await _switchOf($, title).tap();
+}
+
+/// Taps the row [title], after [_reveal]ing it.
+Future<void> _tapRow(PatrolIntegrationTester $, String title) async {
+  await _reveal($, _row($, title));
+  await _row($, title).tap();
+}
+
 /// Whether the switch of the row [title] shows on.
 bool _isOn(PatrolIntegrationTester $, String title) =>
     $.tester.widget<TtSwitch>(_switchOf($, title)).value;
@@ -1195,7 +1225,7 @@ String _timeText(PatrolIntegrationTester $, int minutes) {
 Future<void> _openTimePicker(PatrolIntegrationTester $, String rowTitle) async {
   final dialog = find.byType(TimePickerDialog);
   for (var attempt = 0; attempt < 2; attempt++) {
-    await _row($, rowTitle).tap();
+    await _tapRow($, rowTitle);
     final end = DateTime.now().add(const Duration(seconds: 4));
     while (dialog.evaluate().isEmpty && DateTime.now().isBefore(end)) {
       await $.tester.pump(const Duration(milliseconds: 250));

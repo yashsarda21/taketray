@@ -554,9 +554,9 @@ class _Prep {
 /// The rows of the `settings` table that say what the app remembers about the
 /// first launch (the onboarding flags and the practice guide offer), about
 /// asking, and about the media it has seen (the volume versions, the re-match
-/// windows) and a copy it planned: all put back to "never" so the flow starts
-/// as a fresh install would, with nothing left over from an earlier run on
-/// this phone.
+/// windows), a copy it planned, and the free week and the plan (Phase 15, F25):
+/// all put back to "never" so the flow starts as a fresh install would, with
+/// nothing left over from an earlier run on this phone.
 const List<String> _firstLaunchKeys = [
   PhoneStateRepository.onboardingDoneKey,
   PhoneStateRepository.introPlayedKey,
@@ -569,6 +569,14 @@ const List<String> _firstLaunchKeys = [
   PhoneStateRepository.volumeVersionsKey,
   PhoneStateRepository.rematchWindowsKey,
   PhoneStateRepository.copyJobPlanKey,
+  // The free week and the plan (Phase 15): a flow starts on day 1 of a fresh
+  // week, with no moment shown and no plan remembered.
+  PhoneStateRepository.freeWeekStartedAtKey,
+  PhoneStateRepository.latestSeenAtKey,
+  PhoneStateRepository.lastKnownPlanKey,
+  PhoneStateRepository.purchaseEverSeenKey,
+  PhoneStateRepository.freeWeekSheetShownKey,
+  PhoneStateRepository.plansAtEndShownKey,
 ];
 
 /// Puts the app's own database in the state a flow starts from, before any

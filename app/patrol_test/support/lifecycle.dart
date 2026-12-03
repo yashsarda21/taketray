@@ -92,3 +92,42 @@ Future<void> simulateEditorRoundTrip(
   }
   await $.tester.pump();
 }
+
+/// Sends what Android sends when the person leaves TakeTray and comes back
+/// (Phase 15, D-240): inactive, hidden, paused, then hidden, inactive and
+/// resumed, each through the engine's own lifecycle channel as
+/// [restoreResumedLifecycle] does. It is what makes the app ask Google Play
+/// again and look for Plans at the end of the free week, which only a resume
+/// does. Patrol cannot press Home and reopen the app in its place: that is a
+/// real round trip through the launcher, which would put another app in
+/// front on the phone.
+///
+/// Frames are pumped between the two halves (the app is in front while the
+/// first one is sent), and one more after the last, so what the resume
+/// started is drawn; the caller waits for what it expects its own way.
+Future<void> simulateResume(PatrolIntegrationTester $) async {
+  await restoreResumedLifecycle($);
+  Future<void> send(AppLifecycleState state) =>
+      $.tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.lifecycle.name,
+        SystemChannels.lifecycle.codec.encodeMessage(state.toString()),
+        (_) {},
+      );
+
+  for (final state in const [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]) {
+    await send(state);
+  }
+  await $.tester.pump(const Duration(milliseconds: 200));
+  for (final state in const [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    await send(state);
+  }
+  await $.tester.pump();
+}

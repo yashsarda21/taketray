@@ -22,6 +22,9 @@ class TestBackground {
   static const int eveningId = 2;
   static const int stillShootingId = 3;
 
+  /// The free week's day-before reminder (`Notifier.FREE_WEEK`, D-238).
+  static const int freeWeekId = 4;
+
   /// The new-clips job's id (`NewClipsJobService.JOB_ID`, 0x7A72).
   static const int newClipsJobId = 0x7A72;
 
@@ -52,6 +55,13 @@ class TestBackground {
   /// The same for Still shooting?, for the stored Shooting mode session.
   /// `PlatformException(no-session)` when Shooting mode is off.
   Future<void> fireStill() => _channel.invokeMethod<void>('fireStill');
+
+  /// The same for the day before the free week ends (Phase 15, D-238): the
+  /// receiver posts "Your free week ends tomorrow" for the week end the
+  /// mirror names, if that end is still ahead, once.
+  /// `PlatformException(no-free-week)` while the mirror names none (it does
+  /// only in the trial, and a moment after the app has written it).
+  Future<void> fireFreeWeek() => _channel.invokeMethod<void>('fireFreeWeek');
 
   /// Runs the new-clips job's work now (the system's own run cannot be forced
   /// by an app). Returns when the run, and the arming of the next one, is over.

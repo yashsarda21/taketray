@@ -737,8 +737,9 @@ class _Env {
 
 /// The rows of the `settings` table that say what the app remembers about the
 /// first launch (the onboarding flags and the practice guide offer), about
-/// asking, and about the media it has seen: all put back to "never" so a flow
-/// starts as a fresh install would, as `onboarding_test.dart` does.
+/// asking, about the media it has seen, and about the free week and the plan
+/// (Phase 15, F25): all put back to "never" so a flow starts as a fresh
+/// install would, as `onboarding_test.dart` does.
 const List<String> _firstLaunchKeys = [
   PhoneStateRepository.onboardingDoneKey,
   PhoneStateRepository.introPlayedKey,
@@ -751,6 +752,14 @@ const List<String> _firstLaunchKeys = [
   PhoneStateRepository.volumeVersionsKey,
   PhoneStateRepository.rematchWindowsKey,
   PhoneStateRepository.copyJobPlanKey,
+  // The free week and the plan (Phase 15): a flow starts on day 1 of a fresh
+  // week, with no moment shown and no plan remembered.
+  PhoneStateRepository.freeWeekStartedAtKey,
+  PhoneStateRepository.latestSeenAtKey,
+  PhoneStateRepository.lastKnownPlanKey,
+  PhoneStateRepository.purchaseEverSeenKey,
+  PhoneStateRepository.freeWeekSheetShownKey,
+  PhoneStateRepository.plansAtEndShownKey,
 ];
 
 Future<void> _resetFlags(AppDatabase db) =>

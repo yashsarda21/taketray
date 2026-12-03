@@ -735,3 +735,19 @@ The first run of the Patrol flows and the hand checks are the controller's and y
 17. **Release permissions.** `cd app && ../tool/check_release_permissions` ends `RELEASE PERMISSIONS OK`, with the printed permission list unchanged from 78c2d80 (no new permission: the guide asks Android for nothing). **Passes** when the list is the same.
 
 If a step does not behave like this, write down the step number and what you saw. After the Patrol run, the controller reinstalls the normal debug build and clears TakeTray Dev's data. The results go in this section when the owner has answered (Task 14 of Phase 14, Step 5).
+
+## Phase 15 check
+
+### Running `subscription_test.dart` (the controller does this)
+
+```
+tool/patrol test -d RZCY80PHWCZ -t patrol_test/subscription_test.dart
+```
+
+Phase 15 (D-240). Seven flows against TakeTray Dev's **fake Google Play** (it cannot buy: it is no Play listing): **The first tagging session brings the free-week sheet once**, **The week ends: Plans once, then the gates**, **Subscribe on the fake: You're subscribed, then unlocked**, **A pending payment, then completed**, **Restore with and without a plan**, **Google Play unreachable** and **The day-before reminder opens Plans**. The flows move the free week's start and set the fake through debug hooks, so nothing waits for a real week and no real purchase, account or payment is involved. A real purchase is a hand check on the release build, from the testing track.
+
+The phone must be unlocked, on the home screen, with USB debugging allowed, and in English. Each flow puts about three test videos into `Movies/TakeTray Test/` (none for flows 4 to 7), makes one reel called `Patrol Plan`, and deletes both again, also when it fails; it answers Android's media and notification permission dialogs once. The last flow opens the notification shade and taps only TakeTray's own "Your free week ends tomorrow". No screenshot is made. Every flow starts from day 1 of a fresh week, with no moment shown and the fake at its defaults, and ends by putting the week, the moments and the fake back, so TakeTray Dev is not left read-only.
+
+`onboarding_test.dart`, `practice_guide_test.dart` and `settings_test.dart` changed with it (D-240): the two first-launch files also reset the free week's keys, and Settings rows are scrolled into view before they are tapped (the Subscription group is now first, and TakeTray Dev's Fake Google Play group last). Run each of them once as before.
+
+**After the run, reinstall the normal debug build and clear TakeTray Dev's data.** The three commands are in "After a Patrol run" above. Do them after **every** run, also when you start another run straight away.
