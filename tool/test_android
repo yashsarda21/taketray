@@ -4,6 +4,8 @@
 # tool/check and CI. Extra arguments go to Gradle, for example
 #   tool/test_android --tests 'app.taketray.media.VideoQueriesTest'
 #   tool/test_android -ProbolectricSdks=35   (one SDK level, for quick runs)
+# With no arguments it then runs tool/android_test/release_signing_test.dart,
+# the release signing rule (D-239); with arguments it runs Gradle only.
 # Steps are documented in docs/flow.md ("Android unit tests").
 set -euo pipefail
 
@@ -24,5 +26,10 @@ if [ "$current_sdk" != "$expected_sdk" ] || [ ! -x app/android/gradlew ]; then
   (cd app && ../tool/flutter build apk --debug --config-only)
 fi
 
-cd app/android
-./gradlew :app:testDebugUnitTest --console=plain "$@"
+(cd app/android && ./gradlew :app:testDebugUnitTest --console=plain "$@")
+
+# The release signing rule of build.gradle.kts (D-239), through real Gradle and
+# throwaway key.properties files. Skipped when extra arguments narrow the run.
+if [ "$#" -eq 0 ]; then
+  (cd tool && ./dart test android_test)
+fi

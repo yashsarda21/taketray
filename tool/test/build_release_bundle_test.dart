@@ -178,6 +178,8 @@ void main() {
 
     test('a build that leaves no bundle: exit 1', () async {
       _write('no_bundle', '');
+      // A bundle from an earlier build must not be mistaken for this one.
+      _write('app/build/app/outputs/bundle/release/app-release.aab', 'stale\n');
       final result = await _run();
       expect(result.exitCode, 1);
       expect(result.stderr, contains('.aab'));

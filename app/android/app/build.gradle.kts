@@ -10,7 +10,11 @@ plugins {
 // app/android/key.properties (git-ignored, with the keystore outside the
 // repository): storeFile, storePassword, keyAlias, keyPassword. See
 // docs/dev-setup.md, "Release signing and uploads".
-val keyPropertiesFile = rootProject.file("key.properties")
+// The Gradle property taketrayKeyProperties points at another file; the
+// release signing test (tool/android_test) uses it so it never touches a
+// real key.properties.
+val keyPropertiesFile = providers.gradleProperty("taketrayKeyProperties").orNull
+    ?.let { file(it) } ?: rootProject.file("key.properties")
 val hasUploadKey = keyPropertiesFile.isFile
 val uploadKeyProperties = Properties().apply {
     if (hasUploadKey) keyPropertiesFile.inputStream().use { load(it) }
@@ -114,6 +118,18 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
                 )
             }
         } else if (releaseCheckOnly) {
+            // Only the release check's APK may be debug-signed: a bundle is
+            // what goes to Play, so the variable never signs one (even when it
+            // is left in the owner's shell and flutter build appbundle is run
+            // by hand).
+            val bundleTasks = setOf("bundleRelease", "signReleaseBundle")
+            if (gradle.taskGraph.allTasks.any { it.name in bundleTasks }) {
+                throw GradleException(
+                    "TAKETRAY_RELEASE_CHECK_ONLY=1 never signs a bundle with the debug key; " +
+                        "a bundle needs app/android/key.properties (storeFile, storePassword, keyAlias, keyPassword); " +
+                        "see docs/dev-setup.md, \"Release signing and uploads\" (D-239)."
+                )
+            }
             println("Release signed with the debug key for tool/check_release_permissions only (D-239)")
         } else {
             throw GradleException(
