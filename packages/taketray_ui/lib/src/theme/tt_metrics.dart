@@ -3424,4 +3424,18 @@ abstract final class TtMetrics {
   /// The space above the page's closing note.
   // proto.css:1283: .pl-note { margin: 8px 16px 0 }
   static const double subscriptionNoteMarginTop = 8;
+
+  // ---- Phase 15: the free-week sheet (hub 42, D-237) --------------------
+
+  /// The sides of the free-week sheet's body (the day bar and the lines).
+  // proto.css:1270: .pl-offer { padding: 0 16px 8px }
+  static const double freeWeekOfferPaddingHorizontal = 16;
+
+  /// The space under the free-week sheet's lines, above its buttons.
+  // proto.css:1270: .pl-offer { padding: 0 16px 8px }
+  static const double freeWeekOfferPaddingBottom = 8;
+
+  /// The gap between the free-week sheet's day bar, day line and lines.
+  // proto.css:1270: .pl-offer { gap: 10px }
+  static const double freeWeekOfferGap = 10;
 }

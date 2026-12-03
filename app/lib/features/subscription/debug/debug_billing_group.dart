@@ -9,6 +9,7 @@ import 'package:taketray/domain/rules/free_week.dart';
 import 'package:taketray/features/settings/views/settings_rows/switch_row.dart';
 import 'package:taketray/features/subscription/debug/debug_billing_switches.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
+import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
 import 'package:taketray_ui/taketray_ui.dart';
 
 // Names the step and an error's type only, never a value (D-10).
@@ -267,10 +268,13 @@ class _DebugBillingGroupState extends ConsumerState<DebugBillingGroup> {
               icon: Symbols.history_rounded,
               title: 'Show the free-week sheet and Plans-once again',
               onTap: () => unawaited(
-                _apply(
-                  'Clearing the once-only moments',
-                  ref.read(phoneStateRepositoryProvider).debugClearMoments,
-                ),
+                _apply('Clearing the once-only moments', () async {
+                  await ref
+                      .read(phoneStateRepositoryProvider)
+                      .debugClearMoments();
+                  // The moments keep what they read: read it again (F20).
+                  if (mounted) ref.invalidate(freeWeekMomentsProvider);
+                }),
               ),
             ),
             _actionRow(

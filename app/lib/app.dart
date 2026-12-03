@@ -21,6 +21,7 @@ import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/practice_guide/views/practice_coach_layer.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
+import 'package:taketray/features/subscription/views/subscription_moments_host.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/router/app_router.dart';
@@ -33,14 +34,15 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// [LaunchActionsListener] sits under the router and opens the screen a
 /// notification tap asks for (D-107). `CopyResultOpener` sits inside it and
 /// opens the copy screen for a copy result nobody has seen, or a copy that
-/// still runs, at the start and on resume (D-127). [MediaLifecycle] wraps
-/// the router: it applies shade actions and starts the zone sync, the access
-/// checks and the
-/// scan at app start and on resume (D-75, D-106). The app also starts
-/// `BackgroundSync` once, which writes the phone's copy of the background
-/// state now (re-arming the job and the alarms) and after every change
-/// (D-106). Then it reads the entitlement (D-230), which touches the free
-/// week's clock and asks Google Play.
+/// still runs, at the start and on resume (D-127). `SubscriptionMomentsHost`
+/// sits inside that: the free-week sheet, Plans once when the week ends and
+/// the snack for a pending payment that completed (D-237). [MediaLifecycle]
+/// wraps the router: it applies shade actions and starts the zone sync, the
+/// access checks and the scan at app start and on resume (D-75, D-106). The
+/// app also starts `BackgroundSync` once, which writes the phone's copy of
+/// the background state now (re-arming the job and the alarms) and after
+/// every change (D-106). Then it reads the entitlement (D-230), which touches
+/// the free week's clock and asks Google Play.
 ///
 /// [DatabaseRefresh] wraps it all: on resume it re-reads the reels and
 /// their references, which the share screen's engine may have written
@@ -200,9 +202,11 @@ class _TakeTrayAppState extends ConsumerState<TakeTrayApp> {
           localeListResolutionCallback: resolvePhoneLocale,
           builder: (context, child) => LaunchActionsListener(
             child: CopyResultOpener(
-              child: run == null
-                  ? child!
-                  : _PracticeScope(run: run, child: child!),
+              child: SubscriptionMomentsHost(
+                child: run == null
+                    ? child!
+                    : _PracticeScope(run: run, child: child!),
+              ),
             ),
           ),
           theme: TakeTrayTheme.light(),

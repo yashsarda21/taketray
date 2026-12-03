@@ -24,6 +24,7 @@ import 'package:taketray/features/reels/views/open_once.dart';
 import 'package:taketray/features/reels/views/reel_form_sheet.dart';
 import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_time_text.dart';
+import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
 import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/view_models/last_tags.dart';
 import 'package:taketray/features/tagging/view_models/tag_player_muted.dart';
@@ -189,9 +190,24 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
   TagSessionControllerProvider get _provider =>
       tagSessionControllerProvider(widget.startClipId);
 
+  /// The free-week moments, read once: `dispose` must not touch `ref` (F13).
+  late final FreeWeekMoments _moments;
+
+  /// How many clips this session has tagged (every reel a clip went into
+  /// counts, a skip never does), kept from the session as it changes, for
+  /// `dispose` (F13, D-237).
+  int _tagged = 0;
+
   @override
   void initState() {
     super.initState();
+    _moments = ref.read(freeWeekMomentsProvider.notifier);
+    ref.listenManual(_provider, (_, now) {
+      final state = now.value;
+      if (state != null) {
+        _tagged = state.taggedPerReel.values.fold(0, (sum, n) => sum + n);
+      }
+    }, fireImmediately: true);
     // The player opened again while the last one slides away shares its
     // session, which that one shut as it left.
     ref.read(_provider.notifier).enter();
@@ -199,6 +215,9 @@ class _TagPlayerScreenState extends ConsumerState<TagPlayerScreen> {
 
   @override
   void dispose() {
+    // The player is closed, by any way (Close, Back, See your reels, the
+    // done screen): the free-week sheet may be due (D-237).
+    _moments.sessionEnded(_tagged);
     _aheadTimer?.cancel();
     _ahead?.close();
     _openOnce.dispose();

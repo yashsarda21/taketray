@@ -17,6 +17,7 @@ import 'package:taketray/features/reels/views/open_once.dart';
 import 'package:taketray/features/reels/views/reel_form_sheet.dart';
 import 'package:taketray/features/reels/views/reel_status_menu.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_mode_section.dart';
+import 'package:taketray/features/subscription/views/plan_banners.dart';
 import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/views/to_tag_screen.dart'
     show formatClipDuration;
@@ -30,7 +31,9 @@ import 'package:taketray_ui/taketray_ui.dart';
 /// 1. the large header "Reels" (`TtLargeSliverAppBar`), which shrinks into a
 ///    pinned bar as the page scrolls, with **+ New** at its end (read "New
 ///    reel"; it opens the New reel sheet), with or without reels;
-/// 2. the access banner and the compact Shooting mode card
+/// 2. the free-week banner or the read-only banner when one applies
+///    (`ReelsPlanBanner`, D-237), the access banner and the compact
+///    Shooting mode card
 ///    (`ShootingModeSection`, D-196); once Shooting mode has been on for 14
 ///    days, the "Still shooting?" dialog opens over the screen
 ///    (`StillShootingPromptHost`, D-107); once, when setup has just ended,
@@ -149,6 +152,8 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen>
                   ),
                 ],
               ),
+              // The free week ends soon, or read-only (D-237, hubs 42, 43).
+              const SliverToBoxAdapter(child: ReelsPlanBanner()),
               const SliverToBoxAdapter(child: ShootingModeSection()),
               if (home != null && hasReels)
                 SliverToBoxAdapter(

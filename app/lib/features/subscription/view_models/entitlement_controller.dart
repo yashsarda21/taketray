@@ -191,6 +191,22 @@ class EntitlementController extends _$EntitlementController {
     return state.value ?? now;
   }
 
+  /// The entitlement once the check that runs now has ended, or after
+  /// [limit], whichever comes first (Plans once on a resume, F17). With no
+  /// check running it answers at once.
+  Future<Entitlement> afterCheck({Duration limit = firstCheckLimit}) async {
+    final now = await future;
+    final running = _idle;
+    if (running != null) {
+      await running.future.timeout(
+        limit,
+        onTimeout: () =>
+            _log.info('The check did not end within ${limit.inSeconds} s'),
+      );
+    }
+    return state.value ?? now;
+  }
+
   bool get _practiceOn => ref.read(practiceRunnerProvider) != null;
 
   DateTime _now() => ref.read(clockProvider).now();

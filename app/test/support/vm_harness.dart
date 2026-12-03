@@ -8,6 +8,7 @@ import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/database/connection.dart';
 import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
+import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
@@ -23,6 +24,7 @@ import 'fake_copy_bridge.dart';
 import 'fake_editors_bridge.dart';
 import 'fake_files_bridge.dart';
 import 'fake_links_bridge.dart';
+import 'fixed_moments.dart';
 import 'fixed_onboarding.dart';
 
 export '../data/media/media_harness.dart';
@@ -58,12 +60,14 @@ class VmHarness {
     FakeBackgroundBridge? background,
     OnboardingController Function()? onboarding,
     AppDatabase? database,
+    FreeWeekMoments Function()? moments,
   }) : media = MediaHarness(
          now: now,
          bridge: bridge,
          background: background,
          database: database,
        ),
+       moments = moments ?? FixedMoments.new,
        onboarding = onboarding ?? FixedOnboarding.onboarded {
     container = ProviderContainer.test(overrides: overrides);
     editors.allowOnly(const {});
@@ -111,6 +115,11 @@ class VmHarness {
   /// Makes the onboarding controller of [appOverrides], once per container.
   final OnboardingController Function() onboarding;
 
+  /// Makes the free-week moments of [appOverrides]: both once-only moments
+  /// done unless the test is about them (D-237), which passes
+  /// `FreeWeekMoments.new`.
+  final FreeWeekMoments Function() moments;
+
   /// The overrides that put the harness's database, bridge and clock into any
   /// container or `ProviderScope`.
   late final List<Override> overrides = [
@@ -136,5 +145,8 @@ class VmHarness {
       (ref) async => ThumbnailCache(media.bridge, Directory('/nonexistent')),
     ),
     onboardingControllerProvider.overrideWith(onboarding),
+    // Both once-only moments count as done: the whole-app tests see no
+    // free-week sheet and no Plans (F10, D-237).
+    freeWeekMomentsProvider.overrideWith(moments),
   ];
 }

@@ -124,7 +124,7 @@ final class EntitlementControllerProvider
 }
 
 String _$entitlementControllerHash() =>
-    r'2121e00b7b9d88ad89694b1e3a68eff7a85944ba';
+    r'68cbe5fc7810a966ebec5b1e6bd4fab7e872c47f';
 
 /// What the person has, for the whole app (D-230, building D-170 decisions 1
 /// and 5): the one place that asks Google Play and the one entitlement every

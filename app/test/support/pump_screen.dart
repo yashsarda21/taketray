@@ -12,6 +12,7 @@ import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/features/shell/views/app_shell.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
+import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
 import 'package:taketray/l10n/gen/app_localizations.dart';
 import 'package:taketray/router/app_router.dart'
     show addVideosRoute, copyRoutes, subscriptionRoutes;
@@ -21,6 +22,7 @@ import 'package:taketray_ui/taketray_ui.dart';
 
 import 'fake_media_bridge.dart';
 import 'fixed_entitlement.dart';
+import 'fixed_moments.dart';
 
 /// A thumbnail cache on a bridge with no pictures and a folder that does not
 /// exist: every tile shows its placeholder, and nothing reaches the phone.
@@ -205,6 +207,11 @@ Future<ProviderContainer> pumpScreen(
         entitlementControllerProvider.overrideWith(
           () => FixedEntitlement(entitlement),
         ),
+      // Both moments done: a screen test sees no sheet and reads no database
+      // for them (F10, D-237), unless the test's own overrides (or a
+      // harness's `appOverrides`) bring moments.
+      if (!overrides.any((o) => o.origin == freeWeekMomentsProvider))
+        freeWeekMomentsProvider.overrideWith(FixedMoments.new),
       ...overrides,
     ],
   );

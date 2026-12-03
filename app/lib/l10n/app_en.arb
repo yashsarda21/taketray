@@ -6103,5 +6103,153 @@
   "subscriptionPlayFailed": "Couldn't open Google Play",
   "@subscriptionPlayFailed": {
     "description": "Settings > Subscription (D-236, hub 44). Snack when no app could open Google Play's page."
+  },
+  "freeWeekSheetTitle": "You're on your free week",
+  "@freeWeekSheetTitle": {
+    "description": "Free week (D-237, hub 42). Title of the once-only sheet after the first tagging session."
+  },
+  "freeWeekSheetBody": "Nice, your first clips are in their reels. TakeTray is free until {date}, with no card needed.",
+  "@freeWeekSheetBody": {
+    "description": "Free week (D-237, hub 42). Text under the sheet's title; date is the last day (EEE d MMM).",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Fri 16 Oct"
+      }
+    }
+  },
+  "freeWeekDayLine": "Day {day} of 7 · {left}",
+  "@freeWeekDayLine": {
+    "description": "Free week (D-237, hub 42). Line under the sheet's day bar; left is freeWeekLeftLower.",
+    "placeholders": {
+      "day": {
+        "type": "int",
+        "example": "4"
+      },
+      "left": {
+        "type": "String",
+        "example": "4 days left"
+      }
+    }
+  },
+  "freeWeekRemind": "We'll remind you the day before it ends.",
+  "@freeWeekRemind": {
+    "description": "Free week (D-237, hub 42). The sheet's reminder line."
+  },
+  "freeWeekFromOffer": "After that, keep tagging from {price} a month with the launch offer.",
+  "@freeWeekFromOffer": {
+    "description": "Free week (D-237, hub 42). The sheet's price line when Google Play has the launch offer; price is Monthly's offer price from Play.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "129"
+      }
+    }
+  },
+  "freeWeekFrom": "After that, keep tagging from {price} a month.",
+  "@freeWeekFrom": {
+    "description": "Free week (D-237, hub 42). The sheet's price line without the launch offer; price is Monthly's price from Play.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "149"
+      }
+    }
+  },
+  "freeWeekFromUnknown": "After that, keep tagging with a monthly or yearly plan.",
+  "@freeWeekFromUnknown": {
+    "description": "Free week (D-237, hub 42). The sheet's price line while Google Play has not given the prices."
+  },
+  "freeWeekNoCard": "No card now, and cancel anytime once you subscribe.",
+  "@freeWeekNoCard": {
+    "description": "Free week (D-237, hub 42). The sheet's no-card and cancel line."
+  },
+  "freeWeekStaysYours": "Your reels and clips stay yours either way.",
+  "@freeWeekStaysYours": {
+    "description": "Free week (D-237, hub 42). The sheet's last line."
+  },
+  "freeWeekGotIt": "Got it",
+  "@freeWeekGotIt": {
+    "description": "Free week (D-237, hub 42). The sheet's main button; it closes the sheet."
+  },
+  "freeWeekSeePlans": "See plans",
+  "@freeWeekSeePlans": {
+    "description": "Free week (D-237, hub 42). The sheet's text button; it opens Plans."
+  },
+  "freeWeekBannerTitle": "{when, select, today{Your free week ends today} other{Your free week ends tomorrow}}",
+  "@freeWeekBannerTitle": {
+    "description": "Free week (D-237, hub 42). Title of the Reels banner on the last two days; when is today or tomorrow (other).",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "today"
+      }
+    }
+  },
+  "freeWeekBannerBodyOffer": "Keep tagging from {price} a month with the launch offer. Your reels stay safe either way.",
+  "@freeWeekBannerBodyOffer": {
+    "description": "Free week (D-237, hub 42). Reels banner text when Google Play has the launch offer; price is Monthly's offer price.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "129"
+      }
+    }
+  },
+  "freeWeekBannerBody": "Keep tagging from {price} a month. Your reels stay safe either way.",
+  "@freeWeekBannerBody": {
+    "description": "Free week (D-237, hub 42). Reels banner text without the launch offer; price is Monthly's price.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "example": "149"
+      }
+    }
+  },
+  "freeWeekBannerBodyUnknown": "Choose a plan to keep tagging. Your reels stay safe either way.",
+  "@freeWeekBannerBodyUnknown": {
+    "description": "Free week (D-237, hub 42). Reels banner text while Google Play has not given the prices."
+  },
+  "readOnlyRegion": "Read-only",
+  "@readOnlyRegion": {
+    "description": "Read-only banners (D-237, hub 43). What a screen reader says for the read-only banner's region."
+  },
+  "readOnlyTitle": "Read-only",
+  "@readOnlyTitle": {
+    "description": "Read-only banners (D-237, hub 43). Title of the Reels read-only banner."
+  },
+  "readOnlyPendingTitle": "Payment pending",
+  "@readOnlyPendingTitle": {
+    "description": "Read-only banners (D-237, hub 43). Title of the Reels banner while Google Play confirms a payment."
+  },
+  "readOnlyEndedBody": "Your free week has ended. Subscribe to keep tagging.",
+  "@readOnlyEndedBody": {
+    "description": "Read-only banners (D-237, hub 43). Reels banner text after the free week."
+  },
+  "readOnlyLapsedBody": "Your plan has ended. Subscribe again to keep tagging.",
+  "@readOnlyLapsedBody": {
+    "description": "Read-only banners (D-237, hub 43). Reels banner text after a plan ended."
+  },
+  "readOnlyPendingBody": "Unlocks as soon as Google Play confirms it.",
+  "@readOnlyPendingBody": {
+    "description": "Read-only banners (D-237, hub 43). Reels banner text while a payment is pending."
+  },
+  "readOnlySeePlans": "See plans",
+  "@readOnlySeePlans": {
+    "description": "Read-only banners (D-237, hub 43). The read-only banners' button; it opens Plans."
+  },
+  "readOnlyWaitingTitle": "{count, plural, =1{1 clip waiting} other{{count} clips waiting}}",
+  "@readOnlyWaitingTitle": {
+    "description": "Read-only banners (D-237, hub 43). Title of To tag's read-only banner; count is how many clips wait.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "readOnlyWaitingBody": "Shooting mode keeps collecting. Subscribe to tag them.",
+  "@readOnlyWaitingBody": {
+    "description": "Read-only banners (D-237, hub 43). To tag's read-only banner text."
   }
 }

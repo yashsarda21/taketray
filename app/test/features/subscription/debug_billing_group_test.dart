@@ -19,6 +19,7 @@ import 'package:taketray/features/settings/views/settings_screen.dart';
 import 'package:taketray/features/subscription/debug/debug_billing_group.dart';
 import 'package:taketray/features/subscription/debug/debug_billing_switches.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
+import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/platform/files_bridge.dart';
 import 'package:taketray_ui/taketray_ui.dart';
@@ -166,13 +167,18 @@ void main() {
   Future<ProviderContainer> pumpGroup(
     WidgetTester tester, {
     bool withChannel = true,
+    bool realMoments = false,
   }) async {
     h = VmHarness(now: _t0);
     if (withChannel) debug = _DebugChannel();
     final container = await pumpScreen(
       tester,
       const Scaffold(body: SingleChildScrollView(child: DebugBillingGroup())),
-      overrides: h.overrides,
+      overrides: [
+        ...h.overrides,
+        if (realMoments)
+          freeWeekMomentsProvider.overrideWith(FreeWeekMoments.new),
+      ],
       realEntitlement: true,
       size: const Size(360, 1700),
     );
@@ -530,6 +536,25 @@ void main() {
       expect(await phone.purchaseEverSeen(), isTrue);
       expect(await phone.practiceGuideOffered(), isTrue);
     });
+  });
+
+  testApp('Show the free-week sheet and Plans-once again: the moments read '
+      'the cleared flags at once, with no restart (F20)', (tester) async {
+    final container = await pumpGroup(tester, realMoments: true);
+    final phone = container.read(phoneStateRepositoryProvider);
+    await phone.markFreeWeekSheetShown();
+    await phone.markPlansAtEndShown();
+    container.invalidate(freeWeekMomentsProvider);
+    final before = await container.read(freeWeekMomentsProvider.future);
+    expect(before.sheetShown, isTrue);
+    expect(before.plansAtEndShown, isTrue);
+
+    await _tapRow(tester, 'Show the free-week sheet and Plans-once again');
+    await _settle(tester);
+
+    final after = await container.read(freeWeekMomentsProvider.future);
+    expect(after.sheetShown, isFalse);
+    expect(after.plansAtEndShown, isFalse);
   });
 
   group('the group is debug-only text', () {

@@ -591,6 +591,31 @@ void main() {
     });
   });
 
+  test('afterCheck waits for the check that runs on a resume, and answers '
+      'at once when none runs (Plans once on a resume, D-237)', () async {
+    await weekStarted(const Duration(days: 9));
+    await built();
+    await _settle();
+    expect(current().state, PlanState.ended);
+    // No check runs: it answers at once.
+    expect((await notifier().afterCheck()).state, PlanState.ended);
+
+    // The phone has a plan on another path; a resume checks, Play is slow.
+    h.billing
+      ..owned = [_bought(PlanProduct.monthly)]
+      ..hold();
+    _resume();
+    await _settle();
+    Entitlement? answer;
+    unawaited(notifier().afterCheck().then((e) => answer = e));
+    await _settle();
+    expect(answer, isNull, reason: 'the check is still running');
+
+    h.billing.release();
+    await _settle();
+    expect(answer!.state, PlanState.active);
+  });
+
   test('logs hold states and counts only', () async {
     final records = _record();
     await weekStarted(const Duration(days: 9));

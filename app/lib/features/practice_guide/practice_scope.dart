@@ -18,6 +18,7 @@ import 'package:taketray/features/practice_guide/view_models/practice_run.dart';
 import 'package:taketray/features/shell/views/root_messenger.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
 import 'package:taketray/features/subscription/view_models/entitlement_controller.dart';
+import 'package:taketray/features/subscription/view_models/free_week_moments.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/platform/billing_bridge.dart';
 import 'package:taketray/platform/copy_bridge.dart';
@@ -100,6 +101,8 @@ List<Override> practiceOverrides({
   ),
   onboardingControllerProvider.overrideWith(PracticeOnboarding.new),
   entitlementControllerProvider.overrideWith(PracticeEntitlement.new),
+  // No session of a run brings the free-week sheet or Plans (R15-14).
+  freeWeekMomentsProvider.overrideWith(PracticeMoments.new),
   rootMessengerKeyProvider.overrideWithValue(messengerKey),
   appRouterProvider.overrideWith(buildPracticeRouter),
   practiceModeProvider.overrideWithValue(true),

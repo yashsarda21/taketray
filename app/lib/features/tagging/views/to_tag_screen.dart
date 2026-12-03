@@ -25,6 +25,7 @@ import 'package:taketray/features/reels/views/undo_snacks.dart';
 import 'package:taketray/features/shooting_mode/view_models/shooting_mode_controller.dart';
 import 'package:taketray/features/shooting_mode/views/open_camera.dart';
 import 'package:taketray/features/shooting_mode/views/shooting_time_text.dart';
+import 'package:taketray/features/subscription/views/plan_banners.dart';
 import 'package:taketray/features/subscription/views/require_plan.dart';
 import 'package:taketray/features/tagging/view_models/pending_clips.dart';
 import 'package:taketray/features/tagging/view_models/to_tag_controller.dart';
@@ -336,6 +337,8 @@ class _ToTagScreenState extends ConsumerState<ToTagScreen>
               ignoring: held != null,
               child: CustomScrollView(
                 slivers: [
+                  // Read-only with clips waiting (D-237, hub 43).
+                  const SliverToBoxAdapter(child: ToTagPlanBanner()),
                   const SliverToBoxAdapter(child: MediaAccessBanner()),
                   if (strip != null) SliverToBoxAdapter(child: strip),
                   if (failed)
