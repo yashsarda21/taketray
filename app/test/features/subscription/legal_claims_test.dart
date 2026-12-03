@@ -334,7 +334,7 @@ void main() {
         if (f is File && f.path.endsWith('.kt') && !f.path.endsWith('.g.kt'))
           f.path: f.readAsStringSync(),
     };
-    expect(kotlin.keys.any((k) => k.endsWith('PlayPort.kt')), isTrue);
+    expect(kotlin.keys.any((k) => k.endsWith('/PlayPort.kt')), isTrue);
     expect(kotlin.keys.any((k) => k.endsWith('BillingHostApiImpl.kt')), isTrue);
     for (final MapEntry(:key, :value) in kotlin.entries) {
       expect(
@@ -351,7 +351,7 @@ void main() {
       );
     }
     expect(
-      kotlin.entries.firstWhere((e) => e.key.endsWith('PlayPort.kt')).value,
+      kotlin.entries.firstWhere((e) => e.key.endsWith('/PlayPort.kt')).value,
       contains('never leave Kotlin and are never logged'),
     );
   });
