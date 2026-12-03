@@ -187,11 +187,21 @@ class PracticeHarness {
   /// Lets the real event loop and a few frames run: drift, file work and
   /// the snacks' entrances. Not `pumpAndSettle`: Shooting mode's card keeps
   /// animating while it is on.
-  Future<void> settle(WidgetTester tester) async {
+  ///
+  /// [shortenedBy] (less than 100 ms) is taken off the first 100 ms step, for
+  /// [untilEnded].
+  Future<void> settle(
+    WidgetTester tester, {
+    Duration shortenedBy = Duration.zero,
+  }) async {
     await tester.runAsync(_turns);
     await tester.pump();
     for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(
+        i == 0
+            ? const Duration(milliseconds: 100) - shortenedBy
+            : const Duration(milliseconds: 100),
+      );
     }
     await tester.runAsync(_turns);
     await tester.pump();
@@ -608,17 +618,28 @@ class PracticeHarness {
   }
 
   /// Settles until the run has ended: no run, and its folder deleted.
+  ///
+  /// The first round is a whole [settle]. If the run is not over by then,
+  /// the end is waiting for a thumbnail load that was running when the run
+  /// ended (it ends the loads before it deletes the folder), and a load needs
+  /// a millisecond or two of the test clock to go on. Those are given in
+  /// 1 ms steps, and the closing [settle] is shortened by what they took, so
+  /// the clock reads what it did when the end took no time: a golden taken
+  /// after the end (the Shooting card's pulse in it) is the same picture.
   Future<void> untilEnded(WidgetTester tester) async {
-    for (
-      var i = 0;
-      i < 20 && (run != null || practiceFolder.existsSync());
-      i++
-    ) {
-      await settle(tester);
+    bool over() => run == null && !practiceFolder.existsSync();
+    await settle(tester);
+    final extraFrom = tester.binding.clock.now();
+    for (var i = 0; i < 200 && !over(); i++) {
+      await tester.runAsync(_turns);
+      await tester.pump(const Duration(milliseconds: 1));
     }
     expect(run, isNull, reason: 'the run never ended');
     expect(practiceFolder.existsSync(), isFalse);
-    await settle(tester);
+    await settle(
+      tester,
+      shortenedBy: tester.binding.clock.now().difference(extraFrom),
+    );
   }
 }
 

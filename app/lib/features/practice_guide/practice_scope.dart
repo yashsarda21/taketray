@@ -62,7 +62,11 @@ PracticeSampleFiles practiceSampleFiles(Ref ref) =>
 /// `<cache>/practice/thumbs`, so no practice thumbnail is written into the
 /// person's own thumbnail folder (F19); [messengerKey] is the practice's
 /// silent messenger; [exit] ends the run.
-List<Override> practiceOverrides({
+///
+/// Returns the run's [ThumbnailCache] as well: the run closes it before it
+/// deletes [thumbnailDir]'s folder, so a load that is still going on cannot
+/// write into the folder after the delete (D-219 amended).
+({List<Override> overrides, ThumbnailCache thumbnails}) practiceOverrides({
   required ProviderContainer real,
   required AppDatabase db,
   required int reelId,
@@ -70,12 +74,40 @@ List<Override> practiceOverrides({
   required Directory thumbnailDir,
   required GlobalKey<ScaffoldMessengerState> messengerKey,
   required PracticeExit exit,
+}) {
+  final clock = real.read(clockProvider);
+  final media = PracticeMediaBridge(real.read(mediaBridgeProvider), files);
+  final thumbnails = ThumbnailCache(media, thumbnailDir, clock: clock);
+  return (
+    overrides: _overrides(
+      db: db,
+      reelId: reelId,
+      files: files,
+      real: real,
+      clock: clock,
+      media: media,
+      thumbnails: thumbnails,
+      messengerKey: messengerKey,
+      exit: exit,
+    ),
+    thumbnails: thumbnails,
+  );
+}
+
+List<Override> _overrides({
+  required ProviderContainer real,
+  required AppDatabase db,
+  required int reelId,
+  required PracticeSampleFiles files,
+  required Clock clock,
+  required PracticeMediaBridge media,
+  required ThumbnailCache thumbnails,
+  required GlobalKey<ScaffoldMessengerState> messengerKey,
+  required PracticeExit exit,
 }) => [
   appDatabaseProvider.overrideWithValue(db),
-  clockProvider.overrideWithValue(real.read(clockProvider)),
-  mediaBridgeProvider.overrideWithValue(
-    PracticeMediaBridge(real.read(mediaBridgeProvider), files),
-  ),
+  clockProvider.overrideWithValue(clock),
+  mediaBridgeProvider.overrideWithValue(media),
   editorsBridgeProvider.overrideWithValue(
     PracticeEditorsBridge(real.read(editorsBridgeProvider)),
   ),
@@ -84,13 +116,7 @@ List<Override> practiceOverrides({
   filesBridgeProvider.overrideWithValue(PracticeFilesBridge()),
   linksBridgeProvider.overrideWithValue(PracticeLinksBridge()),
   shareBridgeProvider.overrideWithValue(PracticeShareBridge()),
-  thumbnailCacheProvider.overrideWith(
-    (ref) async => ThumbnailCache(
-      ref.watch(mediaBridgeProvider),
-      thumbnailDir,
-      clock: ref.watch(clockProvider),
-    ),
-  ),
+  thumbnailCacheProvider.overrideWith((ref) async => thumbnails),
   shootingModeControllerProvider.overrideWith(
     PracticeShootingModeController.new,
   ),

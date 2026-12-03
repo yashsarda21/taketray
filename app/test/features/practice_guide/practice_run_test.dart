@@ -8,8 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:taketray/core/clock.dart';
 import 'package:taketray/data/database/connection.dart';
+import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/clip.dart';
+import 'package:taketray/domain/models/clip_fingerprint.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/enums.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
@@ -55,6 +58,23 @@ class _BrokenBundle extends CachingAssetBundle {
       return Future.error(FlutterError('Unable to load asset: "$key".'));
     }
     return rootBundle.load(key);
+  }
+}
+
+/// A bundle whose posters wait for [gate] once it is set: a thumbnail load
+/// that is still going on when the run ends.
+class _GatedPosters extends CachingAssetBundle {
+  Completer<void>? gate;
+  final Completer<void> asked = Completer<void>();
+
+  @override
+  Future<ByteData> load(String key) async {
+    final held = gate;
+    if (held != null && key.endsWith('.jpg')) {
+      if (!asked.isCompleted) asked.complete();
+      await held.future;
+    }
+    return await rootBundle.load(key);
   }
 }
 
@@ -225,6 +245,61 @@ void main() {
     );
   });
 
+  for (final how in [PracticeEnd.skip, PracticeEnd.finish]) {
+    testApp('a thumbnail load still going on when the run ends ($how): the '
+        'folder is gone after the end, and the late picture does not make it '
+        'again', (tester) async {
+      final bundle = _GatedPosters();
+      final p = await PracticeHarness.pump(tester, bundle: bundle);
+      await p.start(tester);
+      final run = p.run!;
+      final files = run.container.read(practiceSampleFilesProvider);
+      final cache = await tester.runAsync(
+        () => run.container.read(thumbnailCacheProvider.future),
+      );
+      final sample = practiceSamples.first;
+      final clip = Clip(
+        id: 1,
+        source: ClipSource.picker,
+        pickerUri: files.uriOf(sample).toString(),
+        fingerprint: ClipFingerprint(
+          sizeBytes: 1,
+          durationMs: sample.durationMs,
+          dateTakenUtc: DateTime.utc(2026),
+          displayName: '${sample.name}.mp4',
+        ),
+        width: practiceSampleWidth,
+        height: practiceSampleHeight,
+        mimeType: practiceSampleMimeType,
+        firstSeenAt: DateTime.utc(2026, 5, 2),
+        missing: false,
+      );
+      bundle.gate = Completer<void>();
+      final loading = cache!.load(clip, 100);
+      await p.waitFor(tester, bundle.asked.future);
+
+      // The run ends while the load waits for its picture.
+      var ended = false;
+      final ending = p.runner.end(how).whenComplete(() => ended = true);
+      await p.settle(tester);
+      // The picture arrives: the end has either not deleted yet (it waited)
+      // or the load must write nothing.
+      bundle.gate!.complete();
+      await p.waitFor(tester, ending);
+      await p.waitFor(tester, loading);
+      await p.settle(tester);
+      await p.settle(tester);
+
+      expect(ended, isTrue);
+      expect(p.run, isNull);
+      expect(
+        p.practiceFolder.existsSync(),
+        isFalse,
+        reason: 'a late write made the folder again',
+      );
+    });
+  }
+
   testApp('a snack shown in practice is gone at once: no SnackBar in the '
       'tree', (tester) async {
     final p = await PracticeHarness.pump(tester);
@@ -365,6 +440,9 @@ void main() {
     expect(find.text('Goa'), findsOneWidget);
     expect(find.text('My first reel'), findsNothing);
     expect(find.text(_closed), findsOneWidget);
+    // The snack shows before the clean-up (which first ends the run's
+    // thumbnail writes), so the folder is waited for.
+    await p.untilEnded(tester);
     expect(p.practiceFolder.existsSync(), isFalse);
   });
 

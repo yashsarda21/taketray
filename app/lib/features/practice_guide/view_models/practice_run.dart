@@ -11,6 +11,7 @@ import 'package:taketray/core/clock.dart';
 import 'package:taketray/core/guarded.dart';
 import 'package:taketray/core/locale.dart';
 import 'package:taketray/data/database/app_database.dart';
+import 'package:taketray/data/media/thumbnail_cache.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/practice_guide/practice_samples.dart';
@@ -72,6 +73,7 @@ typedef _Held = ({
   PracticeRun run,
   AppDatabase db,
   PracticeSampleFiles files,
+  ThumbnailCache thumbnails,
   String realAt,
 });
 
@@ -133,17 +135,16 @@ class PracticeRunner extends _$PracticeRunner {
       final messengerKey = GlobalKey<ScaffoldMessengerState>(
         debugLabel: 'practice messenger',
       );
-      final practice = container = ProviderContainer(
-        overrides: practiceOverrides(
-          real: ref.container,
-          db: db,
-          reelId: reel.id,
-          files: files,
-          thumbnailDir: Directory('${files.folder.path}/thumbs'),
-          messengerKey: messengerKey,
-          exit: end,
-        ),
+      final made = practiceOverrides(
+        real: ref.container,
+        db: db,
+        reelId: reel.id,
+        files: files,
+        thumbnailDir: Directory('${files.folder.path}/thumbs'),
+        messengerKey: messengerKey,
+        exit: end,
       );
+      final practice = container = ProviderContainer(overrides: made.overrides);
       final router = practice.read(appRouterProvider);
       targets = TtCoachTargets();
       final run = PracticeRun(
@@ -154,7 +155,13 @@ class PracticeRunner extends _$PracticeRunner {
         targets: targets,
         messengerKey: messengerKey,
       );
-      _held = (run: run, db: db, files: files, realAt: _realLocation());
+      _held = (
+        run: run,
+        db: db,
+        files: files,
+        thumbnails: made.thumbnails,
+        realAt: _realLocation(),
+      );
       state = run;
       _log.info('A practice run started from ${from.name}');
       // However the run was asked for (the start card or Settings), the guide
@@ -218,6 +225,14 @@ class PracticeRunner extends _$PracticeRunner {
       state = null;
       await _swapFrame();
       if (how == PracticeEnd.skip) _showClosed();
+      // The run's thumbnail loads write into `<cache>/practice/thumbs`: end
+      // them (a bounded wait) before the folder is deleted, or a late write
+      // would make the folder again after it.
+      await guarded(
+        _log,
+        'Closing the practice thumbnails',
+        held.thumbnails.close,
+      );
       held.run.container.dispose();
       held.run.targets.dispose();
       await held.db.close();
