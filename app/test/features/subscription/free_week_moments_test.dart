@@ -730,6 +730,94 @@ void main() {
     });
   });
 
+  group('after the entitlement is rebuilt (Patrol clears the known plan)', () {
+    // `clearKnownPlan` in Patrol invalidates the controller after the app has
+    // started: the host must follow the new one, not the first build's.
+    testApp('a pending payment that completes: the snack shows and Plans '
+        'closes', (tester) async {
+      final app = MomentsApp(tester);
+      app.h.billing.owned = [_bought(pending: true)];
+      await app.weekStartedAgo(const Duration(days: 8));
+      await app.pump();
+
+      app.container.invalidate(entitlementControllerProvider);
+      await app.frames();
+      expect(app.entitlement.state, PlanState.pending);
+      unawaited(app.router.push<void>(Routes.plansFrom(PlansFrom.settings)));
+      await app.frames();
+      expect(app.plans, findsOneWidget);
+
+      app.h.billing.owned = [_bought()];
+      app.h.billing.emit(
+        PlayPurchases(status: BillingStatus.ok, purchases: [_bought()]),
+      );
+      await app.frames();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Your subscription is active'), findsOneWidget);
+      expect(app.plans, findsNothing);
+      expect(find.byType(ReelsScreen), findsOneWidget);
+    });
+
+    testApp('and again after a second rebuild: one snack for one payment', (
+      tester,
+    ) async {
+      final app = MomentsApp(tester);
+      app.h.billing.owned = [_bought(pending: true)];
+      await app.weekStartedAgo(const Duration(days: 8));
+      await app.pump();
+      app.container.invalidate(entitlementControllerProvider);
+      await app.frames();
+      app.container.invalidate(entitlementControllerProvider);
+      await app.frames();
+
+      app.h.billing.owned = [_bought()];
+      app.h.billing.emit(
+        PlayPurchases(status: BillingStatus.ok, purchases: [_bought()]),
+      );
+      await app.frames();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Your subscription is active'), findsOneWidget);
+    });
+
+    testApp('Plans once on a resume still waits for its own check: a payer '
+        'is never shown Plans', (tester) async {
+      final app = MomentsApp(tester);
+      await app.pump();
+      app.container.invalidate(entitlementControllerProvider);
+      await app.frames();
+      expect(app.plans, findsNothing);
+
+      // The week ends while the app is open, and the person pays in the Play
+      // Store meanwhile: only a check shows it.
+      app.h.billing.owned = [_bought()];
+      await app.pass(const Duration(days: 7, hours: 1));
+      expect(app.entitlement.state, PlanState.ended);
+      app.resume();
+      await app.frames();
+
+      expect(app.entitlement.state, PlanState.active);
+      expect(app.plans, findsNothing, reason: 'a payer is never shown Plans');
+      expect(await app.real(app.phone.plansAtEndShown), isFalse);
+    });
+
+    testApp('Plans once on a resume after a rebuild: the week ended, Play '
+        'says no plan, Plans opens once', (tester) async {
+      final app = MomentsApp(tester);
+      await app.pump();
+      app.container.invalidate(entitlementControllerProvider);
+      await app.frames();
+
+      await app.pass(const Duration(days: 7, hours: 1));
+      app.resume();
+      await app.frames();
+
+      expect(app.plansFrom, PlansFrom.ended);
+      expect(await app.real(app.phone.plansAtEndShown), isTrue);
+    });
+  });
+
   group('FreeWeekMoments', () {
     ProviderContainer container(VmHarness h, Entitlement entitlement) {
       return ProviderContainer.test(

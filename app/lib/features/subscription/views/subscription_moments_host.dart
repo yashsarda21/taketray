@@ -83,9 +83,11 @@ class _SubscriptionMomentsHostState
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_plansOnce(resumed: true)),
     );
+    // The events' own provider, not the controller: a rebuild of the
+    // controller must not end this listening (D-241).
     _pending = ref
-        .read(entitlementControllerProvider.notifier)
-        .pendingCompleted
+        .read(pendingCompletedEventsProvider)
+        .stream
         .listen((_) => _paymentCompleted());
     ref
       ..listenManual(freeWeekMomentsProvider, (_, _) => _checkSoon())

@@ -8,6 +8,71 @@ part of 'entitlement_controller.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
+/// The events of a pending payment that completed (R15-11), kept apart from
+/// the controller so a rebuild of the controller (a debug invalidate, a retry
+/// policy, a later `ref.watch` in its `build`) never closes the stream the
+/// moments host listens to for good (D-241). The controller adds to it; the
+/// provider owns and closes it.
+
+@ProviderFor(pendingCompletedEvents)
+final pendingCompletedEventsProvider = PendingCompletedEventsProvider._();
+
+/// The events of a pending payment that completed (R15-11), kept apart from
+/// the controller so a rebuild of the controller (a debug invalidate, a retry
+/// policy, a later `ref.watch` in its `build`) never closes the stream the
+/// moments host listens to for good (D-241). The controller adds to it; the
+/// provider owns and closes it.
+
+final class PendingCompletedEventsProvider
+    extends
+        $FunctionalProvider<
+          StreamController<void>,
+          StreamController<void>,
+          StreamController<void>
+        >
+    with $Provider<StreamController<void>> {
+  /// The events of a pending payment that completed (R15-11), kept apart from
+  /// the controller so a rebuild of the controller (a debug invalidate, a retry
+  /// policy, a later `ref.watch` in its `build`) never closes the stream the
+  /// moments host listens to for good (D-241). The controller adds to it; the
+  /// provider owns and closes it.
+  PendingCompletedEventsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'pendingCompletedEventsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$pendingCompletedEventsHash();
+
+  @$internal
+  @override
+  $ProviderElement<StreamController<void>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  StreamController<void> create(Ref ref) {
+    return pendingCompletedEvents(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(StreamController<void> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<StreamController<void>>(value),
+    );
+  }
+}
+
+String _$pendingCompletedEventsHash() =>
+    r'd92c3b21df73c150553c79efbe797ec9e18e3f4a';
+
 /// What the person has, for the whole app (D-230, building D-170 decisions 1
 /// and 5): the one place that asks Google Play and the one entitlement every
 /// lock reads.
@@ -124,7 +189,7 @@ final class EntitlementControllerProvider
 }
 
 String _$entitlementControllerHash() =>
-    r'68cbe5fc7810a966ebec5b1e6bd4fab7e872c47f';
+    r'efc6b3b5702cb0bbaf5cf57c6796c876d66babb9';
 
 /// What the person has, for the whole app (D-230, building D-170 decisions 1
 /// and 5): the one place that asks Google Play and the one entitlement every

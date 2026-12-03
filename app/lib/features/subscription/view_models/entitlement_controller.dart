@@ -25,6 +25,18 @@ final Logger _log = Logger('entitlement');
 // style-check: allow a time limit on Play's first answer, not motion
 const Duration firstCheckLimit = Duration(seconds: 3);
 
+/// The events of a pending payment that completed (R15-11), kept apart from
+/// the controller so a rebuild of the controller (a debug invalidate, a retry
+/// policy, a later `ref.watch` in its `build`) never closes the stream the
+/// moments host listens to for good (D-241). The controller adds to it; the
+/// provider owns and closes it.
+@Riverpod(keepAlive: true)
+StreamController<void> pendingCompletedEvents(Ref ref) {
+  final events = StreamController<void>.broadcast();
+  ref.onDispose(() => unawaited(events.close()));
+  return events;
+}
+
 /// What the person has, for the whole app (D-230, building D-170 decisions 1
 /// and 5): the one place that asks Google Play and the one entitlement every
 /// lock reads.
@@ -70,7 +82,6 @@ class EntitlementController extends _$EntitlementController {
   Timer? _weekEnd;
   AppLifecycleListener? _lifecycle;
   StreamSubscription<PlayPurchases>? _changes;
-  StreamController<void>? _completed;
 
   /// The check loop: running, and asked for one more pass.
   Completer<void>? _idle;
@@ -88,7 +99,6 @@ class EntitlementController extends _$EntitlementController {
 
   @override
   Future<Entitlement> build() async {
-    final completed = _completed = StreamController<void>.broadcast();
     final first = _firstCheck = Completer<void>();
     _play = null;
     _deferred = false;
@@ -100,7 +110,6 @@ class EntitlementController extends _$EntitlementController {
         _lifecycle = null;
         unawaited(_changes?.cancel());
         _changes = null;
-        unawaited(completed.close());
         if (!first.isCompleted) first.complete();
       })
       ..listen<PracticeRun?>(practiceRunnerProvider, (was, run) {
@@ -168,9 +177,10 @@ class EntitlementController extends _$EntitlementController {
     unawaited(_request());
   }
 
-  /// Fires once each time a pending purchase becomes purchased (R15-11).
+  /// Fires once each time a pending purchase becomes purchased (R15-11). The
+  /// stream outlives a rebuild of this controller.
   Stream<void> get pendingCompleted =>
-      _completed?.stream ?? const Stream<void>.empty();
+      ref.read(pendingCompletedEventsProvider).stream;
 
   /// The entitlement once Play has answered this session's first check (or
   /// that check ended without an answer), or after [limit], whichever comes
@@ -193,17 +203,15 @@ class EntitlementController extends _$EntitlementController {
 
   /// The entitlement once the check that runs now has ended, or after
   /// [limit], whichever comes first (Plans once on a resume, F17). With no
-  /// check running it answers at once.
+  /// check running it asks Play itself, so it never depends on which
+  /// listener of the resume came first.
   Future<Entitlement> afterCheck({Duration limit = firstCheckLimit}) async {
     final now = await future;
-    final running = _idle;
-    if (running != null) {
-      await running.future.timeout(
-        limit,
-        onTimeout: () =>
-            _log.info('The check did not end within ${limit.inSeconds} s'),
-      );
-    }
+    await (_idle?.future ?? _request()).timeout(
+      limit,
+      onTimeout: () =>
+          _log.info('The check did not end within ${limit.inSeconds} s'),
+    );
     return state.value ?? now;
   }
 
@@ -317,8 +325,8 @@ class EntitlementController extends _$EntitlementController {
         (entitlement.state == PlanState.active ||
             entitlement.state == PlanState.cancelled)) {
       _log.info('A pending payment completed');
-      final completed = _completed;
-      if (completed != null && !completed.isClosed) completed.add(null);
+      final completed = ref.read(pendingCompletedEventsProvider);
+      if (!completed.isClosed) completed.add(null);
     }
     await _record(entitlement);
   }

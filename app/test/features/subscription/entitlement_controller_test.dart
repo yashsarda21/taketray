@@ -570,6 +570,31 @@ void main() {
     expect(completed, 1);
   });
 
+  test('pendingCompleted outlives a rebuild of the controller: a listener '
+      'of the first build hears the payment that completes after it '
+      '(R15-11)', () async {
+    await weekStarted(const Duration(days: 3));
+    h.billing.owned = [_bought(PlanProduct.yearly, pending: true)];
+    await built();
+    var completed = 0;
+    final sub = notifier().pendingCompleted.listen((_) => completed++);
+    addTearDown(sub.cancel);
+    await _settle();
+    expect(current().state, PlanState.pending);
+
+    c().invalidate(entitlementControllerProvider);
+    await built();
+    await _settle();
+    expect(current().state, PlanState.pending);
+
+    h.billing.owned = [_bought(PlanProduct.yearly)];
+    _resume();
+    await _settle();
+
+    expect(current().state, PlanState.active);
+    expect(completed, 1);
+  });
+
   test('apply(answer) after a buy emits active without waiting for a '
       'query', () async {
     await weekStarted(const Duration(days: 9));
@@ -706,14 +731,16 @@ void main() {
     });
   });
 
-  test('afterCheck waits for the check that runs on a resume, and answers '
-      'at once when none runs (Plans once on a resume, D-237)', () async {
+  test('afterCheck asks Play itself and waits for that check, whatever else '
+      'listens to a resume (Plans once on a resume, D-237)', () async {
     await weekStarted(const Duration(days: 9));
     await built();
     await _settle();
     expect(current().state, PlanState.ended);
-    // No check runs: it answers at once.
+    // It asks Play itself, so it never depends on another listener's check.
+    final asked = h.billing.purchasesAsked;
     expect((await notifier().afterCheck()).state, PlanState.ended);
+    expect(h.billing.purchasesAsked, asked + 1);
 
     // The phone has a plan on another path; a resume checks, Play is slow.
     h.billing
