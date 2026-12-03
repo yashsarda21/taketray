@@ -41,7 +41,7 @@ The app is built in phases. Each phase is planned, built in small tested steps, 
 | 8 | Sending clips to editors (CapCut, Edits, VN) | ✅ Done |
 | 10 | Onboarding and Settings: 10A first launch, 10B Settings (moved ahead of Phase 9, D-134) | ✅ Done |
 | 9 | Reference reels: 9A references in the app, 9B Sharing in | 9A merged (#9; S24 tests 4/4, hand checks passed; release install with 9B); 9B done on the S24 (hand checks passed; release share proven after the entry-point fix) |
-| 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | 12 done on the S24 (Patrol 13/13 files; hand checks 24/24); 12B built, phone check pending |
+| 12 | UI refresh: glass everywhere and the full-screen tag player (ahead of Phase 11, as 10 came before 9); 12B: edit flow and calm Home | Done (Patrol 13/13 files, hand checks 24/24; 12B: Patrol 12/12 files, hand checks 13/13). **Next: Phase 13** |
 | 13 | Photos in reels: add photos in a reel, and send them to editors with the videos | Done (Patrol 13/13 files, hand checks 18/18). **Next: Phase 11** |
 | 11 | Release prep for the Play Store | Planned |
 
@@ -269,7 +269,7 @@ Phase 12 was put ahead of Phase 11 (as Phase 10 came before 9). The owner compar
 - **Task 8, the tabs and the header** (D-195): quiet tabs with counts, a **+ New** pill, and a large "Reels" title that shrinks into the bar as you scroll.
 - **Task 9, Home** (D-196): the calm grid in one scroll, the off card says how many clips wait, the chips (**References · N**, **Earlier videos**) replace the old rows, a tab with no reels says so with **Show all reels**, and the floating **New reel** button, the filter chips and the strip under the card are gone.
 - **Task 10, phone tests written** (D-197): the Patrol flows for reels, editors and references use the new controls, with a new flow for choosing two clips and the **Last used** pill. Written without a phone.
-- **Phone tests**: pending (Task 12): the Patrol flows run on the S24, then the hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 12B check).
+- **Phone tests**: done on the Samsung S24 on 2026-11-30. All 12 Patrol files are green after two rounds: 52 flows passed, plus 1 skipped by design in `media_access_test.dart` (the sharing flows stay skipped, D-169). Round 1 passed 10 of the 12 files and found two test faults, not app faults, fixed in d59cd91: a clip tile that was off the screen in `editors_test.dart` (8 of 9) and a "Reels" title that the large header draws twice in `app_shell_test.dart` (0 of 1); round 2 passed both. `tool/check_release_permissions` printed `RELEASE PERMISSIONS OK`. All 13 hand checks in [docs/dev-setup.md](docs/dev-setup.md) (Phase 12B check) passed.
 - **Learning guide**: [docs/learn/phase-12b-edit-flow-calm-home.md](docs/learn/phase-12b-edit-flow-calm-home.md) explains the 12B tasks in plain English, with the real code.
 
 ### Phase 13: Photos in reels (built, phone check pending)

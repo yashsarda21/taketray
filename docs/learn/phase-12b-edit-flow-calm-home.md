@@ -445,7 +445,7 @@ The on-device flows for reels, editors and references were rewritten for the new
 
 ### Why TakeTray needs it
 
-The flows drove the old controls, so on the S24 they would have failed for that reason. The phone run is Task 12; this task makes sure it fails only for real faults.
+The flows drove the old controls, so on the S24 they would have failed for that reason. The phone run is Task 12 (it found two faults in the tests and none in the app); this task makes sure it fails only for real faults.
 
 ### Key ideas
 
@@ -606,5 +606,5 @@ The general idea: use a fixed-ratio grid only when the items are the same shape;
 - **One picking screen, for one job.** It only adds clips to a reel that is being edited; the normal mode and six strings are gone.
 - **A calm Home.** A compact Shooting mode card that grows without losing the switch's focus, glass chips that stay sharp-edged and blurred, quiet tabs read as toggles, a **+ New** pill, a header that gets out of the way and reel cards that are only a cover and words.
 - **Rows that fit their cards,** one column at large text, and a fade, not a slide, when you change tabs.
-- **Flows written for a phone nobody had yet.** The Patrol flows use finders that cannot match the wrong control and a tap that waits until the target stops moving; their first real run is Task 12.
-- **What is left for a person to judge** is a numbered list, "Phase 12B check" in `docs/dev-setup.md`, to be answered by number on the S24, and the container transform is parked in `docs/later.md` for the owner.
+- **Flows written for a phone nobody had yet.** The Patrol flows use finders that cannot match the wrong control and a tap that waits until the target stops moving; their first real run was Task 12 on the S24 (2026-11-30): 10 of 12 files passed, the other two were test faults (a tile off the screen, and a title drawn twice by the large header), fixed with `tapClipTile` and `expandedLargeTitle`, and all 12 files then passed.
+- **What is left for a person to judge** is a numbered list, "Phase 12B check" in `docs/dev-setup.md`, answered by number on the S24 on 2026-11-30 (all 13 passed), and the container transform is parked in `docs/later.md` for the owner.
