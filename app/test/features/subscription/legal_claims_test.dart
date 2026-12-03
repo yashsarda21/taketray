@@ -287,11 +287,16 @@ void main() {
     );
   });
 
-  test('"whether you have a plan, which one, and whether it renews": the '
-      'purchase message says those and when it began, nothing else', () {
+  test('the Payments sentence says everything that crosses to Dart, and '
+      'what Kotlin reads stays in Kotlin (I2, D-233)', () {
+    final text = _l10n.privacyPaymentsBody;
+    final fields = billingMessageFields();
+
+    // What reaches Dart about a purchase: which plan, whether a payment is
+    // waiting, whether it renews and when it began; nothing else.
     expect(
       [
-        for (final f in billingMessageFields())
+        for (final f in fields)
           if (f.startsWith('PurchaseMsg.')) f,
       ],
       [
@@ -300,6 +305,54 @@ void main() {
         'PurchaseMsg.autoRenewing',
         'PurchaseMsg.purchaseTimeMs',
       ],
+    );
+    // And of the plans themselves: the offers and their prices.
+    expect(fields, contains('PricePhaseMsg.priceMicros'));
+    for (final (field, words) in [
+      ('PurchaseMsg.productId', 'which plan'),
+      ('PurchaseMsg.pending', 'a payment waiting'),
+      ('PurchaseMsg.autoRenewing', 'whether it renews'),
+      ('PurchaseMsg.purchaseTimeMs', 'when it began'),
+      ('PricePhaseMsg.priceMicros', 'what the plans cost'),
+    ]) {
+      expect(fields, contains(field));
+      expect(text, contains(words), reason: '$field is told to Dart');
+    }
+    // The list is not "only": nothing is claimed to be all there is.
+    final tells = text.split('. ').firstWhere((s) => s.contains('tells'));
+    expect(tells, isNot(contains('only')));
+
+    // Kotlin reads Play's purchase record (token, JSON, signature) to check
+    // and confirm the purchase and keeps none of it: it is a field of the
+    // port's own class, nowhere written, and no storage API is in the
+    // billing package.
+    expect(text, contains('check the purchase and confirm it'));
+    expect(text, contains('never keeps or shares it'));
+    const billing = 'android/app/src/main/kotlin/app/taketray/billing';
+    final kotlin = {
+      for (final f in Directory(billing).listSync())
+        if (f is File && f.path.endsWith('.kt') && !f.path.endsWith('.g.kt'))
+          f.path: f.readAsStringSync(),
+    };
+    expect(kotlin.keys.any((k) => k.endsWith('PlayPort.kt')), isTrue);
+    expect(kotlin.keys.any((k) => k.endsWith('BillingHostApiImpl.kt')), isTrue);
+    for (final MapEntry(:key, :value) in kotlin.entries) {
+      expect(
+        value,
+        isNot(
+          matches(
+            RegExp(
+              'SharedPreferences|openFileOutput|FileOutputStream|FileWriter'
+              '|SQLite|androidx.room|DataStore|writeText|writeBytes',
+            ),
+          ),
+        ),
+        reason: '$key stores something',
+      );
+    }
+    expect(
+      kotlin.entries.firstWhere((e) => e.key.endsWith('PlayPort.kt')).value,
+      contains('never leave Kotlin and are never logged'),
     );
   });
 

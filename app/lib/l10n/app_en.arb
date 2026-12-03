@@ -5372,9 +5372,9 @@
   "@privacyPaymentsTitle": {
     "description": "Privacy page (D-233). Heading of the payments section."
   },
-  "privacyPaymentsBody": "Payments are handled by Google Play under Google's privacy policy; TakeTray never sees your payment details. Google Play tells TakeTray on this phone only whether you have a plan, which one, and whether it renews.",
+  "privacyPaymentsBody": "Payments are handled by Google Play under Google's privacy policy; TakeTray never sees your payment details. Google Play tells TakeTray on this phone whether you have a plan or a payment waiting, which plan, when it began, whether it renews and what the plans cost. TakeTray reads Google Play's purchase record on this phone only to check the purchase and confirm it with Google Play, and never keeps or shares it.",
   "@privacyPaymentsBody": {
-    "description": "Privacy page (D-233). The sentence about payments, word for word from the design (pinned to the billing bridge's messages by legal_claims_test)."
+    "description": "Privacy page (D-233, D-241). The sentences about payments; Phase 11 copies them word for word. Each thing Google Play tells TakeTray is pinned to a field of the billing bridge's messages, and the purchase record that stays in Kotlin to the billing package, by legal_claims_test."
   },
   "privacyPermissionsTitle": "What TakeTray asks for",
   "@privacyPermissionsTitle": {

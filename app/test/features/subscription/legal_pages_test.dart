@@ -80,8 +80,11 @@ const privacySections = <(String, String)>[
     'Payments',
     "Payments are handled by Google Play under Google's privacy policy; "
         'TakeTray never sees your payment details. Google Play tells TakeTray '
-        'on this phone only whether you have a plan, which one, and whether it '
-        'renews.',
+        'on this phone whether you have a plan or a payment waiting, which '
+        'plan, when it began, whether it renews and what the plans cost. '
+        "TakeTray reads Google Play's purchase record on this phone only to "
+        'check the purchase and confirm it with Google Play, and never keeps '
+        'or shares it.',
   ),
   (
     'What TakeTray asks for',
