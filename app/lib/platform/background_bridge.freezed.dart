@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$BackgroundState {
 
- bool get shootingOn; DateTime? get since; Map<String, VolumeBaseline> get baselines; List<String> get watchedFolders; List<DateTime> get waitingShots; bool get eveningEnabled; int get eveningMinutes; bool get stillReminderEnabled; bool get stillAnswered; List<CopiesReminder> get copiesReminders;
+ bool get shootingOn; DateTime? get since; Map<String, VolumeBaseline> get baselines; List<String> get watchedFolders; List<DateTime> get waitingShots; bool get eveningEnabled; int get eveningMinutes; bool get stillReminderEnabled; bool get stillAnswered; List<CopiesReminder> get copiesReminders; DateTime? get freeWeekEndsAt;
 /// Create a copy of BackgroundState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $BackgroundStateCopyWith<BackgroundState> get copyWith => _$BackgroundStateCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as BackgroundState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackgroundState&&(identical(other.shootingOn, _this.shootingOn) || other.shootingOn == _this.shootingOn)&&(identical(other.since, _this.since) || other.since == _this.since)&&const DeepCollectionEquality().equals(other.baselines, _this.baselines)&&const DeepCollectionEquality().equals(other.watchedFolders, _this.watchedFolders)&&const DeepCollectionEquality().equals(other.waitingShots, _this.waitingShots)&&(identical(other.eveningEnabled, _this.eveningEnabled) || other.eveningEnabled == _this.eveningEnabled)&&(identical(other.eveningMinutes, _this.eveningMinutes) || other.eveningMinutes == _this.eveningMinutes)&&(identical(other.stillReminderEnabled, _this.stillReminderEnabled) || other.stillReminderEnabled == _this.stillReminderEnabled)&&(identical(other.stillAnswered, _this.stillAnswered) || other.stillAnswered == _this.stillAnswered)&&const DeepCollectionEquality().equals(other.copiesReminders, _this.copiesReminders));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackgroundState&&(identical(other.shootingOn, _this.shootingOn) || other.shootingOn == _this.shootingOn)&&(identical(other.since, _this.since) || other.since == _this.since)&&const DeepCollectionEquality().equals(other.baselines, _this.baselines)&&const DeepCollectionEquality().equals(other.watchedFolders, _this.watchedFolders)&&const DeepCollectionEquality().equals(other.waitingShots, _this.waitingShots)&&(identical(other.eveningEnabled, _this.eveningEnabled) || other.eveningEnabled == _this.eveningEnabled)&&(identical(other.eveningMinutes, _this.eveningMinutes) || other.eveningMinutes == _this.eveningMinutes)&&(identical(other.stillReminderEnabled, _this.stillReminderEnabled) || other.stillReminderEnabled == _this.stillReminderEnabled)&&(identical(other.stillAnswered, _this.stillAnswered) || other.stillAnswered == _this.stillAnswered)&&const DeepCollectionEquality().equals(other.copiesReminders, _this.copiesReminders)&&(identical(other.freeWeekEndsAt, _this.freeWeekEndsAt) || other.freeWeekEndsAt == _this.freeWeekEndsAt));
 }
 
 
 @override
 int get hashCode {
   final _this = this as BackgroundState;
-  return Object.hash(runtimeType,_this.shootingOn,_this.since,const DeepCollectionEquality().hash(_this.baselines),const DeepCollectionEquality().hash(_this.watchedFolders),const DeepCollectionEquality().hash(_this.waitingShots),_this.eveningEnabled,_this.eveningMinutes,_this.stillReminderEnabled,_this.stillAnswered,const DeepCollectionEquality().hash(_this.copiesReminders));
+  return Object.hash(runtimeType,_this.shootingOn,_this.since,const DeepCollectionEquality().hash(_this.baselines),const DeepCollectionEquality().hash(_this.watchedFolders),const DeepCollectionEquality().hash(_this.waitingShots),_this.eveningEnabled,_this.eveningMinutes,_this.stillReminderEnabled,_this.stillAnswered,const DeepCollectionEquality().hash(_this.copiesReminders),_this.freeWeekEndsAt);
 }
 
 @override
 String toString() {
   final _this = this as BackgroundState;
-  return 'BackgroundState(shootingOn: ${_this.shootingOn}, since: ${_this.since}, baselines: ${_this.baselines}, watchedFolders: ${_this.watchedFolders}, waitingShots: ${_this.waitingShots}, eveningEnabled: ${_this.eveningEnabled}, eveningMinutes: ${_this.eveningMinutes}, stillReminderEnabled: ${_this.stillReminderEnabled}, stillAnswered: ${_this.stillAnswered}, copiesReminders: ${_this.copiesReminders})';
+  return 'BackgroundState(shootingOn: ${_this.shootingOn}, since: ${_this.since}, baselines: ${_this.baselines}, watchedFolders: ${_this.watchedFolders}, waitingShots: ${_this.waitingShots}, eveningEnabled: ${_this.eveningEnabled}, eveningMinutes: ${_this.eveningMinutes}, stillReminderEnabled: ${_this.stillReminderEnabled}, stillAnswered: ${_this.stillAnswered}, copiesReminders: ${_this.copiesReminders}, freeWeekEndsAt: ${_this.freeWeekEndsAt})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $BackgroundStateCopyWith<$Res>  {
   factory $BackgroundStateCopyWith(BackgroundState value, $Res Function(BackgroundState) _then) = _$BackgroundStateCopyWithImpl;
 @useResult
 $Res call({
- bool shootingOn, DateTime? since, Map<String, VolumeBaseline> baselines, List<String> watchedFolders, List<DateTime> waitingShots, bool eveningEnabled, int eveningMinutes, bool stillReminderEnabled, bool stillAnswered, List<CopiesReminder> copiesReminders
+ bool shootingOn, DateTime? since, Map<String, VolumeBaseline> baselines, List<String> watchedFolders, List<DateTime> waitingShots, bool eveningEnabled, int eveningMinutes, bool stillReminderEnabled, bool stillAnswered, List<CopiesReminder> copiesReminders, DateTime? freeWeekEndsAt
 });
 
 
@@ -68,7 +68,7 @@ class _$BackgroundStateCopyWithImpl<$Res>
 
 /// Create a copy of BackgroundState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? shootingOn = null,Object? since = freezed,Object? baselines = null,Object? watchedFolders = null,Object? waitingShots = null,Object? eveningEnabled = null,Object? eveningMinutes = null,Object? stillReminderEnabled = null,Object? stillAnswered = null,Object? copiesReminders = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? shootingOn = null,Object? since = freezed,Object? baselines = null,Object? watchedFolders = null,Object? waitingShots = null,Object? eveningEnabled = null,Object? eveningMinutes = null,Object? stillReminderEnabled = null,Object? stillAnswered = null,Object? copiesReminders = null,Object? freeWeekEndsAt = freezed,}) {
   return _then(BackgroundState(
 shootingOn: null == shootingOn ? _self.shootingOn : shootingOn // ignore: cast_nullable_to_non_nullable
 as bool,since: freezed == since ? _self.since : since // ignore: cast_nullable_to_non_nullable
@@ -80,7 +80,8 @@ as bool,eveningMinutes: null == eveningMinutes ? _self.eveningMinutes : eveningM
 as int,stillReminderEnabled: null == stillReminderEnabled ? _self.stillReminderEnabled : stillReminderEnabled // ignore: cast_nullable_to_non_nullable
 as bool,stillAnswered: null == stillAnswered ? _self.stillAnswered : stillAnswered // ignore: cast_nullable_to_non_nullable
 as bool,copiesReminders: null == copiesReminders ? _self.copiesReminders : copiesReminders // ignore: cast_nullable_to_non_nullable
-as List<CopiesReminder>,
+as List<CopiesReminder>,freeWeekEndsAt: freezed == freeWeekEndsAt ? _self.freeWeekEndsAt : freeWeekEndsAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
   ));
 }
 
@@ -165,10 +166,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool shootingOn,  DateTime? since,  Map<String, VolumeBaseline> baselines,  List<String> watchedFolders,  List<DateTime> waitingShots,  bool eveningEnabled,  int eveningMinutes,  bool stillReminderEnabled,  bool stillAnswered,  List<CopiesReminder> copiesReminders)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool shootingOn,  DateTime? since,  Map<String, VolumeBaseline> baselines,  List<String> watchedFolders,  List<DateTime> waitingShots,  bool eveningEnabled,  int eveningMinutes,  bool stillReminderEnabled,  bool stillAnswered,  List<CopiesReminder> copiesReminders,  DateTime? freeWeekEndsAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _BackgroundState() when $default != null:
-return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolders,_that.waitingShots,_that.eveningEnabled,_that.eveningMinutes,_that.stillReminderEnabled,_that.stillAnswered,_that.copiesReminders);case _:
+return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolders,_that.waitingShots,_that.eveningEnabled,_that.eveningMinutes,_that.stillReminderEnabled,_that.stillAnswered,_that.copiesReminders,_that.freeWeekEndsAt);case _:
   return orElse();
 
 }
@@ -186,10 +187,10 @@ return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolder
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool shootingOn,  DateTime? since,  Map<String, VolumeBaseline> baselines,  List<String> watchedFolders,  List<DateTime> waitingShots,  bool eveningEnabled,  int eveningMinutes,  bool stillReminderEnabled,  bool stillAnswered,  List<CopiesReminder> copiesReminders)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool shootingOn,  DateTime? since,  Map<String, VolumeBaseline> baselines,  List<String> watchedFolders,  List<DateTime> waitingShots,  bool eveningEnabled,  int eveningMinutes,  bool stillReminderEnabled,  bool stillAnswered,  List<CopiesReminder> copiesReminders,  DateTime? freeWeekEndsAt)  $default,) {final _that = this;
 switch (_that) {
 case _BackgroundState():
-return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolders,_that.waitingShots,_that.eveningEnabled,_that.eveningMinutes,_that.stillReminderEnabled,_that.stillAnswered,_that.copiesReminders);case _:
+return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolders,_that.waitingShots,_that.eveningEnabled,_that.eveningMinutes,_that.stillReminderEnabled,_that.stillAnswered,_that.copiesReminders,_that.freeWeekEndsAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -206,10 +207,10 @@ return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolder
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool shootingOn,  DateTime? since,  Map<String, VolumeBaseline> baselines,  List<String> watchedFolders,  List<DateTime> waitingShots,  bool eveningEnabled,  int eveningMinutes,  bool stillReminderEnabled,  bool stillAnswered,  List<CopiesReminder> copiesReminders)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool shootingOn,  DateTime? since,  Map<String, VolumeBaseline> baselines,  List<String> watchedFolders,  List<DateTime> waitingShots,  bool eveningEnabled,  int eveningMinutes,  bool stillReminderEnabled,  bool stillAnswered,  List<CopiesReminder> copiesReminders,  DateTime? freeWeekEndsAt)?  $default,) {final _that = this;
 switch (_that) {
 case _BackgroundState() when $default != null:
-return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolders,_that.waitingShots,_that.eveningEnabled,_that.eveningMinutes,_that.stillReminderEnabled,_that.stillAnswered,_that.copiesReminders);case _:
+return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolders,_that.waitingShots,_that.eveningEnabled,_that.eveningMinutes,_that.stillReminderEnabled,_that.stillAnswered,_that.copiesReminders,_that.freeWeekEndsAt);case _:
   return null;
 
 }
@@ -221,7 +222,7 @@ return $default(_that.shootingOn,_that.since,_that.baselines,_that.watchedFolder
 
 
 class _BackgroundState implements BackgroundState {
-  const _BackgroundState({required this.shootingOn, required this.since, required  Map<String, VolumeBaseline> baselines, required  List<String> watchedFolders, required  List<DateTime> waitingShots, required this.eveningEnabled, required this.eveningMinutes, required this.stillReminderEnabled, required this.stillAnswered,  List<CopiesReminder> copiesReminders = const <CopiesReminder>[]}): _baselines = baselines,_watchedFolders = watchedFolders,_waitingShots = waitingShots,_copiesReminders = copiesReminders;
+  const _BackgroundState({required this.shootingOn, required this.since, required  Map<String, VolumeBaseline> baselines, required  List<String> watchedFolders, required  List<DateTime> waitingShots, required this.eveningEnabled, required this.eveningMinutes, required this.stillReminderEnabled, required this.stillAnswered,  List<CopiesReminder> copiesReminders = const <CopiesReminder>[], this.freeWeekEndsAt}): _baselines = baselines,_watchedFolders = watchedFolders,_waitingShots = waitingShots,_copiesReminders = copiesReminders;
   
 
 @override final  bool shootingOn;
@@ -258,6 +259,7 @@ class _BackgroundState implements BackgroundState {
   return EqualUnmodifiableListView(_copiesReminders);
 }
 
+@override final  DateTime? freeWeekEndsAt;
 
 /// Create a copy of BackgroundState
 /// with the given fields replaced by the non-null parameter values.
@@ -269,18 +271,18 @@ _$BackgroundStateCopyWith<_BackgroundState> get copyWith => __$BackgroundStateCo
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackgroundState&&(identical(other.shootingOn, shootingOn) || other.shootingOn == shootingOn)&&(identical(other.since, since) || other.since == since)&&const DeepCollectionEquality().equals(other.baselines, _baselines)&&const DeepCollectionEquality().equals(other.watchedFolders, _watchedFolders)&&const DeepCollectionEquality().equals(other.waitingShots, _waitingShots)&&(identical(other.eveningEnabled, eveningEnabled) || other.eveningEnabled == eveningEnabled)&&(identical(other.eveningMinutes, eveningMinutes) || other.eveningMinutes == eveningMinutes)&&(identical(other.stillReminderEnabled, stillReminderEnabled) || other.stillReminderEnabled == stillReminderEnabled)&&(identical(other.stillAnswered, stillAnswered) || other.stillAnswered == stillAnswered)&&const DeepCollectionEquality().equals(other.copiesReminders, _copiesReminders));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _BackgroundState&&(identical(other.shootingOn, shootingOn) || other.shootingOn == shootingOn)&&(identical(other.since, since) || other.since == since)&&const DeepCollectionEquality().equals(other.baselines, _baselines)&&const DeepCollectionEquality().equals(other.watchedFolders, _watchedFolders)&&const DeepCollectionEquality().equals(other.waitingShots, _waitingShots)&&(identical(other.eveningEnabled, eveningEnabled) || other.eveningEnabled == eveningEnabled)&&(identical(other.eveningMinutes, eveningMinutes) || other.eveningMinutes == eveningMinutes)&&(identical(other.stillReminderEnabled, stillReminderEnabled) || other.stillReminderEnabled == stillReminderEnabled)&&(identical(other.stillAnswered, stillAnswered) || other.stillAnswered == stillAnswered)&&const DeepCollectionEquality().equals(other.copiesReminders, _copiesReminders)&&(identical(other.freeWeekEndsAt, freeWeekEndsAt) || other.freeWeekEndsAt == freeWeekEndsAt));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,shootingOn,since,const DeepCollectionEquality().hash(_baselines),const DeepCollectionEquality().hash(_watchedFolders),const DeepCollectionEquality().hash(_waitingShots),eveningEnabled,eveningMinutes,stillReminderEnabled,stillAnswered,const DeepCollectionEquality().hash(_copiesReminders));
+    return Object.hash(runtimeType,shootingOn,since,const DeepCollectionEquality().hash(_baselines),const DeepCollectionEquality().hash(_watchedFolders),const DeepCollectionEquality().hash(_waitingShots),eveningEnabled,eveningMinutes,stillReminderEnabled,stillAnswered,const DeepCollectionEquality().hash(_copiesReminders),freeWeekEndsAt);
 }
 
 @override
 String toString() {
-    return 'BackgroundState(shootingOn: $shootingOn, since: $since, baselines: $baselines, watchedFolders: $watchedFolders, waitingShots: $waitingShots, eveningEnabled: $eveningEnabled, eveningMinutes: $eveningMinutes, stillReminderEnabled: $stillReminderEnabled, stillAnswered: $stillAnswered, copiesReminders: $copiesReminders)';
+    return 'BackgroundState(shootingOn: $shootingOn, since: $since, baselines: $baselines, watchedFolders: $watchedFolders, waitingShots: $waitingShots, eveningEnabled: $eveningEnabled, eveningMinutes: $eveningMinutes, stillReminderEnabled: $stillReminderEnabled, stillAnswered: $stillAnswered, copiesReminders: $copiesReminders, freeWeekEndsAt: $freeWeekEndsAt)';
 }
 
 
@@ -291,7 +293,7 @@ abstract mixin class _$BackgroundStateCopyWith<$Res> implements $BackgroundState
   factory _$BackgroundStateCopyWith(_BackgroundState value, $Res Function(_BackgroundState) _then) = __$BackgroundStateCopyWithImpl;
 @override @useResult
 $Res call({
- bool shootingOn, DateTime? since, Map<String, VolumeBaseline> baselines, List<String> watchedFolders, List<DateTime> waitingShots, bool eveningEnabled, int eveningMinutes, bool stillReminderEnabled, bool stillAnswered, List<CopiesReminder> copiesReminders
+ bool shootingOn, DateTime? since, Map<String, VolumeBaseline> baselines, List<String> watchedFolders, List<DateTime> waitingShots, bool eveningEnabled, int eveningMinutes, bool stillReminderEnabled, bool stillAnswered, List<CopiesReminder> copiesReminders, DateTime? freeWeekEndsAt
 });
 
 
@@ -308,7 +310,7 @@ class __$BackgroundStateCopyWithImpl<$Res>
 
 /// Create a copy of BackgroundState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? shootingOn = null,Object? since = freezed,Object? baselines = null,Object? watchedFolders = null,Object? waitingShots = null,Object? eveningEnabled = null,Object? eveningMinutes = null,Object? stillReminderEnabled = null,Object? stillAnswered = null,Object? copiesReminders = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? shootingOn = null,Object? since = freezed,Object? baselines = null,Object? watchedFolders = null,Object? waitingShots = null,Object? eveningEnabled = null,Object? eveningMinutes = null,Object? stillReminderEnabled = null,Object? stillAnswered = null,Object? copiesReminders = null,Object? freeWeekEndsAt = freezed,}) {
   return _then(_BackgroundState(
 shootingOn: null == shootingOn ? _self.shootingOn : shootingOn // ignore: cast_nullable_to_non_nullable
 as bool,since: freezed == since ? _self.since : since // ignore: cast_nullable_to_non_nullable
@@ -320,7 +322,8 @@ as bool,eveningMinutes: null == eveningMinutes ? _self.eveningMinutes : eveningM
 as int,stillReminderEnabled: null == stillReminderEnabled ? _self.stillReminderEnabled : stillReminderEnabled // ignore: cast_nullable_to_non_nullable
 as bool,stillAnswered: null == stillAnswered ? _self.stillAnswered : stillAnswered // ignore: cast_nullable_to_non_nullable
 as bool,copiesReminders: null == copiesReminders ? _self._copiesReminders : copiesReminders // ignore: cast_nullable_to_non_nullable
-as List<CopiesReminder>,
+as List<CopiesReminder>,freeWeekEndsAt: freezed == freeWeekEndsAt ? _self.freeWeekEndsAt : freeWeekEndsAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
   ));
 }
 

@@ -55,4 +55,4 @@ final class BackgroundSyncProvider
   }
 }
 
-String _$backgroundSyncHash() => r'cf00c6486dbb9614a896be3d42ccc2f3db4434ca';
+String _$backgroundSyncHash() => r'426ab75bbcaafb06f0bd82e73ccacfff7a6950a5';

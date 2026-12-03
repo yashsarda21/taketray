@@ -119,6 +119,18 @@ class BackgroundHostApiImplTest {
         }
 
     @Test
+    fun `writeState stores the free week's end and arms with it`() =
+        timed {
+            impl.writeState(stateMsg.copy(freeWeekEndsAtMs = 1_781_000_000_123))
+            val expected = store.state()
+            assertEquals(1_781_000_000_123, expected.freeWeekEndsAtMs)
+            assertEquals(listOf(expected to expected), armed)
+
+            impl.writeState(stateMsg)
+            assertNull(store.state().freeWeekEndsAtMs)
+        }
+
+    @Test
     fun `a Turn off waiting for Dart keeps the copies reminders in the mirror it stores`() =
         timed {
             store.putShadeAction(ShadeActionMsg(ShadeActionKindMsg.TURN_OFF, stateMsg.sinceMs!!, 1_780_000_500_000, emptyList()))

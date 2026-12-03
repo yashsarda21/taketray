@@ -180,4 +180,28 @@ class ReminderTimesTest {
         assertEquals(Long.MAX_VALUE, ReminderTimes.copiesDueAt(Long.MAX_VALUE))
         assertEquals(Long.MAX_VALUE, ReminderTimes.copiesDueAt(Long.MAX_VALUE - 1000))
     }
+
+    // ---- The day before the free week ends (Phase 15, D-238) ----
+
+    @Test
+    fun `freeWeekDueAt - an end Fri 16 Oct 15 00 is Thu 15 Oct 10 00 local, across a DST change, in another zone`() {
+        // London is on summer time (UTC+1) on 16 October: 15:00 local is 14:00Z, and 10:00 local the day before is 09:00Z.
+        assertEquals("2026-10-15T09:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-10-16T14:00:00Z"), london)))
+        // The date is the end's local date, not the day before in hours: an end at 09:00 local is 23 hours after its due time ...
+        assertEquals("2026-10-15T09:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-10-16T08:00:00Z"), london)))
+        // ... and one just after local midnight (00:30 BST on the 17th) is the 16th's 10:00, 14 and a half hours before.
+        assertEquals("2026-10-16T09:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-10-16T23:30:00Z"), london)))
+        // The clocks go back on 25 October: the day before an end on the 26th is on winter time (UTC+0).
+        assertEquals("2026-10-25T10:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-10-26T07:00:00Z"), london)))
+        // An end on the change day itself: the day before is still summer time.
+        assertEquals("2026-10-24T09:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-10-25T12:00:00Z"), london)))
+        // The clocks go forward on 29 March: an end on the 29th (00:30 GMT) is the 28th's 10:00 GMT; one on the 30th is the 29th's 10:00 BST.
+        assertEquals("2026-03-28T10:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-03-29T00:30:00Z"), london)))
+        assertEquals("2026-03-29T09:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-03-30T07:00:00Z"), london)))
+        // India, no daylight saving: 15:00 IST is 09:30Z; 10:00 IST the day before is 04:30Z.
+        assertEquals("2026-10-15T04:30:00Z", at(ReminderTimes.freeWeekDueAt(ms("2026-10-16T09:30:00Z"), kolkata)))
+        // Samoa skipped 30 December 2011 whole: the day before an end on the 31st has no 10:00, so it is the first instant after the gap.
+        val apia = ZoneId.of("Pacific/Apia")
+        assertEquals("2011-12-30T10:00:00Z", at(ReminderTimes.freeWeekDueAt(ms("2011-12-31T01:00:00Z"), apia)))
+    }
 }

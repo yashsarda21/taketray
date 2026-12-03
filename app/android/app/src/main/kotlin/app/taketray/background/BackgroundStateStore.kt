@@ -13,8 +13,9 @@ import org.json.JSONObject
  * (the one waiting shade action as JSON), [KEY_POSTED_NEW_CLIPS] (the count
  * the new-clips notification shows, 0 when none is posted), the two
  * "handled once" marks of the reminders (D-105), [KEY_STILL_POSTED_SINCE]
- * and [KEY_EVENING_HANDLED_DAY], and the evening the evening alarm stands
- * for ([KEY_EVENING_ARMED_FOR]).
+ * and [KEY_EVENING_HANDLED_DAY], the evening the evening alarm stands
+ * for ([KEY_EVENING_ARMED_FOR]), and the free week end whose day-before
+ * reminder was handled ([KEY_FREE_WEEK_POSTED_FOR], Phase 15, D-238).
  *
  * - Every write uses `commit()`, not `apply()`: a receiver or the job may run
  *   in a process that ends right after it returns, and a queued `apply()`
@@ -166,6 +167,25 @@ class BackgroundStateStore(
         }
 
     /**
+     * The free week end ([BackgroundState.freeWeekEndsAtMs]) whose day-before
+     * reminder the receiver has handled (posted, or found notifications off),
+     * or null (Phase 15, D-238). One per week end: re-arming skips a handled
+     * one. It is kept when the mirror later names no week (a refund within the
+     * week names the same end again), and replaced by the next week's.
+     */
+    fun freeWeekPostedFor(): Long? = synchronized(LOCK) { long(KEY_FREE_WEEK_POSTED_FOR) }
+
+    fun setFreeWeekPostedFor(endsAtMs: Long?) =
+        synchronized(LOCK) {
+            if (long(KEY_FREE_WEEK_POSTED_FOR) != endsAtMs) {
+                val edit = prefs.edit()
+                if (endsAtMs == null) edit.remove(KEY_FREE_WEEK_POSTED_FOR) else edit.putLong(KEY_FREE_WEEK_POSTED_FOR, endsAtMs)
+                edit.commit()
+            }
+            Unit
+        }
+
+    /**
      * The copy batch ([BackgroundState.CopiesReminder.lastCopiedAtMs]) whose
      * copies reminder the receiver has handled for reel [reelId], or null:
      * shown once per `(reelId, lastCopiedAtMs)`, so a new batch has a new
@@ -241,6 +261,7 @@ class BackgroundStateStore(
         const val KEY_EVENING_ARMED_FOR = "evening_armed_for"
         const val KEY_EVENING_DEFERRED_FOR = "evening_deferred_for"
         const val KEY_COPIES_SHOWN = "copies_shown"
+        const val KEY_FREE_WEEK_POSTED_FOR = "free_week_posted_for"
 
         /** One lock for every store instance (as ZoneChangeStore has). */
         private val LOCK = Any()

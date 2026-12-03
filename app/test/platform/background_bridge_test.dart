@@ -198,6 +198,38 @@ void main() {
     expect(off.stillReminderEnabled, isTrue);
   });
 
+  test(
+    'the free week end maps to UTC ms, and none to null (Phase 15)',
+    () async {
+      BackgroundState state(DateTime? end) => BackgroundState(
+        shootingOn: false,
+        since: null,
+        baselines: const {},
+        watchedFolders: const [],
+        waitingShots: const [],
+        eveningEnabled: false,
+        eveningMinutes: 0,
+        stillReminderEnabled: false,
+        stillAnswered: false,
+        freeWeekEndsAt: end,
+      );
+      final end = DateTime.utc(2026, 11, 7, 15);
+
+      await bridge.writeState(state(end));
+      expect(
+        (api.args.last! as BackgroundStateMsg).freeWeekEndsAtMs,
+        end.millisecondsSinceEpoch,
+      );
+      await bridge.writeState(state(end.toLocal()));
+      expect(
+        (api.args.last! as BackgroundStateMsg).freeWeekEndsAtMs,
+        end.millisecondsSinceEpoch,
+      );
+      await bridge.writeState(state(null));
+      expect((api.args.last! as BackgroundStateMsg).freeWeekEndsAtMs, isNull);
+    },
+  );
+
   test('copies reminders map to the message, sorted, in UTC ms', () async {
     BackgroundState with_(List<CopiesReminder> reminders) => BackgroundState(
       shootingOn: false,
@@ -522,11 +554,13 @@ void main() {
 
         await nativeSends(LaunchActionMsg.toTag, reelId: 5);
         await nativeSends(LaunchActionMsg.reels, reelId: 5);
+        await nativeSends(LaunchActionMsg.plans, reelId: 5);
         await pumpEventQueue();
 
         expect(seen, [
           const Launch(LaunchAction.toTag),
           const Launch(LaunchAction.reels),
+          const Launch(LaunchAction.plans),
         ]);
       },
     );

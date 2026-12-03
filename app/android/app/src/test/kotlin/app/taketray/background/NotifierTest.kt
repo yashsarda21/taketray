@@ -56,7 +56,7 @@ class NotifierTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, newClips.importance)
         val reminders = manager.getNotificationChannel(Notifier.CHANNEL_REMINDERS)
         assertEquals("Reminders", reminders.name)
-        assertEquals("The evening reminder and the Shooting mode reminder.", reminders.description)
+        assertEquals("The evening reminder, the Shooting mode reminder, the VN copies reminder and the day before your free week ends.", reminders.description)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, reminders.importance)
     }
 
@@ -222,5 +222,54 @@ class NotifierTest {
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(again.channelId).importance)
         assertEquals(Notification.GROUP_ALERT_ALL, again.groupAlertBehavior)
         assertNull("no group that could silence it", again.group)
+    }
+
+    // ---- The day before the free week ends (Phase 15, D-238) ----
+
+    @Test
+    fun `showFreeWeek - Reminders channel, the title and text, See plans opens PLANS, nothing without permission`() {
+        assertTrue(notifier.showFreeWeek())
+        val n = shadowOf(manager).getNotification(Notifier.FREE_WEEK) ?: throw AssertionError("no free week reminder")
+        assertEquals(4, Notifier.FREE_WEEK)
+        assertEquals("Your free week ends tomorrow", n.title())
+        assertEquals("Choose a plan to keep tagging. Your reels stay safe either way.", n.text())
+        assertEquals(Notifier.CHANNEL_REMINDERS, n.channelId)
+        assertEquals(R.drawable.ic_stat_taketray, n.smallIcon.resId)
+        assertEquals(Notification.CATEGORY_REMINDER, n.category)
+        assertTrue("a tap on the body removes it", n.flags and Notification.FLAG_AUTO_CANCEL != 0)
+        assertEquals(listOf("See plans"), n.actions.map { it.title.toString() })
+
+        // The body and the action both open Plans, each with its own request code.
+        val body = shadowOf(n.contentIntent)
+        val seePlans = shadowOf(n.action("See plans").actionIntent)
+        for (pending in listOf(body, seePlans)) {
+            assertTrue(pending.isActivity)
+            assertTrue(pending.isImmutable)
+            val intent = Intent(pending.savedIntent)
+            assertEquals(ComponentName(app, MainActivity::class.java), intent.component)
+            assertEquals(LaunchMsg(LaunchActionMsg.PLANS), LaunchActions.read(intent))
+        }
+        assertEquals(setOf(501, 502), setOf(body.requestCode, seePlans.requestCode))
+        assertEquals(Notifier.REQUEST_FREE_WEEK_BODY, body.requestCode)
+        assertEquals(Notifier.REQUEST_FREE_WEEK_PLANS, seePlans.requestCode)
+
+        // Nothing is posted when notifications are not allowed, or the channel is blocked.
+        manager.cancel(Notifier.FREE_WEEK)
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertFalse(notifier.showFreeWeek())
+        assertNull(shadowOf(manager).getNotification(Notifier.FREE_WEEK))
+        shadowOf(manager).setNotificationsEnabled(true)
+        manager.createNotificationChannel(NotificationChannel(Notifier.CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_NONE))
+        assertFalse(notifier.showFreeWeek())
+        assertNull(shadowOf(manager).getNotification(Notifier.FREE_WEEK))
+    }
+
+    @Test
+    fun `cancelFreeWeek removes only the free week reminder`() {
+        notifier.showFreeWeek()
+        notifier.showEvening(2)
+        notifier.cancelFreeWeek()
+        assertNull(shadowOf(manager).getNotification(Notifier.FREE_WEEK))
+        assertNotNull(shadowOf(manager).getNotification(Notifier.EVENING))
     }
 }

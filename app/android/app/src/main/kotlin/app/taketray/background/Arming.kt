@@ -66,8 +66,8 @@ fun interface Arming {
         fun background(
             nowMs: () -> Long = System::currentTimeMillis,
             zone: () -> ZoneId = ZoneId::systemDefault,
-            armOverdueStill: Boolean = true,
-        ): Arming = of(CHANNELS, NewClipsArming(), ReminderArming(nowMs, zone, armOverdueStill))
+            armOverdue: Boolean = true,
+        ): Arming = of(CHANNELS, NewClipsArming(), ReminderArming(nowMs, zone, armOverdue))
     }
 }
 
@@ -97,9 +97,10 @@ internal fun scheduleQuietJob(
 }
 
 /**
- * Arming's alarms part (D-105): the evening reminder, Still shooting? and
- * (Phase 8, D-124) the copies reminder ([ReminderScheduler]), in the zone of
- * the moment. Each is armed even when another fails.
+ * Arming's alarms part (D-105): the evening reminder, Still shooting?,
+ * (Phase 8, D-124) the copies reminder and (Phase 15, D-238) the day before
+ * the free week ends ([ReminderScheduler]), in the zone of the moment. Each is
+ * armed even when another fails.
  *
  * It also takes the evening reminder out of the shade when its claim, "You
  * shot 3 clips today", is no longer true ([dropStaleEvening]).
@@ -109,12 +110,13 @@ class ReminderArming(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     /**
      * False for the app's own `writeState` (final review M-2): with the app
-     * open, an overdue Still shooting? is the in-app dialog's to ask, so this
-     * arming does not arm an alarm "at once" (a notification that would post,
-     * with sound, under the dialog). The receivers' re-arms (boot, update,
-     * clock, zone) keep the default and arm it at once.
+     * open, an overdue Still shooting? is the in-app dialog's to ask, and an
+     * overdue free week reminder the Reels banner's (R15-15), so this arming
+     * does not arm an alarm "at once" (a notification that would post, with
+     * sound, under them). The receivers' re-arms (boot, update, clock, zone)
+     * keep the default and arm it at once.
      */
-    private val armOverdueStill: Boolean = true,
+    private val armOverdue: Boolean = true,
 ) : Arming {
     override fun apply(
         context: Context,
@@ -125,13 +127,17 @@ class ReminderArming(
         val now = nowMs()
         try {
             try {
-                scheduler.armEvening(state, now)
-                dropStaleEvening(context, state, now)
+                try {
+                    scheduler.armEvening(state, now)
+                    dropStaleEvening(context, state, now)
+                } finally {
+                    scheduler.armStill(state, now, armOverdue = armOverdue)
+                }
             } finally {
-                scheduler.armStill(state, now, armOverdue = armOverdueStill)
+                armCopies(context, scheduler, state, now)
             }
         } finally {
-            armCopies(context, scheduler, state, now)
+            scheduler.armFreeWeek(state, now, armOverdue = armOverdue)
         }
     }
 

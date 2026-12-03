@@ -10,6 +10,7 @@ import 'package:taketray/domain/models/edit_copy.dart';
 import 'package:taketray/domain/models/edit_session.dart';
 import 'package:taketray/domain/models/editor_app.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/platform/background_bridge.dart';
 
 import '../../support/clip_setup.dart';
@@ -40,6 +41,7 @@ BackgroundSync _newSync() {
     h.clips,
     actions,
     edits,
+    h.clock,
   );
   addTearDown(made.dispose);
   return made;
@@ -831,6 +833,7 @@ void main() {
         h.clips,
         actions,
         _FailingEdits(h.db, h.clock),
+        h.clock,
       );
       addTearDown(failing.dispose);
 
@@ -844,6 +847,109 @@ void main() {
       await _newSync().flush();
       expect(reminders().single.reelName, 'Zq Secret Reel');
       expect(logText(records), isNot(contains('Zq')));
+    });
+  });
+
+  group('the free week reminder (Phase 15, D-238)', () {
+    // The week starts at the harness clock, 1 June 09:00 UTC, and ends 7 x 24
+    // hours later.
+    final started = DateTime.utc(2026, 6, 1, 9);
+    final ends = DateTime.utc(2026, 6, 8, 9);
+
+    Future<void> startWeek() async {
+      await h.phoneState.touchPlanClock(h.clock.now());
+    }
+
+    Future<DateTime?> endMirrored() async {
+      await sync.flush();
+      return native.state!.freeWeekEndsAt;
+    }
+
+    test('the mirror carries the end during the trial', () async {
+      await startWeek();
+
+      final end = await endMirrored();
+
+      expect(end, ends);
+      expect(end!.isUtc, isTrue);
+      expect(end.difference(started), const Duration(days: 7));
+    });
+
+    test('no stored start names no end: the week has not begun', () async {
+      expect(await endMirrored(), isNull);
+    });
+
+    test('a plan Play last confirmed, or a payment pending, writes null; so '
+        'does the week over', () async {
+      await startWeek();
+      for (final state in [
+        PlanState.active,
+        PlanState.cancelled,
+        PlanState.pending,
+      ]) {
+        await h.phoneState.recordPlanCheck(
+          LastKnownPlan(
+            state: state,
+            product: PlanProduct.monthly,
+            checkedAt: h.clock.now(),
+          ),
+        );
+        expect(await endMirrored(), isNull, reason: state.name);
+      }
+
+      // A pending check older than the window no longer stands in: the week
+      // is still on, so the end is named again.
+      await h.phoneState.recordPlanCheck(
+        LastKnownPlan(
+          state: PlanState.pending,
+          product: PlanProduct.monthly,
+          checkedAt: h.clock.now().subtract(const Duration(days: 8)),
+        ),
+      );
+      expect(await endMirrored(), ends);
+
+      // The week over: null, with or without a purchase ever seen.
+      h.clock.advance(const Duration(days: 7, minutes: 1));
+      await h.phoneState.touchPlanClock(h.clock.now());
+      expect(await endMirrored(), isNull);
+      await h.phoneState.markPurchaseSeen();
+      expect(await endMirrored(), isNull);
+    });
+
+    test('a change of a plan key writes the mirror again', () async {
+      await startWeek();
+      sync.start();
+      await settle();
+      expect(native.writes, hasLength(1));
+      expect(native.state!.freeWeekEndsAt, ends);
+
+      await h.phoneState.recordPlanCheck(
+        LastKnownPlan(
+          state: PlanState.active,
+          product: PlanProduct.yearly,
+          checkedAt: h.clock.now(),
+        ),
+      );
+      await settle();
+
+      expect(native.writes, hasLength(2));
+      expect(native.state!.freeWeekEndsAt, isNull);
+    });
+
+    test('a resume moves latestSeenAt without a second write: the phone never '
+        'hears the same mirror twice (P10)', () async {
+      await startWeek();
+      sync.start();
+      await settle();
+      expect(native.writes, hasLength(1));
+
+      for (var i = 1; i <= 3; i++) {
+        h.clock.advance(const Duration(hours: 1));
+        await h.phoneState.touchPlanClock(h.clock.now());
+        await settle();
+      }
+
+      expect(native.writes, hasLength(1));
     });
   });
 

@@ -8,6 +8,7 @@ import 'package:taketray/app/database_refresh.dart';
 import 'package:taketray/core/clock.dart';
 import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/onboarding/view_models/onboarding_controller.dart';
 import 'package:taketray/features/onboarding/views/access_step_screen.dart';
@@ -15,6 +16,7 @@ import 'package:taketray/features/onboarding/views/welcome_screen.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
 import 'package:taketray/features/reels/views/reels_screen.dart';
 import 'package:taketray/features/settings/views/settings_screen.dart';
+import 'package:taketray/features/subscription/views/plans_screen.dart';
 import 'package:taketray/features/tagging/view_models/to_tag_controller.dart';
 import 'package:taketray/features/tagging/views/to_tag_screen.dart';
 import 'package:taketray/platform/background_bridge.dart';
@@ -594,6 +596,38 @@ void main() {
 
       expect(find.byType(ToTagScreen), findsOneWidget);
       expect(_tab(tester), 1);
+    });
+
+    testApp('a plans tap during onboarding is dropped; after it, Plans opens '
+        'from the reminder', (tester) async {
+      final harness = VmHarness(onboarding: FixedOnboarding.fresh);
+      final container = await _start(tester, harness);
+      await tester.pumpAndSettle();
+
+      harness.background.emit(LaunchAction.plans);
+      await tester.pumpAndSettle();
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      expect(find.byType(PlansScreen), findsNothing);
+
+      await container.read(onboardingControllerProvider.notifier).finish();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReelsScreen), findsOneWidget);
+      expect(find.byType(PlansScreen), findsNothing, reason: 'not kept');
+
+      harness.background.emit(LaunchAction.plans);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PlansScreen), findsOneWidget);
+      expect(
+        tester.widget<PlansScreen>(find.byType(PlansScreen)).from,
+        PlansFrom.reminder,
+      );
+      expect(
+        container.read(appRouterProvider).state.uri.toString(),
+        Routes.plansFrom(PlansFrom.reminder),
+      );
     });
 
     testApp('a tap after onboarding finished opens as before', (tester) async {

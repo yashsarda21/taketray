@@ -238,6 +238,44 @@ class DebugBackgroundHandlerTest {
         assertEquals(ReminderTestSupport.ms("2026-11-05T21:00:00Z"), store.eveningArmedFor())
     }
 
+    // ---------------------------------------------------------- fireFreeWeek (Phase 15, D-238)
+
+    @Test
+    fun `fireFreeWeek sends the alarm's own broadcast and the receiver posts the reminder`() {
+        val end = ReminderTestSupport.ms("2026-11-06T09:00:00Z")
+        store.write(BackgroundState.OFF.copy(freeWeekEndsAtMs = end))
+        ReminderScheduler(app, ReminderTestSupport.LONDON).armFreeWeek(store.state(), ReminderTestSupport.ms("2026-11-04T12:00:00Z"))
+        val alarmIntent =
+            shadowOf(ReminderTestSupport.operation(ReminderTestSupport.alarm(app, ReminderScheduler.ACTION_FREE_WEEK)!!)).savedIntent
+        shadowOf(app).clearBroadcastIntents()
+
+        val reply = call("fireFreeWeek")
+
+        assertEquals(1, reply.replies)
+        assertNull(reply.errorCode)
+        val sent = sentBroadcasts().single()
+        assertTrue("same component, action and data as the alarm's", sent.filterEquals(alarmIntent))
+        assertEquals(ReminderReceiver::class.java.name, sent.component?.className)
+        assertEquals(end, sent.getLongExtra(ReminderScheduler.EXTRA_ENDS_AT_MS, -1))
+        // The production receiver ran: it posted, and keeps its once-only rule.
+        assertEquals("Your free week ends tomorrow", title(Notifier.FREE_WEEK))
+        manager.cancel(Notifier.FREE_WEEK)
+        call("fireFreeWeek")
+        assertNull(notification(Notifier.FREE_WEEK))
+    }
+
+    @Test
+    fun `fireFreeWeek without a week in the mirror answers no-free-week and sends nothing`() {
+        store.write(BackgroundState.OFF)
+        shadowOf(app).clearBroadcastIntents()
+
+        val reply = call("fireFreeWeek")
+
+        assertEquals(1, reply.replies)
+        assertEquals("no-free-week", reply.errorCode)
+        assertTrue(sentBroadcasts().isEmpty())
+    }
+
     // -------------------------------------------------------------- fireStill
 
     @Test

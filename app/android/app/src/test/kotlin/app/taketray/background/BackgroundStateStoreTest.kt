@@ -393,4 +393,70 @@ class BackgroundStateStoreTest {
         real.edit().putInt(BackgroundStateStore.KEY_STATE, 1).commit()
         assertEquals(BackgroundState.OFF, other.state())
     }
+
+    // ---- The day before the free week ends (Phase 15, D-238) ----
+
+    @Test
+    fun `a mirror without freeWeekEndsAtMs (an older one) reads null`() {
+        val old = JSONObject(on.toJson()).also { it.remove("freeWeekEndsAtMs") }.toString()
+        assertFalse("the fixture is the old shape", "freeWeekEndsAtMs" in old)
+        prefs.edit().putString(BackgroundStateStore.KEY_STATE, old).commit()
+        assertEquals(on, store.state())
+        assertNull(store.state().freeWeekEndsAtMs)
+        // The next write adds the field.
+        store.write(store.state().copy(freeWeekEndsAtMs = 1_781_000_000_000))
+        assertEquals(1_781_000_000_000, BackgroundStateStore(afterProcessEnd()).state().freeWeekEndsAtMs)
+    }
+
+    @Test
+    fun `freeWeekEndsAtMs round trips, null included, and the message from Dart carries it`() {
+        val state = on.copy(freeWeekEndsAtMs = 1_781_000_000_123)
+        store.write(state)
+        assertEquals(state, BackgroundStateStore(afterProcessEnd()).state())
+        store.write(state.copy(freeWeekEndsAtMs = null))
+        assertNull(BackgroundStateStore(afterProcessEnd()).state().freeWeekEndsAtMs)
+
+        val msg =
+            BackgroundStateMsg(
+                shootingOn = false,
+                sinceMs = null,
+                baselines = emptyList(),
+                watchedFolders = emptyList(),
+                waitingShotMs = emptyList(),
+                eveningEnabled = false,
+                eveningMinutes = 0,
+                stillReminderEnabled = false,
+                stillAnswered = false,
+                copiesReminders = emptyList(),
+                freeWeekEndsAtMs = 1_781_000_000_123,
+            )
+        assertEquals(1_781_000_000_123, BackgroundState.from(msg).freeWeekEndsAtMs)
+        assertNull(BackgroundState.from(msg.copy(freeWeekEndsAtMs = null)).freeWeekEndsAtMs)
+    }
+
+    @Test
+    fun `a malformed freeWeekEndsAtMs makes the whole state read as off`() {
+        val bad = JSONObject(on.toJson()).put("freeWeekEndsAtMs", "soon").toString()
+        prefs.edit().putString(BackgroundStateStore.KEY_STATE, bad).commit()
+        assertEquals(BackgroundState.OFF, store.state())
+    }
+
+    @Test
+    fun `free week posted for round trips, clears to null and survives the process ending`() {
+        assertNull(store.freeWeekPostedFor())
+        store.setFreeWeekPostedFor(1_781_000_000_123)
+        assertEquals(1_781_000_000_123, store.freeWeekPostedFor())
+        assertEquals(1_781_000_000_123, BackgroundStateStore(afterProcessEnd()).freeWeekPostedFor())
+        // Independent of the state and of the other marks.
+        store.write(on)
+        store.write(BackgroundState.OFF)
+        store.setStillPostedSince(1)
+        assertEquals(1_781_000_000_123, store.freeWeekPostedFor())
+        store.setFreeWeekPostedFor(null)
+        assertNull(BackgroundStateStore(afterProcessEnd()).freeWeekPostedFor())
+        assertEquals(false, afterProcessEnd().contains(BackgroundStateStore.KEY_FREE_WEEK_POSTED_FOR))
+        // Wrong type: missing.
+        prefs.edit().putString(BackgroundStateStore.KEY_FREE_WEEK_POSTED_FOR, "soon").commit()
+        assertNull(store.freeWeekPostedFor())
+    }
 }

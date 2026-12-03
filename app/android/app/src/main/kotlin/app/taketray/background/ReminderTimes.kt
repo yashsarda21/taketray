@@ -140,6 +140,24 @@ object ReminderTimes {
         return if (lastCopiedAtMs > Long.MAX_VALUE - after) Long.MAX_VALUE else lastCopiedAtMs + after
     }
 
+    /** The free week reminder comes at this local hour (Phase 15, D-238): never in the night. */
+    const val FREE_WEEK_HOUR = 10
+
+    /**
+     * When the free week reminder is due for a week that ends at [endsAtMs]:
+     * [FREE_WEEK_HOUR]:00 local on the local date before the end's local date
+     * in [zone] (a gap, as in [nextEvening]: the first instant after it). The
+     * day before, not 24 hours before: an end at 09:00 is reminded 23 hours
+     * ahead, one at 00:30 only 14 and a half, one at 23:30 37 and a half.
+     */
+    fun freeWeekDueAt(
+        endsAtMs: Long,
+        zone: ZoneId,
+    ): Long {
+        val date = Instant.ofEpochMilli(endsAtMs).atZone(zone).toLocalDate().minusDays(1)
+        return instantAt(date.atTime(FREE_WEEK_HOUR, 0), zone).toEpochMilli()
+    }
+
     /** The first instant of [nowMs]'s local day in [zone]. */
     fun startOfToday(
         nowMs: Long,

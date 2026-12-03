@@ -216,12 +216,15 @@ enum class ShadeActionKindMsg(val raw: Int) {
  * The screen a notification tap opens: an allow-list, never a route.
  * [doneEditing] opens a reel's page, asking Done editing there. [openReel]
  * (D-165) is the share screen's Open reel: it opens the reel's References.
+ * [plans] (Phase 15, D-238) is the free week reminder's See plans: it opens
+ * Plans.
  */
 enum class LaunchActionMsg(val raw: Int) {
   TO_TAG(0),
   REELS(1),
   DONE_EDITING(2),
-  OPEN_REEL(3);
+  OPEN_REEL(3),
+  PLANS(4);
 
   companion object {
     fun ofRaw(raw: Int): LaunchActionMsg? {
@@ -418,7 +421,9 @@ data class CopiesReminderMsg (
  * the UTC instants (`dateTakenUtc`, ms) of the clips waiting in To tag, in
  * ascending order. [eveningMinutes] is the evening reminder's local time, in
  * minutes after midnight. [copiesReminders] has one entry per editing
- * session with copies.
+ * session with copies. [freeWeekEndsAtMs] is when the free week ends (UTC
+ * ms), only while the person is in the free week with no plan and no payment
+ * pending, else null (Phase 15, D-238); the day-before reminder follows it.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
@@ -432,7 +437,8 @@ data class BackgroundStateMsg (
   val eveningMinutes: Long,
   val stillReminderEnabled: Boolean,
   val stillAnswered: Boolean,
-  val copiesReminders: List<CopiesReminderMsg>
+  val copiesReminders: List<CopiesReminderMsg>,
+  val freeWeekEndsAtMs: Long? = null
 )
  {
   companion object {
@@ -447,7 +453,8 @@ data class BackgroundStateMsg (
       val stillReminderEnabled = pigeonVar_list[7] as Boolean
       val stillAnswered = pigeonVar_list[8] as Boolean
       val copiesReminders = pigeonVar_list[9] as List<CopiesReminderMsg>
-      return BackgroundStateMsg(shootingOn, sinceMs, baselines, watchedFolders, waitingShotMs, eveningEnabled, eveningMinutes, stillReminderEnabled, stillAnswered, copiesReminders)
+      val freeWeekEndsAtMs = pigeonVar_list[10] as Long?
+      return BackgroundStateMsg(shootingOn, sinceMs, baselines, watchedFolders, waitingShotMs, eveningEnabled, eveningMinutes, stillReminderEnabled, stillAnswered, copiesReminders, freeWeekEndsAtMs)
     }
   }
   fun toList(): List<Any?> {
@@ -462,6 +469,7 @@ data class BackgroundStateMsg (
       stillReminderEnabled,
       stillAnswered,
       copiesReminders,
+      freeWeekEndsAtMs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -472,7 +480,7 @@ data class BackgroundStateMsg (
       return true
     }
     val other = other as BackgroundStateMsg
-    return BackgroundApiPigeonUtils.deepEquals(this.shootingOn, other.shootingOn) && BackgroundApiPigeonUtils.deepEquals(this.sinceMs, other.sinceMs) && BackgroundApiPigeonUtils.deepEquals(this.baselines, other.baselines) && BackgroundApiPigeonUtils.deepEquals(this.watchedFolders, other.watchedFolders) && BackgroundApiPigeonUtils.deepEquals(this.waitingShotMs, other.waitingShotMs) && BackgroundApiPigeonUtils.deepEquals(this.eveningEnabled, other.eveningEnabled) && BackgroundApiPigeonUtils.deepEquals(this.eveningMinutes, other.eveningMinutes) && BackgroundApiPigeonUtils.deepEquals(this.stillReminderEnabled, other.stillReminderEnabled) && BackgroundApiPigeonUtils.deepEquals(this.stillAnswered, other.stillAnswered) && BackgroundApiPigeonUtils.deepEquals(this.copiesReminders, other.copiesReminders)
+    return BackgroundApiPigeonUtils.deepEquals(this.shootingOn, other.shootingOn) && BackgroundApiPigeonUtils.deepEquals(this.sinceMs, other.sinceMs) && BackgroundApiPigeonUtils.deepEquals(this.baselines, other.baselines) && BackgroundApiPigeonUtils.deepEquals(this.watchedFolders, other.watchedFolders) && BackgroundApiPigeonUtils.deepEquals(this.waitingShotMs, other.waitingShotMs) && BackgroundApiPigeonUtils.deepEquals(this.eveningEnabled, other.eveningEnabled) && BackgroundApiPigeonUtils.deepEquals(this.eveningMinutes, other.eveningMinutes) && BackgroundApiPigeonUtils.deepEquals(this.stillReminderEnabled, other.stillReminderEnabled) && BackgroundApiPigeonUtils.deepEquals(this.stillAnswered, other.stillAnswered) && BackgroundApiPigeonUtils.deepEquals(this.copiesReminders, other.copiesReminders) && BackgroundApiPigeonUtils.deepEquals(this.freeWeekEndsAtMs, other.freeWeekEndsAtMs)
   }
 
   override fun hashCode(): Int {
@@ -487,10 +495,11 @@ data class BackgroundStateMsg (
     result = 31 * result + BackgroundApiPigeonUtils.deepHash(this.stillReminderEnabled)
     result = 31 * result + BackgroundApiPigeonUtils.deepHash(this.stillAnswered)
     result = 31 * result + BackgroundApiPigeonUtils.deepHash(this.copiesReminders)
+    result = 31 * result + BackgroundApiPigeonUtils.deepHash(this.freeWeekEndsAtMs)
     return result
   }
   override fun toString(): String {
-    return "BackgroundStateMsg(shootingOn=$shootingOn, sinceMs=$sinceMs, baselines=$baselines, watchedFolders=$watchedFolders, waitingShotMs=$waitingShotMs, eveningEnabled=$eveningEnabled, eveningMinutes=$eveningMinutes, stillReminderEnabled=$stillReminderEnabled, stillAnswered=$stillAnswered, copiesReminders=$copiesReminders)"
+    return "BackgroundStateMsg(shootingOn=$shootingOn, sinceMs=$sinceMs, baselines=$baselines, watchedFolders=$watchedFolders, waitingShotMs=$waitingShotMs, eveningEnabled=$eveningEnabled, eveningMinutes=$eveningMinutes, stillReminderEnabled=$stillReminderEnabled, stillAnswered=$stillAnswered, copiesReminders=$copiesReminders, freeWeekEndsAtMs=$freeWeekEndsAtMs)"
   }
 }
 

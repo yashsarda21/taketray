@@ -51,6 +51,10 @@ object DebugBackgroundHooks {
  * - `fireStill`: the same for Still shooting?, with the stored session
  *   ([ReminderScheduler.stillIntent]); `no-session` when Shooting mode is off
  *   (the real alarm is not armed then either).
+ * - `fireFreeWeek`: the same for the day before the free week ends (Phase 15,
+ *   D-238), with the week end the mirror names ([ReminderScheduler.freeWeekIntent]);
+ *   `no-free-week` when the mirror names none (the real alarm is not armed
+ *   then either). It posts only if the end is still ahead, and once.
  * - `runNewClipsJob`: the job's work, built by the service's own factory
  *   ([NewClipsJobService.newJob]) and run on the service's thread, so it never
  *   overlaps a real run. `JobScheduler` cannot be forced to run a job by an
@@ -113,6 +117,16 @@ class DebugBackgroundHandler(
                             result.error("no-session", "Shooting mode is off", null)
                         } else {
                             context.sendBroadcast(ReminderScheduler.stillIntent(context, since))
+                            result.success(null)
+                        }
+                    }
+                    "fireFreeWeek" -> {
+                        val end = Receivers.store(context).state().freeWeekEndsAtMs
+                        if (end == null) {
+                            Log.w(TAG, "$method: no free week")
+                            result.error("no-free-week", "the free week has no end to remind of", null)
+                        } else {
+                            context.sendBroadcast(ReminderScheduler.freeWeekIntent(context, end))
                             result.success(null)
                         }
                     }

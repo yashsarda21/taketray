@@ -116,7 +116,9 @@ enum ShadeActionKindMsg { turnOff, keepOn }
 /// The screen a notification tap opens: an allow-list, never a route.
 /// [doneEditing] opens a reel's page, asking Done editing there. [openReel]
 /// (D-165) is the share screen's Open reel: it opens the reel's References.
-enum LaunchActionMsg { toTag, reels, doneEditing, openReel }
+/// [plans] (Phase 15, D-238) is the free week reminder's See plans: it opens
+/// Plans.
+enum LaunchActionMsg { toTag, reels, doneEditing, openReel, plans }
 
 class BackgroundApiConfig {
   BackgroundApiConfig();
@@ -325,7 +327,9 @@ class CopiesReminderMsg {
 /// the UTC instants (`dateTakenUtc`, ms) of the clips waiting in To tag, in
 /// ascending order. [eveningMinutes] is the evening reminder's local time, in
 /// minutes after midnight. [copiesReminders] has one entry per editing
-/// session with copies.
+/// session with copies. [freeWeekEndsAtMs] is when the free week ends (UTC
+/// ms), only while the person is in the free week with no plan and no payment
+/// pending, else null (Phase 15, D-238); the day-before reminder follows it.
 class BackgroundStateMsg {
   BackgroundStateMsg({
     required this.shootingOn,
@@ -338,6 +342,7 @@ class BackgroundStateMsg {
     required this.stillReminderEnabled,
     required this.stillAnswered,
     required this.copiesReminders,
+    this.freeWeekEndsAtMs,
   });
 
   bool shootingOn;
@@ -360,6 +365,8 @@ class BackgroundStateMsg {
 
   List<CopiesReminderMsg> copiesReminders;
 
+  int? freeWeekEndsAtMs;
+
   List<Object?> _toList() {
     return <Object?>[
       shootingOn,
@@ -372,6 +379,7 @@ class BackgroundStateMsg {
       stillReminderEnabled,
       stillAnswered,
       copiesReminders,
+      freeWeekEndsAtMs,
     ];
   }
 
@@ -392,6 +400,7 @@ class BackgroundStateMsg {
       stillReminderEnabled: result[7]! as bool,
       stillAnswered: result[8]! as bool,
       copiesReminders: (result[9]! as List<Object?>).cast<CopiesReminderMsg>(),
+      freeWeekEndsAtMs: result[10] as int?,
     );
   }
 
@@ -413,7 +422,8 @@ class BackgroundStateMsg {
         _deepEquals(eveningMinutes, other.eveningMinutes) &&
         _deepEquals(stillReminderEnabled, other.stillReminderEnabled) &&
         _deepEquals(stillAnswered, other.stillAnswered) &&
-        _deepEquals(copiesReminders, other.copiesReminders);
+        _deepEquals(copiesReminders, other.copiesReminders) &&
+        _deepEquals(freeWeekEndsAtMs, other.freeWeekEndsAtMs);
   }
 
   @override
@@ -422,7 +432,7 @@ class BackgroundStateMsg {
 
   @override
   String toString() {
-    return 'BackgroundStateMsg(shootingOn: $shootingOn, sinceMs: $sinceMs, baselines: $baselines, watchedFolders: $watchedFolders, waitingShotMs: $waitingShotMs, eveningEnabled: $eveningEnabled, eveningMinutes: $eveningMinutes, stillReminderEnabled: $stillReminderEnabled, stillAnswered: $stillAnswered, copiesReminders: $copiesReminders)';
+    return 'BackgroundStateMsg(shootingOn: $shootingOn, sinceMs: $sinceMs, baselines: $baselines, watchedFolders: $watchedFolders, waitingShotMs: $waitingShotMs, eveningEnabled: $eveningEnabled, eveningMinutes: $eveningMinutes, stillReminderEnabled: $stillReminderEnabled, stillAnswered: $stillAnswered, copiesReminders: $copiesReminders, freeWeekEndsAtMs: $freeWeekEndsAtMs)';
   }
 }
 

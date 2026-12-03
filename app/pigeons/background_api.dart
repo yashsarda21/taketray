@@ -70,7 +70,9 @@ class CopiesReminderMsg {
 /// the UTC instants (`dateTakenUtc`, ms) of the clips waiting in To tag, in
 /// ascending order. [eveningMinutes] is the evening reminder's local time, in
 /// minutes after midnight. [copiesReminders] has one entry per editing
-/// session with copies.
+/// session with copies. [freeWeekEndsAtMs] is when the free week ends (UTC
+/// ms), only while the person is in the free week with no plan and no payment
+/// pending, else null (Phase 15, D-238); the day-before reminder follows it.
 class BackgroundStateMsg {
   BackgroundStateMsg({
     required this.shootingOn,
@@ -83,6 +85,7 @@ class BackgroundStateMsg {
     required this.stillReminderEnabled,
     required this.stillAnswered,
     required this.copiesReminders,
+    this.freeWeekEndsAtMs,
   });
 
   bool shootingOn;
@@ -95,6 +98,7 @@ class BackgroundStateMsg {
   bool stillReminderEnabled;
   bool stillAnswered;
   List<CopiesReminderMsg> copiesReminders;
+  int? freeWeekEndsAtMs;
 }
 
 enum ShadeActionKindMsg { turnOff, keepOn }
@@ -135,7 +139,9 @@ class NotificationAccessMsg {
 /// The screen a notification tap opens: an allow-list, never a route.
 /// [doneEditing] opens a reel's page, asking Done editing there. [openReel]
 /// (D-165) is the share screen's Open reel: it opens the reel's References.
-enum LaunchActionMsg { toTag, reels, doneEditing, openReel }
+/// [plans] (Phase 15, D-238) is the free week reminder's See plans: it opens
+/// Plans.
+enum LaunchActionMsg { toTag, reels, doneEditing, openReel, plans }
 
 /// A notification tap (or the share screen's Open reel): the allow-listed
 /// [action] and, for `doneEditing` and `openReel` only, the reel it is for.

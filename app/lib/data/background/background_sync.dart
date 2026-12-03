@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:logging/logging.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:taketray/core/clock.dart';
 import 'package:taketray/data/background/shade_actions.dart';
 import 'package:taketray/data/repositories/clips_repository.dart';
 import 'package:taketray/data/repositories/edit_sessions_repository.dart';
 import 'package:taketray/data/repositories/phone_state_repository.dart';
 import 'package:taketray/data/repositories/settings_repository.dart';
 import 'package:taketray/domain/models/media.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/rules/chat_folders.dart';
+import 'package:taketray/domain/rules/entitlement.dart';
 import 'package:taketray/platform/background_bridge.dart';
 
 part 'background_sync.g.dart';
@@ -26,11 +29,13 @@ final Logger _log = Logger('backgroundSync');
 ///   folders, the evening reminder) and when the clips waiting in To tag
 ///   were shot (`ClipsRepository.pendingShotTimes`). `stillReminderEnabled`
 ///   and the copies reminders follow the Settings switches (Phase 10B).
-/// - **When:** [start] follows `watchShooting`, `SettingsRepository.watch`
-///   and `watchPendingShotTimes`; each change asks for a write. The state is
-///   read from the database when the write starts, so a write never carries
-///   a value older than the database, even when one stream delivers before
-///   another.
+///   `freeWeekEndsAt` is the end of the free week while the person is in it
+///   with no plan and no payment pending ([_freeWeekEndsAt], Phase 15, D-238).
+/// - **When:** [start] follows `watchShooting`, `SettingsRepository.watch`,
+///   `watchPendingShotTimes` and `watchPlan`; each change asks for a write.
+///   The state is read from the database when the write starts, so a write
+///   never carries a value older than the database, even when one stream
+///   delivers before another.
 /// - **Only a change:** a state equal to the last one written is not written
 ///   again; the first one after [start] always is (every app start re-arms
 ///   the job and the alarms).
@@ -56,6 +61,7 @@ class BackgroundSync {
     this._clips,
     this._shade,
     this._edits,
+    this._clock,
   );
 
   final BackgroundBridge _bridge;
@@ -64,6 +70,7 @@ class BackgroundSync {
   final ClipsRepository _clips;
   final ShadeActions _shade;
   final EditSessionsRepository _edits;
+  final Clock _clock;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   bool _started = false;
@@ -90,6 +97,10 @@ class BackgroundSync {
         onError: _streamError,
       ),
       _edits.watchSummaries().listen((_) => _request(), onError: _streamError),
+      // The free week's keys. It also emits at every resume (`latestSeenAt`
+      // moves), but the state read is then the same as the last one written,
+      // so nothing more reaches the phone (D-238).
+      _phone.watchPlan().listen((_) => _request(), onError: _streamError),
     ]);
   }
 
@@ -206,7 +217,31 @@ class BackgroundSync {
       copiesReminders: settings.copiesReminderEnabled
           ? await _copiesReminders()
           : const [],
+      freeWeekEndsAt: await _freeWeekEndsAt(),
     );
+  }
+
+  /// When the free week ends, only while the person is in it (D-238): the
+  /// entitlement as it stands with no word from Play, read from the stored
+  /// start, the latest time seen and the last known plan. A plan, a payment
+  /// pending or the week over writes null, so the phone cancels the reminder.
+  /// Play's own answer reaches here through the last known plan it records.
+  /// With no stored start the week has not begun: there is no end to name
+  /// (the app's first start stores one, and the change writes the copy again).
+  Future<DateTime?> _freeWeekEndsAt() async {
+    final clock = await _phone.planClock();
+    if (clock.startedAt == null) return null;
+    final entitlement = entitlementOf(
+      now: _clock.now(),
+      trialStartedAt: clock.startedAt,
+      latestSeenAt: clock.latestSeenAt,
+      play: null,
+      purchaseEverSeen: await _phone.purchaseEverSeen(),
+      lastKnown: await _phone.lastKnownPlan(),
+    );
+    return entitlement.state == PlanState.trial
+        ? entitlement.freeWeek.endsAt
+        : null;
   }
 }
 
@@ -221,6 +256,7 @@ BackgroundSync backgroundSync(Ref ref) {
     ref.watch(clipsRepositoryProvider),
     ref.watch(shadeActionsProvider),
     ref.watch(editSessionsRepositoryProvider),
+    ref.watch(clockProvider),
   );
   ref.onDispose(sync.dispose);
   return sync;

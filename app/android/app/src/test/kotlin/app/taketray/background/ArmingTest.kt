@@ -169,7 +169,7 @@ class ArmingTest {
     private val stillOn = on.copy(sinceMs = stillSince, stillReminderEnabled = true)
     private val stillDue = ReminderTimes.stillDueAt(stillSince, ReminderTestSupport.LONDON)
 
-    private fun appArming(now: Long) = Arming.background(nowMs = { now }, zone = { ReminderTestSupport.LONDON }, armOverdueStill = false)
+    private fun appArming(now: Long) = Arming.background(nowMs = { now }, zone = { ReminderTestSupport.LONDON }, armOverdue = false)
 
     private fun systemArming(now: Long) = Arming.background(nowMs = { now }, zone = { ReminderTestSupport.LONDON })
 
@@ -250,5 +250,38 @@ class ArmingTest {
         Arming.background().apply(app, on.copy(shootingOn = false, sinceMs = null))
         assertNull(shadowOf(manager).getNotification(Notifier.NEW_CLIPS))
         assertEquals(0, store.postedNewClips())
+    }
+
+    // ---- The day before the free week ends (Phase 15, D-238, R15-15) ----
+
+    private val weekEnd = ReminderTestSupport.ms("2026-11-07T15:00:00Z")
+    private val weekDue = ReminderTestSupport.ms("2026-11-06T10:00:00Z")
+    private val trialOn = on.copy(freeWeekEndsAtMs = weekEnd)
+
+    private fun freeWeekAlarm() = ReminderTestSupport.alarm(app, ReminderScheduler.ACTION_FREE_WEEK)?.triggerAtMs
+
+    @Test
+    fun `the background arming arms the free week reminder for the due time`() {
+        systemArming(weekDue - 86_400_000).apply(app, trialOn)
+        assertEquals(weekDue, freeWeekAlarm())
+    }
+
+    @Test
+    fun `an app write after the free week reminder is due arms none, the phone's re-arm arms it at once`() {
+        val now = weekDue + 3_600_000
+        appArming(now).apply(app, trialOn)
+        assertNull(freeWeekAlarm())
+        // The rest is armed as ever.
+        assertNotNull(scheduler.getPendingJob(NewClipsJobService.JOB_ID))
+        systemArming(now).apply(app, trialOn)
+        assertEquals(now, freeWeekAlarm())
+    }
+
+    @Test
+    fun `an app write with no week in the mirror cancels the free week alarm`() {
+        systemArming(weekDue - 86_400_000).apply(app, trialOn)
+        assertNotNull(freeWeekAlarm())
+        appArming(weekDue - 3_600_000).apply(app, on)
+        assertNull(freeWeekAlarm())
     }
 }

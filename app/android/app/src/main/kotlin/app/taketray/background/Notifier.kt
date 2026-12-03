@@ -25,7 +25,8 @@ import app.taketray.R
  * folder in a notification, never a count in the log (D-10).
  *
  * The copies reminder (Phase 8, D-124) is on the Reminders channel too, one
- * notification per reel.
+ * notification per reel, and so is the day before the free week ends (Phase 15,
+ * D-238).
  *
  * Open so a test can make a post throw (the evening reminder re-arms first).
  */
@@ -174,6 +175,39 @@ open class Notifier(
     fun cancelStillShooting() = manager.cancel(STILL_SHOOTING)
 
     /**
+     * The day before the free week ends (Phase 15, D-238): "Your free week ends
+     * tomorrow", "Choose a plan to keep tagging. Your reels stay safe either
+     * way." The body and **See plans** open Plans. Nothing in it is the
+     * person's own, so there is no lock-screen version. Returns false, posting
+     * nothing, when notifications are not allowed.
+     */
+    open fun showFreeWeek(): Boolean {
+        ensureChannels()
+        if (!canPost(CHANNEL_REMINDERS)) return false
+        val plans = LaunchActions.intent(context, LaunchActionMsg.PLANS)
+        val notification =
+            Notification
+                .Builder(context, CHANNEL_REMINDERS)
+                .setSmallIcon(R.drawable.ic_stat_taketray)
+                .setContentTitle(context.getString(R.string.free_week_title))
+                .setContentText(context.getString(R.string.free_week_text))
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .setContentIntent(activity(REQUEST_FREE_WEEK_BODY, plans))
+                .addAction(action(R.string.action_see_plans, activity(REQUEST_FREE_WEEK_PLANS, plans)))
+                .build()
+        manager.notify(FREE_WEEK, notification)
+        return true
+    }
+
+    /**
+     * Removes the free week reminder: the week is not the person's to choose a
+     * plan for any more, or they opened Plans from its **See plans** (Android
+     * removes only the tapped body, not an action's notification).
+     */
+    fun cancelFreeWeek() = manager.cancel(FREE_WEEK)
+
+    /**
      * Removes the evening reminder (D-105). Android removes it by itself only
      * for a tap on its body (`setAutoCancel`), not for its **Tag now** button,
      * so the app does when its claim stops being true.
@@ -271,6 +305,7 @@ open class Notifier(
         const val NEW_CLIPS = 1
         const val EVENING = 2
         const val STILL_SHOOTING = 3
+        const val FREE_WEEK = 4
 
         /** A copies reminder's id is this plus its reel id (D-124); ids 1 to 3 are the Phase 6 ones. */
         const val COPIES_ID_BASE = 1000
@@ -292,7 +327,8 @@ open class Notifier(
          * PendingIntent request codes, one per tap target, so no two replace
          * each other (the body and Tag now carry the same intent): 1xx the
          * new-clips notification, 2xx the evening reminder, 3xx Still
-         * shooting? (the alarms are 200 and 300, in [ReminderScheduler]).
+         * shooting?, 5xx the free week reminder (the alarms are 200, 300, 400
+         * and 500, in [ReminderScheduler]).
          */
         const val REQUEST_NEW_CLIPS_BODY = 101
         const val REQUEST_NEW_CLIPS_TAG_NOW = 102
@@ -302,5 +338,7 @@ open class Notifier(
         const val REQUEST_STILL_BODY = 301
         const val REQUEST_STILL_TURN_OFF = 302
         const val REQUEST_STILL_KEEP_ON = 303
+        const val REQUEST_FREE_WEEK_BODY = 501
+        const val REQUEST_FREE_WEEK_PLANS = 502
     }
 }

@@ -13,7 +13,10 @@ import org.json.JSONObject
  * [sinceMs] is when Shooting mode was switched on (UTC ms; null while off).
  * [waitingShotMs] are the UTC instants of the clips waiting in To tag, in
  * ascending order. [eveningMinutes] is the evening reminder's local time, in
- * minutes after midnight. Nothing here is ever logged except counts (D-10).
+ * minutes after midnight. [freeWeekEndsAtMs] is when the free week ends (UTC
+ * ms), only while the person is in it with no plan and no payment pending, else
+ * null (Phase 15, D-238; a mirror stored before has none). Nothing here is ever
+ * logged except counts (D-10).
  */
 data class BackgroundState(
     val shootingOn: Boolean,
@@ -26,6 +29,7 @@ data class BackgroundState(
     val stillReminderEnabled: Boolean,
     val stillAnswered: Boolean,
     val copiesReminders: List<CopiesReminder> = emptyList(),
+    val freeWeekEndsAtMs: Long? = null,
 ) {
     /** One editing session with copies (D-124). */
     data class CopiesReminder(
@@ -87,7 +91,8 @@ data class BackgroundState(
                         )
                     }
                 },
-            ).toString()
+            ).put("freeWeekEndsAtMs", freeWeekEndsAtMs ?: JSONObject.NULL)
+            .toString()
 
     companion object {
         /**
@@ -125,6 +130,7 @@ data class BackgroundState(
                     msg.copiesReminders.map {
                         CopiesReminder(it.reelId, it.reelName, it.copyBytes, it.lastCopiedAtMs)
                     },
+                freeWeekEndsAtMs = msg.freeWeekEndsAtMs,
             )
 
         /**
@@ -161,6 +167,8 @@ data class BackgroundState(
                             CopiesReminder(r.getLong("reelId"), r.getString("reelName"), r.getLong("copyBytes"), r.getLong("lastCopiedAtMs"))
                         }
                     },
+                // A state stored before Phase 15 has none.
+                freeWeekEndsAtMs = if (!o.has("freeWeekEndsAtMs") || o.isNull("freeWeekEndsAtMs")) null else o.getLong("freeWeekEndsAtMs"),
             )
         }
     }

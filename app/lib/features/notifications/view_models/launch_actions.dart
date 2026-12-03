@@ -1,4 +1,5 @@
 import 'package:logging/logging.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/platform/background_bridge.dart';
 import 'package:taketray/router/routes.dart';
 
@@ -24,6 +25,9 @@ typedef ReelExists = Future<bool> Function(int id);
 /// - [LaunchAction.openReel]: the share screen's Open reel (D-165) opens the
 ///   reel's References ([Routes.reelReferences]) when the reel still exists;
 ///   the same cases as Done editing open Reels.
+/// - [LaunchAction.plans]: the free week reminder (Phase 15, D-238) opens
+///   Plans, from the reminder. `go`, so nothing is under it and Close goes
+///   to Reels.
 Future<String> routeFor(Launch launch, ReelExists reelExists) async {
   switch (launch.action) {
     case LaunchAction.toTag:
@@ -34,6 +38,8 @@ Future<String> routeFor(Launch launch, ReelExists reelExists) async {
       return await _reelRoute(launch, reelExists, Routes.reelDoneEditing);
     case LaunchAction.openReel:
       return await _reelRoute(launch, reelExists, Routes.reelReferences);
+    case LaunchAction.plans:
+      return Routes.plansFrom(PlansFrom.reminder);
   }
 }
 

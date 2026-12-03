@@ -26,6 +26,9 @@ part 'background_bridge.g.dart';
 ///   Shooting mode session.
 /// - [copiesReminders] has one entry per editing session with copies
 ///   (Phase 8, D-124), whatever Shooting mode says.
+/// - [freeWeekEndsAt] is when the free week ends (a UTC instant), only while
+///   the person is in the free week with no plan and no payment pending;
+///   null otherwise (Phase 15, D-238). The day-before reminder follows it.
 @freezed
 abstract class BackgroundState with _$BackgroundState {
   const factory BackgroundState({
@@ -39,6 +42,7 @@ abstract class BackgroundState with _$BackgroundState {
     required bool stillReminderEnabled,
     required bool stillAnswered,
     @Default(<CopiesReminder>[]) List<CopiesReminder> copiesReminders,
+    DateTime? freeWeekEndsAt,
   }) = _BackgroundState;
 }
 
@@ -94,8 +98,9 @@ abstract class NotificationAccess with _$NotificationAccess {
 
 /// The screen a notification tap opens. An allow-list: never a route.
 /// [doneEditing] opens a reel's page (Phase 8, D-124). [openReel] is the share
-/// screen's Open reel: the reel's References (Phase 9B, D-165).
-enum LaunchAction { toTag, reels, doneEditing, openReel }
+/// screen's Open reel: the reel's References (Phase 9B, D-165). [plans] is the
+/// free week reminder's See plans: Plans, from the reminder (Phase 15, D-238).
+enum LaunchAction { toTag, reels, doneEditing, openReel, plans }
 
 /// A notification tap: its [action] and, for [LaunchAction.doneEditing] and
 /// [LaunchAction.openReel] only, the reel it is for (null when Android could
@@ -210,6 +215,7 @@ class PigeonBackgroundBridge implements BackgroundBridge {
             lastCopiedAtMs: reminder.lastCopiedAt.millisecondsSinceEpoch,
           ),
       ],
+      freeWeekEndsAtMs: state.freeWeekEndsAt?.millisecondsSinceEpoch,
     ),
   );
 
@@ -339,7 +345,8 @@ NotificationAccess _access(NotificationAccessMsg msg) => NotificationAccess(
 );
 
 /// Only Done editing and Open reel carry a reel: Android sends no payload
-/// with the others, and whatever arrives with them is dropped.
+/// with the others (Plans among them), and whatever arrives with them is
+/// dropped.
 Launch _launch(LaunchMsg msg) => switch (msg.action) {
   LaunchActionMsg.toTag => const Launch(LaunchAction.toTag),
   LaunchActionMsg.reels => const Launch(LaunchAction.reels),
@@ -348,6 +355,7 @@ Launch _launch(LaunchMsg msg) => switch (msg.action) {
     reelId: msg.reelId,
   ),
   LaunchActionMsg.openReel => Launch(LaunchAction.openReel, reelId: msg.reelId),
+  LaunchActionMsg.plans => const Launch(LaunchAction.plans),
 };
 
 @Riverpod(keepAlive: true)

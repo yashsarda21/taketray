@@ -195,4 +195,39 @@ class BootReceiverTest {
         // D-10: the exception's message (it may name a path or a time) is never logged.
         assertTrue(ShadowLog.getLogs().none { "scheduler gone" in it.msg || it.throwable != null })
     }
+
+    @Test
+    fun `a boot before the end posts a missed free week reminder at once, one after the end arms nothing`() {
+        val end = ms("2026-11-07T15:00:00Z")
+        store.write(BackgroundState.OFF.copy(freeWeekEndsAtMs = end))
+        // Due Fri 6 Nov 10:00; the phone was off through it and boots at 11:30.
+        now = ms("2026-11-06T11:30:00Z")
+        send(Intent.ACTION_BOOT_COMPLETED)
+        assertEquals("2026-11-06T11:30:00Z", alarmAt(app, ReminderScheduler.ACTION_FREE_WEEK))
+
+        // Before its time: at the due time.
+        alarms.cancel(
+            android.app.PendingIntent.getBroadcast(
+                app,
+                ReminderScheduler.REQUEST_FREE_WEEK_ALARM,
+                ReminderScheduler.freeWeekIntent(app, null),
+                android.app.PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
+        nothingArmed()
+        now = ms("2026-11-05T12:00:00Z")
+        send(Intent.ACTION_TIME_CHANGED)
+        assertEquals("2026-11-06T10:00:00Z", alarmAt(app, ReminderScheduler.ACTION_FREE_WEEK))
+
+        // Boot after the end, with a mirror the app has not rewritten yet: nothing.
+        now = end + 60_000
+        send(Intent.ACTION_BOOT_COMPLETED)
+        assertNull(alarmAt(app, ReminderScheduler.ACTION_FREE_WEEK))
+
+        // Once posted for this end, a reboot never arms it again.
+        store.setFreeWeekPostedFor(end)
+        now = ms("2026-11-06T12:00:00Z")
+        send(Intent.ACTION_BOOT_COMPLETED)
+        assertNull(alarmAt(app, ReminderScheduler.ACTION_FREE_WEEK))
+    }
 }

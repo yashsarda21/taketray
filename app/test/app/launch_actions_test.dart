@@ -7,6 +7,7 @@ import 'package:taketray/app.dart';
 import 'package:taketray/core/clock.dart';
 import 'package:taketray/data/database/app_database.dart';
 import 'package:taketray/data/repositories/reels_repository.dart';
+import 'package:taketray/domain/models/plan.dart';
 import 'package:taketray/domain/models/reel.dart';
 import 'package:taketray/features/notifications/view_models/launch_actions.dart';
 import 'package:taketray/features/reels/views/reel_detail_screen.dart';
@@ -63,6 +64,19 @@ void main() {
       expect(
         await routeFor(const Launch(LaunchAction.reels), never),
         Routes.reels,
+      );
+    });
+
+    test('plans is Plans, from the reminder, with nothing under it; a reel id '
+        'is ignored', () async {
+      expect(
+        await routeFor(const Launch(LaunchAction.plans), never),
+        Routes.plansFrom(PlansFrom.reminder),
+      );
+      expect(Routes.plansFrom(PlansFrom.reminder), '/plans?from=reminder');
+      expect(
+        await routeFor(const Launch(LaunchAction.plans, reelId: 7), never),
+        Routes.plansFrom(PlansFrom.reminder),
       );
     });
 

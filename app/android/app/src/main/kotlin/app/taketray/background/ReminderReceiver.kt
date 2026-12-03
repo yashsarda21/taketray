@@ -18,8 +18,9 @@ class ReminderReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         val action = intent.action
-        if (action != ReminderScheduler.ACTION_EVENING && action != ReminderScheduler.ACTION_STILL && action != ReminderScheduler.ACTION_COPIES) return
+        if (action !in ACTIONS) return
         val since = if (intent.hasExtra(ReminderScheduler.EXTRA_SINCE_MS)) intent.getLongExtra(ReminderScheduler.EXTRA_SINCE_MS, 0) else null
+        val endsAt = if (intent.hasExtra(ReminderScheduler.EXTRA_ENDS_AT_MS)) intent.getLongExtra(ReminderScheduler.EXTRA_ENDS_AT_MS, 0) else null
         val app = context.applicationContext
         inBackground("reminder") {
             val reminders = Reminders.forPhone(app)
@@ -27,10 +28,22 @@ class ReminderReceiver : BroadcastReceiver() {
                 reminders.evening()
             } else if (action == ReminderScheduler.ACTION_COPIES) {
                 reminders.copies()
+            } else if (action == ReminderScheduler.ACTION_FREE_WEEK) {
+                if (endsAt != null) reminders.freeWeek(endsAt)
             } else if (since != null) {
                 reminders.still(since)
             }
         }
+    }
+
+    private companion object {
+        val ACTIONS =
+            setOf(
+                ReminderScheduler.ACTION_EVENING,
+                ReminderScheduler.ACTION_STILL,
+                ReminderScheduler.ACTION_COPIES,
+                ReminderScheduler.ACTION_FREE_WEEK,
+            )
     }
 }
 
@@ -165,6 +178,22 @@ class Reminders(
         if (store.stillPostedSince() == sinceMs) return
         store.setStillPostedSince(sinceMs)
         notifier.showStillShooting(sinceMs)
+    }
+
+    /**
+     * Posts the day before the free week ends (Phase 15, D-238) for the week
+     * that ends at [endsAtMs], if the mirror still names that end, it has not
+     * come yet, and this end is not handled already. Marked handled before
+     * posting: one per week end at most, even if the post fails or
+     * notifications are off (as Still shooting? is). Nothing is re-armed: the
+     * mark keeps a later arming from arming it again.
+     */
+    fun freeWeek(endsAtMs: Long) {
+        val state = store.state()
+        if (state.freeWeekEndsAtMs != endsAtMs || nowMs >= endsAtMs) return
+        if (store.freeWeekPostedFor() == endsAtMs) return
+        store.setFreeWeekPostedFor(endsAtMs)
+        notifier.showFreeWeek()
     }
 
     /**

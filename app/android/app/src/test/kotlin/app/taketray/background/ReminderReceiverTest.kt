@@ -509,4 +509,89 @@ class ReminderReceiverTest {
         assertEquals("2026-11-19T10:00:00Z", alarmAt(app, ReminderScheduler.ACTION_STILL))
         assertFalse(store.stillPostedSince() == next)
     }
+
+    // ---- The day before the free week ends (Phase 15, D-238) ----
+
+    private val weekEnd = ms("2026-11-07T15:00:00Z")
+    private val trial = BackgroundState.OFF.copy(freeWeekEndsAtMs = weekEnd)
+
+    private fun freeWeekAlarm(endsAtMs: Long?) =
+        ReminderReceiver().onReceive(
+            app,
+            ReminderScheduler.freeWeekIntent(app, endsAtMs),
+        )
+
+    @Test
+    fun `the alarm posts once, marking first - a second delivery posts nothing`() {
+        store.write(trial)
+        ReminderScheduler(app, LONDON).armFreeWeek(store.state(), ms("2026-11-05T12:00:00Z"))
+        now = ms("2026-11-06T10:00:30Z")
+        fire(app, ReminderScheduler.ACTION_FREE_WEEK)
+        val n = notification(app, Notifier.FREE_WEEK) ?: throw AssertionError("no free week reminder")
+        assertEquals("Your free week ends tomorrow", n.title())
+        assertEquals(Notifier.CHANNEL_REMINDERS, n.channelId)
+        assertEquals(weekEnd, store.freeWeekPostedFor())
+        manager.cancel(Notifier.FREE_WEEK) // swiped away
+
+        // The alarm again (a late duplicate, a clock set back): once only.
+        freeWeekAlarm(weekEnd)
+        assertNull(notification(app, Notifier.FREE_WEEK))
+
+        // Marked before the post: a post that throws still counts, so the next delivery stays quiet.
+        store.write(trial)
+        store.setFreeWeekPostedFor(null)
+        val failing =
+            object : Notifier(app) {
+                override fun showFreeWeek(): Boolean = throw IllegalStateException("post failed")
+            }
+        val reminders = Reminders(store, ReminderScheduler(app, LONDON), Receivers.counter(app), failing, now, LONDON)
+        try {
+            reminders.freeWeek(weekEnd)
+            fail("the post throws")
+        } catch (e: IllegalStateException) {
+            assertEquals("post failed", e.message)
+        }
+        assertEquals(weekEnd, store.freeWeekPostedFor())
+        freeWeekAlarm(weekEnd)
+        assertNull(notification(app, Notifier.FREE_WEEK))
+    }
+
+    @Test
+    fun `after the end, or with the mirror naming another end or none - nothing`() {
+        now = ms("2026-11-06T10:00:30Z")
+        // The mirror names another week.
+        store.write(trial)
+        freeWeekAlarm(weekEnd + 86_400_000)
+        assertNull(notification(app, Notifier.FREE_WEEK))
+        // The mirror names none (a plan, a pending payment, the week over).
+        store.write(BackgroundState.OFF)
+        freeWeekAlarm(weekEnd)
+        assertNull(notification(app, Notifier.FREE_WEEK))
+        // An alarm that names no week.
+        store.write(trial)
+        ReminderReceiver().onReceive(app, Intent(app, ReminderReceiver::class.java).setAction(ReminderScheduler.ACTION_FREE_WEEK))
+        assertNull(notification(app, Notifier.FREE_WEEK))
+        // After the end, and exactly at it.
+        for (late in listOf(weekEnd, weekEnd + 1, weekEnd + 3_600_000)) {
+            now = late
+            freeWeekAlarm(weekEnd)
+            assertNull(notification(app, Notifier.FREE_WEEK))
+        }
+        assertNull("nothing was marked", store.freeWeekPostedFor())
+
+        // The same alarm, in time, posts.
+        now = weekEnd - 1
+        freeWeekAlarm(weekEnd)
+        assertNotNull(notification(app, Notifier.FREE_WEEK))
+    }
+
+    @Test
+    fun `without notification permission it is marked and posts nothing`() {
+        shadowOf(manager).setNotificationsEnabled(false)
+        store.write(trial)
+        now = ms("2026-11-06T10:00:30Z")
+        freeWeekAlarm(weekEnd)
+        assertNull(notification(app, Notifier.FREE_WEEK))
+        assertEquals("once per week end, even when it could not post", weekEnd, store.freeWeekPostedFor())
+    }
 }

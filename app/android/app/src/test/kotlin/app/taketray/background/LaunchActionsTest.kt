@@ -512,4 +512,54 @@ class LaunchActionsTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java, intent).get()
         assertNull(activity.initialRoute)
     }
+
+    // ---- The day before the free week ends (Phase 15, D-238) ----
+
+    @Test
+    fun `PLANS is allow-listed and carries no reel`() {
+        val intent = LaunchActions.intent(context, LaunchActionMsg.PLANS)
+        assertEquals(ComponentName(context, MainActivity::class.java), intent.component)
+        assertEquals("plans", intent.getStringExtra(LaunchActions.EXTRA_OPEN))
+        assertFalse(intent.hasExtra(LaunchActions.EXTRA_REEL_ID))
+        assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        // A reel id given for it is not carried, and one that arrives is dropped.
+        assertFalse(LaunchActions.intent(context, LaunchActionMsg.PLANS, 7).hasExtra(LaunchActions.EXTRA_REEL_ID))
+        val other = Intent(context, MainActivity::class.java).putExtra(LaunchActions.EXTRA_OPEN, "plans").putExtra(LaunchActions.EXTRA_REEL_ID, 7L)
+        assertEquals(LaunchMsg(LaunchActionMsg.PLANS, null), LaunchActions.read(other))
+        assertFalse(other.hasExtra(LaunchActions.EXTRA_REEL_ID))
+        // Read once, and not from history.
+        assertNull(LaunchActions.read(intent.also { LaunchActions.read(it) }))
+        val replay = LaunchActions.intent(context, LaunchActionMsg.PLANS).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull(LaunchActions.read(replay))
+        // Its PendingIntent never replaces another action's.
+        for (action in listOf(LaunchActionMsg.TO_TAG, LaunchActionMsg.REELS)) {
+            assertFalse(LaunchActions.intent(context, LaunchActionMsg.PLANS).filterEquals(LaunchActions.intent(context, action)))
+        }
+        // Not one of the other spellings.
+        assertNull(LaunchActions.read(Intent(context, MainActivity::class.java).putExtra(LaunchActions.EXTRA_OPEN, "Plans")))
+    }
+
+    @Test
+    fun `a Plans tap from See plans or the body removes the free week reminder, other launches leave it`() {
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
+        val taps = listOf<(Notification) -> android.app.PendingIntent>({ it.contentIntent }, { it.actions.single().actionIntent })
+        for (tap in taps) {
+            assertTrue(Notifier(context).showFreeWeek())
+            val n = ReminderTestSupport.notification(context, Notifier.FREE_WEEK) ?: throw AssertionError("no free week reminder")
+            phoneRelay().onIntent(LaunchActions.intent(context, LaunchActionMsg.TO_TAG))
+            assertNotNull("To tag leaves it", ReminderTestSupport.notification(context, Notifier.FREE_WEEK))
+            phoneRelay().onIntent(Intent(shadowOf(tap(n)).savedIntent))
+            assertNull(ReminderTestSupport.notification(context, Notifier.FREE_WEEK))
+        }
+    }
+
+    @Test
+    fun `the relay hands PLANS to Dart, kept until Dart listens`() {
+        val relay = relay()
+        relay.onIntent(LaunchActions.intent(context, LaunchActionMsg.PLANS))
+        assertEquals(emptyList<LaunchMsg>(), sent)
+        assertEquals(LaunchMsg(LaunchActionMsg.PLANS), relay.take())
+        relay.onIntent(LaunchActions.intent(context, LaunchActionMsg.PLANS))
+        assertEquals(listOf(LaunchMsg(LaunchActionMsg.PLANS)), sent)
+    }
 }

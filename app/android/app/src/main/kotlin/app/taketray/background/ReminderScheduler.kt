@@ -10,7 +10,8 @@ import java.time.ZoneId
 
 /**
  * The reminder alarms (D-105): the evening reminder and the 14-day
- * "Still shooting?", and (Phase 8, D-124) the copies reminder. All are `setAndAllowWhileIdle(RTC_WAKEUP, …)`:
+ * "Still shooting?", (Phase 8, D-124) the copies reminder and (Phase 15, D-238)
+ * the day before the free week ends. All are `setAndAllowWhileIdle(RTC_WAKEUP, …)`:
  * inexact (Android may deliver them a little late, never early), allowed in
  * Doze, and in need of no exact-alarm permission (D-101). Each is one
  * explicit broadcast to [ReminderReceiver]; arming again replaces it.
@@ -161,6 +162,51 @@ class ReminderScheduler(
             .filter { store.copiesShown(it.reelId) == it.lastCopiedAtMs }
             .mapTo(HashSet()) { it.reelId }
 
+    /**
+     * The day before the free week ends (Phase 15, D-238, R15-15). The mirror
+     * names the week's end ([BackgroundState.freeWeekEndsAtMs]) only in the
+     * free week with no plan and no payment pending.
+     *
+     * - No end in the mirror (a plan, a payment pending, the week over): no
+     *   alarm, and the notification, if it is in the shade, goes.
+     * - Handled already for this end ([BackgroundStateStore.freeWeekPostedFor]):
+     *   no alarm, the notification stays for the person to tap. One per week
+     *   end, however often the app, a reboot or a refund within the week arms.
+     * - Otherwise an alarm at [ReminderTimes.freeWeekDueAt], carrying the end.
+     *   When that has passed, with [armOverdue] false (the app's own write: the
+     *   Reels banner already says it) nothing is armed and an alarm already
+     *   armed stays; with it true (boot, update, clock, zone) and the week
+     *   still on, at [nowMs]; with the week over, none.
+     */
+    fun armFreeWeek(
+        state: BackgroundState,
+        nowMs: Long,
+        armOverdue: Boolean = true,
+    ) {
+        val end = state.freeWeekEndsAtMs
+        if (end == null) {
+            cancelFreeWeek()
+            Notifier(context).cancelFreeWeek()
+            return
+        }
+        if (store.freeWeekPostedFor() == end) {
+            cancelFreeWeek()
+            return
+        }
+        val due = ReminderTimes.freeWeekDueAt(end, zone)
+        if (due <= nowMs) {
+            if (!armOverdue) return
+            if (nowMs >= end) {
+                cancelFreeWeek()
+                return
+            }
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, maxOf(due, nowMs), freeWeekAlarm(context, end))
+    }
+
+    /** Removes the free week alarm; the notification stays. */
+    fun cancelFreeWeek() = cancel(armedFreeWeekAlarm(context))
+
     /** Removes the Still shooting? alarm; the notification stays. */
     fun cancelStill() = cancel(armedStillAlarm(context))
 
@@ -179,14 +225,19 @@ class ReminderScheduler(
         const val ACTION_EVENING = "app.taketray.REMINDER_EVENING"
         const val ACTION_STILL = "app.taketray.REMINDER_STILL"
         const val ACTION_COPIES = "app.taketray.REMINDER_COPIES"
+        const val ACTION_FREE_WEEK = "app.taketray.REMINDER_FREE_WEEK"
 
         /** The session a Still shooting? alarm or shade button belongs to (UTC ms). */
         const val EXTRA_SINCE_MS = "app.taketray.extra.SINCE_MS"
+
+        /** The free week end (UTC ms) a free week alarm stands for (D-238). */
+        const val EXTRA_ENDS_AT_MS = "app.taketray.extra.ENDS_AT_MS"
 
         /** Alarm request codes (the notifications' taps use the 1xx, 2xx and 3xx above them; the copies taps 1_000_000 and up). */
         const val REQUEST_EVENING_ALARM = 200
         const val REQUEST_STILL_ALARM = 300
         const val REQUEST_COPIES_ALARM = 400
+        const val REQUEST_FREE_WEEK_ALARM = 500
 
         /** The broadcast the evening alarm delivers (the debug hook sends the same one). */
         internal fun eveningIntent(context: Context): Intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_EVENING)
@@ -203,6 +254,16 @@ class ReminderScheduler(
 
         /** The broadcast the copies alarm delivers. */
         internal fun copiesIntent(context: Context): Intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_COPIES)
+
+        /** The broadcast the free week alarm delivers for the week that ends at [endsAtMs]; null: without it (cancelling). */
+        internal fun freeWeekIntent(
+            context: Context,
+            endsAtMs: Long?,
+        ): Intent {
+            val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION_FREE_WEEK)
+            if (endsAtMs != null) intent.putExtra(EXTRA_ENDS_AT_MS, endsAtMs)
+            return intent
+        }
 
         private const val ARM = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
@@ -225,6 +286,15 @@ class ReminderScheduler(
 
         private fun armedCopiesAlarm(context: Context): PendingIntent? =
             PendingIntent.getBroadcast(context, REQUEST_COPIES_ALARM, copiesIntent(context), LOOK_UP)
+
+        private fun freeWeekAlarm(
+            context: Context,
+            endsAtMs: Long,
+        ): PendingIntent = PendingIntent.getBroadcast(context, REQUEST_FREE_WEEK_ALARM, freeWeekIntent(context, endsAtMs), ARM)
+
+        /** Without the week: a PendingIntent is matched without its extras. */
+        private fun armedFreeWeekAlarm(context: Context): PendingIntent? =
+            PendingIntent.getBroadcast(context, REQUEST_FREE_WEEK_ALARM, freeWeekIntent(context, null), LOOK_UP)
 
         /** Without the session: a PendingIntent is matched without its extras. */
         private fun armedStillAlarm(context: Context): PendingIntent? =
