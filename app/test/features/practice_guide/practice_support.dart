@@ -407,7 +407,18 @@ class PracticeHarness {
     final out = <String>[];
     for (final entity in cache.listSync(recursive: true)) {
       final path = entity.path.substring(root);
-      out.add(entity is File ? '$path (${entity.lengthSync()} B)' : '$path/');
+      if (entity is! File) {
+        out.add('$path/');
+        continue;
+      }
+      // A thumbnail write of a run that was killed (R14-18) can still rename
+      // its temp file between the listing and this read; a file that is gone
+      // by then is not part of the folder any more.
+      try {
+        out.add('$path (${entity.lengthSync()} B)');
+      } on PathNotFoundException {
+        continue;
+      }
     }
     return out..sort();
   }
