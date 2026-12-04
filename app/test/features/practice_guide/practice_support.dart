@@ -644,7 +644,10 @@ class PracticeHarness {
     bool over() => run == null && !practiceFolder.existsSync();
     await settle(tester);
     final extraFrom = tester.binding.clock.now();
-    for (var i = 0; i < 200 && !over(); i++) {
+    // Bounded by real time, not a count: the end waits for the run's
+    // thumbnail writes (up to 2 s), which a slow CI machine can stretch.
+    final limit = DateTime.now().add(const Duration(seconds: 30));
+    while (!over() && DateTime.now().isBefore(limit)) {
       await tester.runAsync(_turns);
       await tester.pump(const Duration(milliseconds: 1));
     }
