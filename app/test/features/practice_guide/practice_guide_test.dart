@@ -1512,9 +1512,9 @@ void main() {
       await tester.tap(skip);
       await tester.tap(skip, warnIfMissed: false);
       await p.waitFor(tester, Future<void>.value());
-      for (var i = 0; i < 5 && p.run != null; i++) {
-        await p.settle(tester);
-      }
+      // The whole end, its clean-up included, before the next start: a
+      // start while the last run is still ending is refused.
+      await p.untilEnded(tester);
       expect(p.run, isNull, reason: beat);
       expect(runner.ends, [PracticeEnd.skip], reason: beat);
       expect(find.text(_closed), findsOneWidget, reason: beat);

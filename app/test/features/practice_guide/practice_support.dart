@@ -407,7 +407,18 @@ class PracticeHarness {
     final out = <String>[];
     for (final entity in cache.listSync(recursive: true)) {
       final path = entity.path.substring(root);
-      out.add(entity is File ? '$path (${entity.lengthSync()} B)' : '$path/');
+      if (entity is! File) {
+        out.add('$path/');
+        continue;
+      }
+      // A thumbnail write of a run that was killed (R14-18) can still rename
+      // its temp file between the listing and this read; a file that is gone
+      // by then is not part of the folder any more.
+      try {
+        out.add('$path (${entity.lengthSync()} B)');
+      } on PathNotFoundException {
+        continue;
+      }
     }
     return out..sort();
   }
@@ -633,7 +644,10 @@ class PracticeHarness {
     bool over() => run == null && !practiceFolder.existsSync();
     await settle(tester);
     final extraFrom = tester.binding.clock.now();
-    for (var i = 0; i < 200 && !over(); i++) {
+    // Bounded by real time, not a count: the end waits for the run's
+    // thumbnail writes (up to 2 s), which a slow CI machine can stretch.
+    final limit = DateTime.now().add(const Duration(seconds: 30));
+    while (!over() && DateTime.now().isBefore(limit)) {
       await tester.runAsync(_turns);
       await tester.pump(const Duration(milliseconds: 1));
     }
